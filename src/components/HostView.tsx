@@ -334,18 +334,16 @@ export function HostView({
 
   const handleAddCustomQuestion = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customPrompt.trim() || customOpts.some((o) => !o.trim())) return;
+    const filledOpts = customOpts.map((o) => o.trim()).filter(Boolean);
+    if (!customPrompt.trim() || filledOpts.length < 2) return;
+    const safeCorrect =
+      customCorrect >= 0 && customCorrect < filledOpts.length ? customCorrect : 0;
     onSend({
       type: 'add_custom_question',
       question: {
         prompt: customPrompt.trim(),
-        options: [
-          customOpts[0].trim(),
-          customOpts[1].trim(),
-          customOpts[2].trim(),
-          customOpts[3].trim(),
-        ],
-        correctIndex: customCorrect,
+        options: filledOpts,
+        correctIndex: safeCorrect as 0 | 1 | 2 | 3,
         punchline: customPunchline.trim(),
       },
     });
@@ -668,14 +666,23 @@ export function HostView({
                 </div>
               </div>
 
-              {/* 4 Big Tactile Display Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+              {/* Big Tactile Display Cards (2, 3, or 4 options) */}
+              <div
+                className={`grid gap-4 sm:gap-5 ${
+                  roomState.currentQuestion.options.length === 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : 'grid-cols-1 md:grid-cols-2'
+                }`}
+              >
                 {roomState.currentQuestion.options.map((opt, idx) => {
                   const theme = ANSWER_THEMES[idx];
+                  const isBinary = roomState.currentQuestion!.options.length === 2;
                   return (
                     <div
                       key={idx}
-                      className={`${theme.bgClass} rounded-2xl p-6 sm:p-7 flex items-center gap-5 min-h-[108px]`}
+                      className={`${theme.bgClass} rounded-2xl p-6 sm:p-7 flex items-center gap-5 ${
+                        isBinary ? 'min-h-[140px] sm:min-h-[168px]' : 'min-h-[108px]'
+                      }`}
                     >
                       <div className="w-12 h-12 rounded-xl bg-black/20 flex items-center justify-center shrink-0">
                         <OptionShape index={idx} className="w-7 h-7" />
@@ -835,7 +842,7 @@ export function HostView({
                   {roomState.currentQuestion.options.map((opt, idx) => {
                     const theme = ANSWER_THEMES[idx];
                     const isCorrect = idx === roomState.revealStats!.correctIndex;
-                    const votes = roomState.revealStats!.optionCounts[idx];
+                    const votes = roomState.revealStats!.optionCounts[idx] ?? 0;
                     const totalVotes = roomState.revealStats!.optionCounts.reduce(
                       (a, b) => a + b,
                       0
@@ -1536,6 +1543,15 @@ export function HostView({
                     className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-indigo-300 cursor-pointer"
                   >
                     SF, Planètes &amp; Mythes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyMixPreset(['trucs_fille', 'trucs_mec', 'blagues_tonton', 'questions_wtf'])
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-pink-300 cursor-pointer"
+                  >
+                    Filles vs Mecs &amp; Blagues
                   </button>
                 </div>
               </div>
@@ -2281,6 +2297,21 @@ export function HostView({
                       onChange={(e) => setCustomPrompt(e.target.value)}
                       className="w-full h-10 px-3 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
                     />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-400">
+                        2 à 4 propositions (laisse C et D vides pour du Vrai/Faux ou binaire)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomOpts(['Vrai', 'Faux', '', '']);
+                          if (customCorrect > 1) setCustomCorrect(0);
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-amber-300 shrink-0 cursor-pointer"
+                      >
+                        Pré-remplir Vrai / Faux
+                      </button>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {[0, 1, 2, 3].map((idx) => (
                         <div key={idx} className="flex items-center gap-1.5">
@@ -2298,7 +2329,11 @@ export function HostView({
                           </button>
                           <input
                             type="text"
-                            placeholder={`Réponse ${ANSWER_THEMES[idx].letter}`}
+                            placeholder={
+                              idx < 2
+                                ? `Réponse ${ANSWER_THEMES[idx].letter}`
+                                : `Réponse ${ANSWER_THEMES[idx].letter} (optionnel)`
+                            }
                             value={customOpts[idx]}
                             onChange={(e) => {
                               const next = [...customOpts] as [

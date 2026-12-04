@@ -16,6 +16,8 @@ export type CategoryId =
   | 'lois_belges'
   | 'science_fiction'
   | 'mythes_legendes'
+  | 'trucs_fille'
+  | 'trucs_mec'
   | 'custom';
 
 export interface CategoryMeta {
@@ -36,7 +38,7 @@ export interface Question {
   theme?: string;
   difficulty?: DifficultyLevel;
   prompt: string;
-  options: [string, string, string, string];
+  options: string[];
   correctIndex: 0 | 1 | 2 | 3;
   punchline: string;
 }
@@ -47,7 +49,7 @@ export interface PublicQuestion {
   theme: string;
   difficulty?: DifficultyLevel;
   prompt: string;
-  options: [string, string, string, string];
+  options: string[];
   isSubsidiary?: boolean;
 }
 
@@ -175,7 +177,7 @@ export interface ReactionEvent {
 export interface RevealStats {
   correctIndex: 0 | 1 | 2 | 3;
   punchline: string;
-  optionCounts: [number, number, number, number];
+  optionCounts: number[];
   fastestPlayerName: string | null;
   secondPlayerName: string | null;
   lastCorrectPlayerName: string | null;
@@ -358,6 +360,20 @@ export const CATEGORIES_META: CategoryMeta[] = [
     shortLabel: 'Mythes & Contes',
     description: 'Mythologie grecque, nordique et égyptienne, contes de Grimm/Perrault, créatures et légendes belges.',
     accentColor: '#D946EF',
+  },
+  {
+    id: 'trucs_fille',
+    label: 'Trucs de Fille',
+    shortLabel: 'Trucs de Fille',
+    description: 'Beauté, dressing, séries cultes, galères du quotidien, mythes et clichés féminins sans filtre.',
+    accentColor: '#F472B6',
+  },
+  {
+    id: 'trucs_mec',
+    label: 'Trucs de Mec',
+    shortLabel: 'Trucs de Mec',
+    description: 'Bricolage, barbecue, mécanique, gaming, films d’action, codes de potes et galères du dimanche.',
+    accentColor: '#0EA5E9',
   },
 ];
 

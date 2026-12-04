@@ -698,10 +698,8 @@ const MR_MME_DATA: MrMmeItem[] = [
   { surname: 'Terrieur', firstName: 'Alain & Alex', childLabel: 'deux fils', gender: 'PL', punMeaning: 'à l’intérieur / à l’extérieur' },
   { surname: 'Covert', firstName: 'Harry', childLabel: 'un fils', gender: 'M', punMeaning: 'haricot vert' },
   { surname: 'Touille', firstName: 'Sacha', childLabel: 'un fils', gender: 'M', punMeaning: 'ça chatouille' },
-  { surname: 'Gorithme', firstName: 'Al', childLabel: 'un fils', gender: 'M', punMeaning: 'algorithme' },
   { surname: 'Enfaillite', firstName: 'Mélusine', childLabel: 'une fille', gender: 'F', punMeaning: 'mets l’usine en faillite' },
   { surname: 'Clette', firstName: 'Lara', childLabel: 'une fille', gender: 'F', punMeaning: 'la raclette' },
-  { surname: 'Zèle', firstName: 'Mademoi', childLabel: 'une fille', gender: 'F', punMeaning: 'Mademoiselle' },
   { surname: 'Nanas', firstName: 'Judas', childLabel: 'un fils', gender: 'M', punMeaning: 'jus d’ananas' },
   { surname: 'Ouille', firstName: 'Jacques', childLabel: 'un fils', gender: 'M', punMeaning: 'Jacquouille' },
   { surname: 'Égout', firstName: 'Sam', childLabel: 'un fils', gender: 'M', punMeaning: 'ça me dégoûte' },
@@ -715,64 +713,64 @@ const MR_MME_DATA: MrMmeItem[] = [
   { surname: 'Kette', firstName: 'Claire', childLabel: 'une fille', gender: 'F', punMeaning: 'claquette' },
   { surname: 'Versaire', firstName: 'Annie', childLabel: 'une fille', gender: 'F', punMeaning: 'anniversaire' },
   { surname: 'Mal', firstName: 'Annie', childLabel: 'une fille', gender: 'F', punMeaning: 'animal' },
-  { surname: 'Ptitcoup', firstName: 'Boivin', childLabel: 'un fils', gender: 'M', punMeaning: 'bois un petit coup' },
-  { surname: 'Chon', firstName: 'Capu', childLabel: 'une fille', gender: 'F', punMeaning: 'capuchon' },
   { surname: 'Kiroul', firstName: 'Pierre', childLabel: 'un fils', gender: 'M', punMeaning: 'pierre qui roule' },
   { surname: 'Coptère', firstName: 'Élie', childLabel: 'un fils', gender: 'M', punMeaning: 'hélicoptère' },
-  { surname: 'Chaussette', firstName: 'Yvon', childLabel: 'un fils', gender: 'M', punMeaning: 'ils vont sans chaussettes' },
-  { surname: 'Lair', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en ai l’air' },
   { surname: 'Bricot', firstName: 'Judas', childLabel: 'un fils', gender: 'M', punMeaning: 'jus d’abricot' },
   { surname: 'Range', firstName: 'Judas', childLabel: 'un fils', gender: 'M', punMeaning: 'jus d’orange' },
   { surname: 'Poire', firstName: 'Judas', childLabel: 'un fils', gender: 'M', punMeaning: 'jus de poire' },
   { surname: 'Titefleur', firstName: 'Marguerite', childLabel: 'une fille', gender: 'F', punMeaning: 'la fleur marguerite' },
-  { surname: 'Pique', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau de pique' },
+  { surname: 'Vie', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau-de-vie' },
   { surname: 'Javel', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau de Javel' },
   { surname: 'Cologne', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau de Cologne' },
   { surname: 'Toilette', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau de toilette' },
   { surname: 'Balle', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’emballe' },
   { surname: 'Bon', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'jambon' },
-  { surname: 'Nym', firstName: 'Anne & Géro', childLabel: 'deux enfants', gender: 'PL', punMeaning: 'anonyme / géronimo' },
   { surname: 'Flemme', firstName: 'Gérard', childLabel: 'un fils', gender: 'M', punMeaning: 'j’ai la flemme' },
-  { surname: 'Menfin', firstName: 'Gérard', childLabel: 'un fils', gender: 'M', punMeaning: 'Gaston Lagaffe — M’enfin !' },
   { surname: 'Menvussa', firstName: 'Gérard', childLabel: 'un fils', gender: 'M', punMeaning: 'j’ai rarement vu ça' },
   { surname: 'Naifaim', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’ai faim' },
   { surname: 'Nai-marre', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en ai marre' },
-  { surname: 'Pignon', firstName: 'Cham', childLabel: 'un fils', gender: 'M', punMeaning: 'champignon' },
-  { surname: 'Buteur', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en bute un' },
-  { surname: 'Rien', firstName: 'Jean-Sébastien', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en sais rien' },
-  { surname: 'Paille', firstName: 'Botte de', childLabel: 'une fille', gender: 'F', punMeaning: 'botte de paille' },
-  { surname: 'Trou', firstName: 'Bouchon de', childLabel: 'un fils', gender: 'M', punMeaning: 'bouche un trou' },
-  { surname: 'Chocolat', firstName: 'Tablette de', childLabel: 'une fille', gender: 'F', punMeaning: 'tablette de chocolat' },
+  { surname: 'Doute', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en doute' },
+  { surname: 'Peuplu', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en peux plus' },
+  { surname: 'Sérien', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en sais rien' },
   { surname: 'Zarella', firstName: 'Maud', childLabel: 'une fille', gender: 'F', punMeaning: 'mozzarella' },
-  { surname: 'Vitesse', firstName: 'Amédée', childLabel: 'un fils', gender: 'M', punMeaning: 'à toute vitesse' },
-  { surname: 'Daccord', firstName: 'Thierry', childLabel: 'un fils', gender: 'M', punMeaning: 't’es d’accord / Thierry' },
-  { surname: 'Stache', firstName: 'Piste', childLabel: 'une fille', gender: 'F', punMeaning: 'pistache' },
-  { surname: 'Cul', firstName: 'Fanny', childLabel: 'une fille', gender: 'F', punMeaning: 'fanny au babyfoot / cul' },
+  { surname: 'Cul', firstName: 'Fanny', childLabel: 'une fille', gender: 'F', punMeaning: 'fanny au babyfoot' },
   { surname: 'Tine', firstName: 'Clément', childLabel: 'un fils', gender: 'M', punMeaning: 'clémentine' },
-  { surname: 'Masse', firstName: 'Thomas', childLabel: 'un fils', gender: 'M', punMeaning: 'tomate / Thomas' },
-  { surname: 'Gomme', firstName: 'Eva', childLabel: 'une fille', gender: 'F', punMeaning: 'et va gomme' },
+  { surname: 'Te', firstName: 'Thomas', childLabel: 'un fils', gender: 'M', punMeaning: 'tomate' },
+  { surname: 'Sion', firstName: 'Éva', childLabel: 'une fille', gender: 'F', punMeaning: 'évasion' },
   { surname: 'Deuf', firstName: 'John', childLabel: 'un fils', gender: 'M', punMeaning: 'jaune d’œuf' },
-  { surname: 'Pute', firstName: 'Mégane', childLabel: 'une fille', gender: 'F', punMeaning: 'mégaphone / vanne de comptoir' },
-  { surname: 'Titebière', firstName: 'Sam', childLabel: 'un fils', gender: 'M', punMeaning: 'ça m’tite bière / p’tite bière' },
+  { surname: 'Tard', firstName: 'Guy', childLabel: 'un fils', gender: 'M', punMeaning: 'guitare' },
+  { surname: 'Pard', firstName: 'Léo', childLabel: 'un fils', gender: 'M', punMeaning: 'léopard' },
+  { surname: 'Nette', firstName: 'Mario', childLabel: 'un fils', gender: 'M', punMeaning: 'marionnette' },
+  { surname: 'Tine', firstName: 'Nico', childLabel: 'un fils', gender: 'M', punMeaning: 'nicotine' },
+  { surname: 'Hisse', firstName: 'Paul', childLabel: 'un fils', gender: 'M', punMeaning: 'police' },
+  { surname: 'Hère', firstName: 'Paul', childLabel: 'un fils', gender: 'M', punMeaning: 'polaire' },
+  { surname: 'Rème', firstName: 'Théo', childLabel: 'un fils', gender: 'M', punMeaning: 'théorème' },
+  { surname: 'Delune', firstName: 'Claire', childLabel: 'une fille', gender: 'F', punMeaning: 'clair de lune' },
+  { surname: 'Fer', firstName: 'Lucie', childLabel: 'une fille', gender: 'F', punMeaning: 'Lucifer' },
+  { surname: 'Frite', firstName: 'Barack', childLabel: 'un fils', gender: 'M', punMeaning: 'baraque à frites' },
+  { surname: 'Di', firstName: 'Sam', childLabel: 'un fils', gender: 'M', punMeaning: 'samedi' },
+  { surname: 'Suffit', firstName: 'Sam', childLabel: 'un fils', gender: 'M', punMeaning: 'ça me suffit' },
 ];
 
 const DECOY_FIRSTNAMES_M = [
   'Lucas', 'Hugo', 'Nathan', 'Enzo', 'Thomas', 'Louis', 'Arthur', 'Gabriel',
   'Raphaël', 'Paul', 'Jules', 'Adam', 'Théo', 'Maxime', 'Clément', 'Bastien',
-  'Kévin', 'Dylan', 'Gérard', 'Jean', 'Justin', 'Harry', 'Sacha', 'Henri',
-  'Gaston', 'Patrick', 'Michel', 'Didier',
+  'Gérard', 'Jean', 'Justin', 'Harry', 'Sacha', 'Henri', 'Jacques', 'Sam',
+  'Pierre', 'Élie', 'Judas', 'John', 'Guy', 'Léo', 'Mario', 'Nico', 'Barack',
+  'Gaston', 'Patrick', 'Michel', 'Didier', 'Benoît', 'Laurent', 'Cédric', 'René',
 ];
 
 const DECOY_FIRSTNAMES_F = [
   'Emma', 'Léa', 'Chloé', 'Manon', 'Jade', 'Inès', 'Lina', 'Zoé',
   'Clara', 'Alice', 'Mila', 'Julie', 'Laura', 'Sophie', 'Marie', 'Camille',
-  'Sarah', 'Claire', 'Annie', 'Aude', 'Maud', 'Lara', 'Marguerite', 'Céline',
+  'Sarah', 'Claire', 'Annie', 'Aude', 'Maud', 'Lara', 'Marguerite', 'Mélusine',
+  'Fanny', 'Éva', 'Lucie', 'Céline', 'Pauline', 'Charlotte', 'Hélène', 'Sandrine',
 ];
 
 const DECOY_FIRSTNAMES_PL = [
   'Lucas & Hugo', 'Emma & Léa', 'Paul & Jules', 'Théo & Enzo',
   'Jean & Pierre', 'Claire & Sarah', 'Maxime & Bastien', 'Chloé & Manon',
-  'Harry & Sacha', 'Gérard & Didier', 'Kévin & Dylan', 'Tom & Jerry',
+  'Harry & Sacha', 'Gérard & Didier', 'Kévin & Dylan', 'Louis & Arthur',
 ];
 
 interface CombleItem {
@@ -904,7 +902,14 @@ export function generateBlaguesTontonQuestions(): Question[] {
     });
   }
 
-  // 3. Monsieur & Madame Setup -> Child Name Punchline (~1,200 questions)
+  // 3. Monsieur & Madame Setup -> First Name Only (~1,200 questions)
+  const normalizePhonetic = (name: string) =>
+    name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/h$/g, '');
+
   const seenMr = new Set<string>();
   let cMr = 0;
   guard = 0;
@@ -918,18 +923,18 @@ export function generateBlaguesTontonQuestions(): Question[] {
         : target.gender === 'F'
           ? DECOY_FIRSTNAMES_F
           : DECOY_FIRSTNAMES_PL;
+    const targetNorm = normalizePhonetic(target.firstName);
     const cleanPool = pool.filter(
-      (f) => f.toLowerCase() !== target.firstName.toLowerCase()
+      (f) => normalizePhonetic(f) !== targetNorm
     );
     const dIdx = pickDistinctIndices(rng, cleanPool.length, 3);
     if (dIdx.length < 3) continue;
 
-    const correctName = `${target.firstName} ${target.surname}`;
     const opts: [string, string, string, string] = [
-      correctName,
-      `${cleanPool[dIdx[0]]} ${target.surname}`,
-      `${cleanPool[dIdx[1]]} ${target.surname}`,
-      `${cleanPool[dIdx[2]]} ${target.surname}`,
+      target.firstName,
+      cleanPool[dIdx[0]],
+      cleanPool[dIdx[1]],
+      cleanPool[dIdx[2]],
     ];
     if (new Set(opts).size !== 4) continue;
     const key = `${tIdx}|${dIdx.slice().sort().join(',')}`;
@@ -953,7 +958,7 @@ export function generateBlaguesTontonQuestions(): Question[] {
       prompt: `M. et Mme ${target.surname} ont ${target.childLabel}. ${pronounVerb}`,
       options: opts,
       correctIndex: 0,
-      punchline: `« ${correctName} » → ${target.punMeaning} !`,
+      punchline: `« ${target.firstName} ${target.surname} » → ${target.punMeaning} !`,
     });
   }
 

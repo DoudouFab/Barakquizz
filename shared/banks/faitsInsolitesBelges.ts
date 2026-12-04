@@ -1480,7 +1480,39 @@ export function generateFaitsInsolitesBelgesQuestions(): Question[] {
         'Lequel de ces 4 faits divers incroyables est une pure INTOX inventée de toutes pièces ?',
       options: [w, d[0], d[1], d[2]],
       correctIndex: 0,
-      punchline: `C’est bidon ! Les trois autres anecdotes incroyables sont bel et bien véridiques !`,
+      punchline: `Intox ! Cette anecdote est totalement inventée.`,
+    });
+  }
+
+  // 4. Vrai ou Faux Faits divers & Histoire belge (unique, sans parenthèses explicatives)
+  const cleanHeadline = (s: string) => s.replace(/\s*\([^)]*\)/g, '').trim();
+  for (let i = 0; i < TRUE_FAITS_DIVERS_HEADLINES.length; i++) {
+    const f = TRUE_FAITS_DIVERS_HEADLINES[i];
+    out.push({
+      id: `fait-vf-t-${seq++}`,
+      category: 'faits_insolites',
+      subType: 'faitdivers-vf',
+      theme: 'Faits divers · Vrai ou Faux ?',
+      difficulty: i % 3 === 0 ? 'facile' : 'moyen',
+      prompt: `Vrai ou Faux : ${cleanHeadline(f.headline)}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 0,
+      punchline: `Vrai ! ${f.detail}`,
+    });
+  }
+
+  for (let i = 0; i < FAKE_FAITS_DIVERS_HEADLINES.length; i++) {
+    const f = FAKE_FAITS_DIVERS_HEADLINES[i];
+    out.push({
+      id: `fait-vf-f-${seq++}`,
+      category: 'faits_insolites',
+      subType: 'faitdivers-vf',
+      theme: 'Faits divers · Vrai ou Faux ?',
+      difficulty: i % 2 === 0 ? 'moyen' : 'difficile',
+      prompt: `Vrai ou Faux : ${cleanHeadline(f)}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 1,
+      punchline: `Faux ! C’est une pure intox belge inventée pour vous piéger.`,
     });
   }
 

@@ -882,5 +882,135 @@ export function generateMythesLegendesPackQuestions(): Question[] {
     });
   }
 
+  // 8. Vrai ou Faux Mythes & Légendes (sans indice entre parenthèses)
+  const cleanStatement = (s: string) => s.replace(/\s*\([^)]*\)/g, '').trim();
+  for (let i = 0; i < MYTH_TRIVIA_FACTS.length; i++) {
+    const f = MYTH_TRIVIA_FACTS[i];
+    out.push({
+      id: `myth-vf-t-${seq++}`,
+      category: 'mythes_legendes',
+      subType: 'myth-vf',
+      theme: 'Mythes & Légendes · Vrai ou Faux ?',
+      difficulty: f.difficulty,
+      prompt: `Vrai ou Faux : ${cleanStatement(f.trueStmt)}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 0,
+      punchline: `Vrai ! ${f.explanation}`,
+    });
+    out.push({
+      id: `myth-vf-f-${seq++}`,
+      category: 'mythes_legendes',
+      subType: 'myth-vf',
+      theme: 'Mythes & Légendes · Vrai ou Faux ?',
+      difficulty: f.difficulty,
+      prompt: `Vrai ou Faux : ${cleanStatement(f.falseStmt)}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 1,
+      punchline: `Faux ! ${f.explanation}`,
+    });
+  }
+
+  // 9. Binary duels Mythes & Contes
+  const binaryMythQuestions: Array<Omit<Question, 'id' | 'category'>> = [
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'À quelle mythologie appartient Loki, le dieu de la ruse ?',
+      options: ['Mythologie nordique', 'Mythologie grecque'],
+      correctIndex: 0,
+      punchline: 'Loki appartient à la mythologie nordique (Asgard, Thor, Odin) !',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'À quelle mythologie appartient Hermès, le messager aux sandales ailées ?',
+      options: ['Mythologie grecque', 'Mythologie nordique'],
+      correctIndex: 0,
+      punchline: 'Hermès est un dieu de l’Olympe grec (équivalent romain : Mercure) !',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Dans l’édition originale de Charles Perrault (1697), en quoi est faite la pantoufle de Cendrillon ?',
+      options: ['En verre', 'En fourrure (vair)'],
+      correctIndex: 0,
+      punchline: 'Bel et bien en « verre » dès 1697 (le « vair » fut inventé bien plus tard) !',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'difficile',
+      prompt: 'En Grèce antique chez Homère, quelle forme ont les Sirènes ?',
+      options: ['Femme-oiseau', 'Femme-poisson'],
+      correctIndex: 0,
+      punchline: 'Femmes à corps d’oiseau ! La queue de poisson est apparue bien plus tard au Moyen Âge.',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Qui a publié le conte original de « Barbe-Bleue » et du « Chat botté » ?',
+      options: ['Charles Perrault', 'Les frères Grimm'],
+      correctIndex: 0,
+      punchline: 'Charles Perrault dans ses « Contes de ma mère l’Oye » en 1697 !',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Dans quel ville belge fête-t-on le Lumeçon (combat de saint Georges contre le Dragon) ?',
+      options: ['Mons', 'Dinant'],
+      correctIndex: 0,
+      punchline: 'Le Doudou de Mons chaque dimanche de la Trinité !',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Chez les Égyptiens, quel dieu à tête de chacal préside la pesée du cœur des morts ?',
+      options: ['Anubis', 'Thot'],
+      correctIndex: 0,
+      punchline: 'Anubis veille sur la balance ; Thot (tête d’ibis) note le verdict !',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Les vrais guerriers vikings portaient-ils des casques à cornes au combat ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Jamais ! C’est une invention théâtrale des opéras de Wagner au XIXe siècle.',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Où situe-t-on le célèbre Rocher fendu par le cheval Bayard ?',
+      options: ['Dinant', 'Liège'],
+      correctIndex: 0,
+      punchline: 'À Dinant, au bord de la Meuse !',
+    },
+    {
+      subType: 'myth-binary',
+      theme: 'Mythologies · Duel binaire',
+      difficulty: 'difficile',
+      prompt: 'L’épisode du Cheval de Troie figure-t-il déjà dans l’Iliade d’Homère ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'L’Iliade s’arrête avant : le Cheval est raconté dans l’Odyssée puis l’Énéide !',
+    },
+  ];
+
+  for (const bq of binaryMythQuestions) {
+    out.push({
+      id: `myth-bin-${seq++}`,
+      category: 'mythes_legendes',
+      ...bq,
+    });
+  }
+
   return out;
 }

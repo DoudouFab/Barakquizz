@@ -1472,5 +1472,153 @@ export function generateDisneyPackQuestions(): Question[] {
     });
   }
 
+  // 13. Vrai ou Faux Disney & Pixar
+  const cleanDisneyStmt = (s: string) => s.replace(/\s*\([^)]*\)/g, '').trim();
+  for (let i = 0; i < DISNEY_TRIVIA_FACTS.length; i++) {
+    const f = DISNEY_TRIVIA_FACTS[i];
+    out.push({
+      id: `disney-vf-t-${seq++}`,
+      category: 'disney',
+      subType: 'disney-vf',
+      theme: 'Disney & Pixar · Vrai ou Faux ?',
+      difficulty: f.difficulty,
+      prompt: `Vrai ou Faux : ${cleanDisneyStmt(f.trueStmt)}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 0,
+      punchline: `Vrai ! ${f.explanation}`,
+    });
+    out.push({
+      id: `disney-vf-f-${seq++}`,
+      category: 'disney',
+      subType: 'disney-vf',
+      theme: 'Disney & Pixar · Vrai ou Faux ?',
+      difficulty: f.difficulty,
+      prompt: `Vrai ou Faux : ${cleanDisneyStmt(f.falseStmt)}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 1,
+      punchline: `Faux ! ${f.explanation}`,
+    });
+  }
+
+  // 14. Binary duels Disney Animation vs Pixar + traps
+  const binaryDisneyQuestions: Array<Omit<Question, 'id' | 'category'>> = [
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Quel studio a produit « Toy Story » (1995) ?',
+      options: ['Pixar', 'Walt Disney Animation'],
+      correctIndex: 0,
+      punchline: 'Pixar ! Le tout premier long-métrage 100 % en images de synthèse.',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Quel studio a produit « La Reine des Neiges » (2013) ?',
+      options: ['Walt Disney Animation', 'Pixar'],
+      correctIndex: 0,
+      punchline: 'Walt Disney Animation Studios (pas Pixar) !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quel studio a créé « Raiponce » (2010) ?',
+      options: ['Walt Disney Animation', 'Pixar'],
+      correctIndex: 0,
+      punchline: 'Walt Disney Animation Studios — souvent confondu avec Pixar à cause de la 3D !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quel studio a réalisé « Vice-Versa » (2015) ?',
+      options: ['Pixar', 'Walt Disney Animation'],
+      correctIndex: 0,
+      punchline: 'Pixar Animation Studios (réalisé par Pete Docter) !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quel studio a créé « Les Nouveaux Héros » (Baymax) ?',
+      options: ['Walt Disney Animation', 'Pixar'],
+      correctIndex: 0,
+      punchline: 'Walt Disney Animation Studios (inspiré d’un comics Marvel) !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quel studio a produit « Zootopie » (2016) ?',
+      options: ['Walt Disney Animation', 'Pixar'],
+      correctIndex: 0,
+      punchline: 'Walt Disney Animation Studios !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Quel studio a créé « Coco » (2017) ?',
+      options: ['Pixar', 'Walt Disney Animation'],
+      correctIndex: 0,
+      punchline: 'Pixar ! Oscar du meilleur film d’animation en 2018.',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quel studio a réalisé « Vaiana » (2016) ?',
+      options: ['Walt Disney Animation', 'Pixar'],
+      correctIndex: 0,
+      punchline: 'Walt Disney Animation Studios !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Combien de doigts possède Mickey Mouse à chaque main ?',
+      options: ['4 doigts', '5 doigts'],
+      correctIndex: 0,
+      punchline: '4 doigts seulement : Walt trouvait que 5 doigts ressemblaient à un régime de bananes !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Walt Disney a-t-il vraiment été cryogénisé à sa mort en 1966 ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Pure légende urbaine : il a été incinéré le 17 décembre 1966 en Californie !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Qui est sorti EN PREMIER au cinéma ?',
+      options: ['Aladdin', 'Le Roi Lion'],
+      correctIndex: 0,
+      punchline: 'Aladdin est sorti en 1992, Le Roi Lion en 1994 !',
+    },
+    {
+      subType: 'disney-binary',
+      theme: 'Disney vs Pixar · Duel binaire',
+      difficulty: 'difficile',
+      prompt: 'Quelle tragédie de Shakespeare a inspiré le scénario du « Roi Lion » ?',
+      options: ['Hamlet', 'Macbeth'],
+      correctIndex: 0,
+      punchline: 'Hamlet ! Oncle meurtrier, fantôme du père et prince exilé qui hésite à revenir.',
+    },
+  ];
+
+  for (const bq of binaryDisneyQuestions) {
+    out.push({
+      id: `disney-bin-${seq++}`,
+      category: 'disney',
+      ...bq,
+    });
+  }
+
   return out;
 }

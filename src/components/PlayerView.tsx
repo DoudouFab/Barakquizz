@@ -192,11 +192,13 @@ export function PlayerView({
 
   const optionSizeClass = !roomState.settings.showQuestionsOnPhones
     ? 'text-[clamp(1.45rem,6.2vw,2.1rem)] leading-none'
-    : maxOptionLen <= 20 && totalOptionLen <= 70
-      ? 'text-[clamp(1.2rem,5.1vw,1.75rem)] leading-[1.1]'
-      : maxOptionLen <= 40 && totalOptionLen <= 130
-        ? 'text-[clamp(1.04rem,4.2vw,1.42rem)] leading-[1.12]'
-        : 'text-[clamp(0.9rem,3.6vw,1.15rem)] leading-[1.14]';
+    : currentOptions.length === 2 && maxOptionLen <= 24
+      ? 'text-[clamp(1.4rem,6vw,2.15rem)] leading-[1.1]'
+      : maxOptionLen <= 20 && totalOptionLen <= 70
+        ? 'text-[clamp(1.2rem,5.1vw,1.75rem)] leading-[1.1]'
+        : maxOptionLen <= 40 && totalOptionLen <= 130
+          ? 'text-[clamp(1.04rem,4.2vw,1.42rem)] leading-[1.12]'
+          : 'text-[clamp(0.9rem,3.6vw,1.15rem)] leading-[1.14]';
 
   return (
     <div
@@ -636,6 +638,7 @@ export function PlayerView({
                       <button
                         type="button"
                         disabled={
+                          currentOptions.length <= 2 ||
                           (me?.joker5050Remaining ?? 0) <= 0 ||
                           (me?.eliminatedOptionsCurrent?.length ?? 0) > 0
                         }
@@ -650,7 +653,7 @@ export function PlayerView({
                         className={`h-8 sm:h-9 px-2.5 rounded-xl border text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                           (me?.eliminatedOptionsCurrent?.length ?? 0) > 0
                             ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
-                            : (me?.joker5050Remaining ?? 0) > 0
+                            : currentOptions.length > 2 && (me?.joker5050Remaining ?? 0) > 0
                               ? 'bg-slate-900 hover:bg-sky-950/60 border-sky-500/50 text-sky-300'
                               : 'bg-slate-950 border-slate-800 text-slate-500 opacity-55 cursor-not-allowed'
                         }`}
@@ -659,7 +662,9 @@ export function PlayerView({
                         <span className="truncate">
                           {(me?.eliminatedOptionsCurrent?.length ?? 0) > 0
                             ? '50/50 actif'
-                            : `50/50 (${me?.joker5050Remaining ?? 0})`}
+                            : currentOptions.length <= 2
+                              ? '50/50 (2 choix)'
+                              : `50/50 (${me?.joker5050Remaining ?? 0})`}
                         </span>
                       </button>
 
@@ -695,8 +700,16 @@ export function PlayerView({
                     </div>
                   )}
 
-                {/* 4 Equal-Height Giant Answer Pads fitting 100% of remaining height */}
-                <div className="flex-1 min-h-0 grid grid-rows-4 gap-1.5 sm:gap-2.5">
+                {/* Equal-Height Giant Answer Pads fitting 100% of remaining height (2, 3, or 4 rows) */}
+                <div
+                  className={`flex-1 min-h-0 grid gap-1.5 sm:gap-2.5 ${
+                    currentOptions.length === 2
+                      ? 'grid-rows-2'
+                      : currentOptions.length === 3
+                        ? 'grid-rows-3'
+                        : 'grid-rows-4'
+                  }`}
+                >
                   {roomState.currentQuestion.options.map((opt, idx) => {
                     const theme = ANSWER_THEMES[idx];
                     const isRemoved = Boolean(

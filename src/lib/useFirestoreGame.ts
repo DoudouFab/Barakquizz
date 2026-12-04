@@ -161,7 +161,7 @@ function sanitizeQuestionForFirestore(q: Question): Question {
     theme: q.theme ?? '',
     difficulty: q.difficulty ?? 'moyen',
     prompt: q.prompt,
-    options: [q.options[0], q.options[1], q.options[2], q.options[3]],
+    options: [...q.options],
     correctIndex: q.correctIndex,
     punchline: q.punchline,
   };
@@ -179,7 +179,7 @@ function sanitizePublicQuestion(
     theme: q.theme ?? 'Thème surprise',
     difficulty: hidePromptAndDifficulty ? 'moyen' : q.difficulty ?? 'moyen',
     prompt: hidePromptAndDifficulty ? '' : q.prompt,
-    options: hidePromptAndDifficulty ? ['', '', '', ''] : [...q.options] as [string, string, string, string],
+    options: hidePromptAndDifficulty ? q.options.map(() => '') : [...q.options],
     isSubsidiary,
   };
 }
@@ -613,13 +613,13 @@ export function useFirestoreGame() {
         gameQuestionsRef.current.length > 1 &&
         room.currentQuestionIndex === gameQuestionsRef.current.length - 1;
 
-      const optionCounts: [number, number, number, number] = [0, 0, 0, 0];
+      const optionCounts: number[] = question.options.map(() => 0);
       for (const player of players) {
         if (player.eliminated) continue;
         if (
           player.lastAnswerIndex !== null &&
           player.lastAnswerIndex >= 0 &&
-          player.lastAnswerIndex <= 3
+          player.lastAnswerIndex < question.options.length
         ) {
           optionCounts[player.lastAnswerIndex] += 1;
         }
@@ -1042,14 +1042,17 @@ export function useFirestoreGame() {
                 if (
                   p.joker5050RequestedQuestion === room.currentQuestionIndex &&
                   p.joker5050Remaining > 0 &&
-                  p.eliminatedOptionsCurrent.length === 0
+                  p.eliminatedOptionsCurrent.length === 0 &&
+                  q.options.length > 2
                 ) {
-                  const wrong = [0, 1, 2, 3].filter((i) => i !== q.correctIndex);
+                  const wrong = q.options
+                    .map((_, i) => i)
+                    .filter((i) => i !== q.correctIndex);
                   for (let i = wrong.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
                     [wrong[i], wrong[j]] = [wrong[j], wrong[i]];
                   }
-                  const eliminatedOpts = wrong.slice(0, 2);
+                  const eliminatedOpts = wrong.slice(0, q.options.length >= 4 ? 2 : 1);
                   void updateDoc(doc(db, 'rooms', activeRoomCode, 'players', p.id), {
                     eliminatedOptionsCurrent: eliminatedOpts,
                     joker5050Remaining: 0,
@@ -1590,10 +1593,15 @@ export function useFirestoreGame() {
               return;
             }
             const q = msg.question;
-            if (!q.prompt.trim() || q.options.some((o) => !o.trim())) {
-              setErrorMessage('Remplis la question et les 4 propositions.');
+            const cleanedOpts = q.options.map((o) => o.trim()).filter(Boolean).slice(0, 4);
+            if (!q.prompt.trim() || cleanedOpts.length < 2) {
+              setErrorMessage('Remplis la question et au moins 2 propositions.');
               return;
             }
+            const safeCorrect =
+              q.correctIndex >= 0 && q.correctIndex < cleanedOpts.length
+                ? q.correctIndex
+                : 0;
             const newQ: Question = {
               id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               category: 'custom',
@@ -1601,13 +1609,8 @@ export function useFirestoreGame() {
               theme: 'Question privée de la table',
               difficulty: 'moyen',
               prompt: q.prompt.trim(),
-              options: [
-                q.options[0].trim(),
-                q.options[1].trim(),
-                q.options[2].trim(),
-                q.options[3].trim(),
-              ],
-              correctIndex: q.correctIndex,
+              options: cleanedOpts,
+              correctIndex: safeCorrect as 0 | 1 | 2 | 3,
               punchline: q.punchline.trim() || 'Question spéciale de la table !',
             };
             const nextCustom = [...room.customQuestions, newQ];
@@ -1978,7 +1981,8 @@ export function useFirestoreGame() {
             if (room.phase !== 'QUESTION_ACTIVE') return;
             if (msg.questionIndex !== room.currentQuestionIndex) return;
             if (!me || me.eliminated || me.answeredCurrent) return;
-            if (msg.answerIndex < 0 || msg.answerIndex > 3) return;
+            const maxOpt = room.currentQuestion?.options.length ?? 4;
+            if (msg.answerIndex < 0 || msg.answerIndex >= maxOpt) return;
             if (me.eliminatedOptionsCurrent?.includes(msg.answerIndex)) return;
             try {
               await updateDoc(pRef, {
@@ -2017,7 +2021,13 @@ export function useFirestoreGame() {
             if (msg.questionIndex !== room.currentQuestionIndex) return;
             if (!me || me.eliminated || me.answeredCurrent) return;
             if (msg.joker === '5050') {
-              if (me.joker5050Remaining <= 0 || me.eliminatedOptionsCurrent.length > 0) return;
+              if (
+                me.joker5050Remaining <= 0 ||
+                me.eliminatedOptionsCurrent.length > 0 ||
+                (room.currentQuestion?.options.length ?? 4) <= 2
+              ) {
+                return;
+              }
               try {
                 await updateDoc(pRef, {
                   joker5050RequestedQuestion: msg.questionIndex,

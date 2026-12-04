@@ -219,16 +219,19 @@ export function LocalGameView({
       !currentQuestion ||
       !activePlayer ||
       activePlayer.joker5050 <= 0 ||
-      eliminatedOpts.length > 0
+      eliminatedOpts.length > 0 ||
+      currentQuestion.options.length <= 2
     ) {
       return;
     }
-    const wrong = [0, 1, 2, 3].filter((i) => i !== currentQuestion.correctIndex);
+    const wrong = currentQuestion.options
+      .map((_, i) => i)
+      .filter((i) => i !== currentQuestion.correctIndex);
     for (let i = wrong.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [wrong[i], wrong[j]] = [wrong[j], wrong[i]];
     }
-    setEliminatedOpts(wrong.slice(0, 2));
+    setEliminatedOpts(wrong.slice(0, currentQuestion.options.length >= 4 ? 2 : 1));
     setPlayers((prev) =>
       prev.map((p, idx) =>
         idx === turnPlayerIdx ? { ...p, joker5050: p.joker5050 - 1 } : p
@@ -699,12 +702,20 @@ export function LocalGameView({
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                disabled={activePlayer.joker5050 <= 0 || eliminatedOpts.length > 0}
+                disabled={
+                  currentQuestion.options.length <= 2 ||
+                  activePlayer.joker5050 <= 0 ||
+                  eliminatedOpts.length > 0
+                }
                 onClick={handleUse5050}
                 className="flex-1 min-h-[42px] px-3 rounded-xl bg-slate-900 border border-slate-700 disabled:opacity-40 text-xs font-bold text-amber-300 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Scissors className="w-3.5 h-3.5" />
-                <span>50/50 ({activePlayer.joker5050})</span>
+                <span>
+                  {currentQuestion.options.length <= 2
+                    ? '50/50 (2 choix)'
+                    : `50/50 (${activePlayer.joker5050})`}
+                </span>
               </button>
               <button
                 type="button"

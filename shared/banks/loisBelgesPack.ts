@@ -973,5 +973,188 @@ export function generateLoisBelgesPackQuestions(): Question[] {
     });
   }
 
+  // 7. Vrai ou Faux sur les lois belges (unique statements)
+  for (let i = 0; i < BELGIAN_LAW_FACTS.length; i++) {
+    const f = BELGIAN_LAW_FACTS[i];
+    out.push({
+      id: `loisbe-vf-t-${seq++}`,
+      category: 'lois_belges',
+      subType: 'loi-be-vf',
+      theme: 'Lois belges · Vrai ou Faux ?',
+      difficulty: f.difficulty,
+      prompt: `Vrai ou Faux : ${f.trueStmt}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 0,
+      punchline: `Vrai ! ${f.explanation}`,
+    });
+    out.push({
+      id: `loisbe-vf-f-${seq++}`,
+      category: 'lois_belges',
+      subType: 'loi-be-vf',
+      theme: 'Lois belges · Vrai ou Faux ?',
+      difficulty: f.difficulty,
+      prompt: `Vrai ou Faux : ${f.falseStmt}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 1,
+      punchline: `Faux ! ${f.explanation}`,
+    });
+  }
+
+  // 8. Binary choice traps in Belgian law
+  const binaryLawQuestions: Array<Omit<Question, 'id' | 'category'>> = [
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'facile',
+      prompt: 'Commander une Chimay Bleue (9°) à 17 ans dans un café belge :',
+      options: ['Légal', 'Illégal'],
+      correctIndex: 0,
+      punchline: 'Bière et vin sont autorisés dès 16 ans en Belgique (peu importe le degré) !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'facile',
+      prompt: 'Acheter une canette rhum-cola à 4,5° à 17 ans en supermarché belge :',
+      options: ['Légal', 'Illégal'],
+      correctIndex: 1,
+      punchline: 'Les spiritueux et prémix distillés restent interdits avant 18 ans !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'Brasser 60 litres de bière chez soi pour sa conso perso en Belgique :',
+      options: ['Légal', 'Illégal'],
+      correctIndex: 0,
+      punchline: 'Légal sans déclaration pour la bière maison (contrairement à la distillation d’alcool fort) !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'Distiller son propre peket dans son garage en Belgique sans autorisation :',
+      options: ['Légal', 'Illégal'],
+      correctIndex: 1,
+      punchline: 'La distillation sans licence ni paiement d’accises est strictement interdite !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'Hors agglo sans panneau sur une route à 1 bande en Flandre : limite par défaut ?',
+      options: ['70 km/h', '90 km/h'],
+      correctIndex: 0,
+      punchline: '70 km/h en Flandre (et en Région bruxelloise), 90 km/h en Wallonie !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'Un piéton sur passage zébré sans feux face à un tram en Belgique : qui a priorité ?',
+      options: ['Le tram', 'Le piéton'],
+      correctIndex: 0,
+      punchline: 'Le tram a priorité absolue sur le piéton, même sur passage zébré sans feu !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'Un commerçant belge facture +0,50 € pour un paiement Bancontact de 4 € :',
+      options: ['Autorisé', 'Interdit'],
+      correctIndex: 1,
+      punchline: 'Les suppléments pour paiement par carte grand public sont interdits en Belgique !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'facile',
+      prompt: 'Conduire pieds nus ou en tongs en Belgique est-il formellement interdit par la loi ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Aucun texte n’interdit les tongs, tant que tu gardes la maîtrise du véhicule !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'Changer d’avis 48 h après avoir acheté des chaussures en boutique physique : le magasin doit-il rembourser ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Les 14 jours de rétractation légaux ne s’appliquent qu’aux achats à distance, pas en magasin !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'Prendre son GSM en main à l’arrêt dans un embouteillage sur autoroute belge :',
+      options: ['Autorisé', 'Interdit'],
+      correctIndex: 1,
+      punchline: 'Même à l’arrêt dans une file ou au feu rouge : 174 € d’amende !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'difficile',
+      prompt: 'Un conducteur qui s’arrête à un carrefour perd-il sa priorité de droite en Belgique ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Depuis 2007, il conserve sa priorité de droite même après avoir marqué l’arrêt !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'Des pommes tombent toutes seules de l’arbre du voisin sur ta pelouse : à qui appartiennent-elles ?',
+      options: ['À toi', 'Au voisin'],
+      correctIndex: 0,
+      punchline: 'Tombées naturellement sur ton terrain, elles sont à toi (interdit de secouer l’arbre par contre) !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'difficile',
+      prompt: 'En Belgique, l’âge du mariage civil peut-il précéder ou suivre le mariage religieux au choix ?',
+      options: ['Civil d’abord obligatoirement', 'Au choix'],
+      correctIndex: 0,
+      punchline: 'Article 21 de la Constitution : passage obligatoire chez le bourgmestre avant l’église !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'moyen',
+      prompt: 'À l’arrêt en Wallonie, faire du tapage à la tronçonneuse à 14h un mardi :',
+      options: ['Autorisé', 'Interdit'],
+      correctIndex: 1,
+      punchline: 'Le tapage diurne est punissable à toute heure s’il gêne anormalement le voisinage !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'difficile',
+      prompt: 'En Belgique, où la limite par défaut hors agglo sans panneau est-elle à 90 km/h ?',
+      options: ['Wallonie', 'Flandre'],
+      correctIndex: 0,
+      punchline: '90 km/h en Wallonie contre 70 km/h en Flandre !',
+    },
+    {
+      subType: 'loi-be-binary',
+      theme: 'Lois belges · Choix binaire',
+      difficulty: 'difficile',
+      prompt: 'Un friturier belge peut-il refuser un paiement composé de 80 pièces de 5 cents ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 0,
+      punchline: 'Oui ! Le règlement européen plafonne à 50 pièces maximum par paiement.',
+    },
+  ];
+
+  for (const bq of binaryLawQuestions) {
+    out.push({
+      id: `loisbe-bin-${seq++}`,
+      category: 'lois_belges',
+      ...bq,
+    });
+  }
+
   return out;
 }

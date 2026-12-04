@@ -1830,6 +1830,13 @@ function shuffleArray<T>(arr: T[]): T[] {
 }
 
 function shuffleQuestionOptions(q: Question): Question {
+  if (
+    q.options.length === 2 &&
+    ((q.options[0].toLowerCase().startsWith('vrai') && q.options[1].toLowerCase().startsWith('faux')) ||
+      (q.options[0].toLowerCase().startsWith('oui') && q.options[1].toLowerCase().startsWith('non')))
+  ) {
+    return { ...q, options: [...q.options] };
+  }
   const indexed = q.options.map((text, idx) => ({
     text,
     isCorrect: idx === q.correctIndex,
@@ -1839,12 +1846,7 @@ function shuffleQuestionOptions(q: Question): Question {
 
   return {
     ...q,
-    options: [
-      shuffled[0].text,
-      shuffled[1].text,
-      shuffled[2].text,
-      shuffled[3].text,
-    ],
+    options: shuffled.map((item) => item.text),
     correctIndex: newCorrect,
   };
 }

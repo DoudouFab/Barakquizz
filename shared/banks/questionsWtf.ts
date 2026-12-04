@@ -739,5 +739,156 @@ export function generateQuestionsWtfQuestions(): Question[] {
     });
   }
 
+  // 6. Vrai ou Faux WTF (unique, clue-free)
+  for (let i = 0; i < TRUE_WTF_STATEMENTS.length; i++) {
+    const stmt = TRUE_WTF_STATEMENTS[i];
+    out.push({
+      id: `wtf-vf-t-${seq++}`,
+      category: 'questions_wtf',
+      subType: 'wtf-vf',
+      theme: 'WTF · Vrai ou Faux ?',
+      difficulty: i % 3 === 0 ? 'facile' : 'moyen',
+      prompt: `Vrai ou Faux : ${stmt}`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 0,
+      punchline: `Vrai ! ${stmt}`,
+    });
+  }
+
+  for (let i = 0; i < MYTH_WTF_STATEMENTS.length; i++) {
+    const stmt = MYTH_WTF_STATEMENTS[i];
+    out.push({
+      id: `wtf-vf-f-${seq++}`,
+      category: 'questions_wtf',
+      subType: 'wtf-vf',
+      theme: 'WTF · Vrai ou Faux ?',
+      difficulty: i % 3 === 0 ? 'moyen' : i % 3 === 1 ? 'facile' : 'difficile',
+      prompt: `Vrai ou Faux : ${stmt}`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 1,
+      punchline: `Faux ! C’est un pur mythe : « ${stmt} »`,
+    });
+  }
+
+  // 7. Binary WTF duels
+  const binaryWtfQuestions: Array<Omit<Question, 'id' | 'category'>> = [
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Qui a la plus grande superficie totale ?',
+      options: ['La Russie', 'Pluton'],
+      correctIndex: 0,
+      punchline: 'La Russie (~17,1 millions km²) est plus vaste que toute la planète naine Pluton (~16,6 millions km²) !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'À poids égal, qui contient le plus de sucre ?',
+      options: ['Le citron', 'La fraise'],
+      correctIndex: 0,
+      punchline: 'Le citron contient souvent plus de sucre que la fraise, mais son acidité le masque complètement !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Lequel a été inventé EN PREMIER ?',
+      options: ['Le briquet', 'Les allumettes à friction'],
+      correctIndex: 0,
+      punchline: 'Döbereiner a inventé le briquet en 1823, trois ans avant les allumettes modernes de John Walker (1826) !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Qu’y a-t-il en plus grand nombre ?',
+      options: ['Des arbres sur Terre', 'Des étoiles dans la Voie lactée'],
+      correctIndex: 0,
+      punchline: 'Environ 3 000 milliards d’arbres sur Terre contre 100 à 400 milliards d’étoiles dans notre galaxie !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'De la pluie, un mouton mouillé rétrécit-il comme un pull en laine ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Sa lanoline naturelle et l’eau froide sans essorage empêchent la laine de feutrer !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Peut-on vraiment se chatouiller soi-même et éclater de rire ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Ton cervelet anticipe ton propre mouvement et coupe l’effet de surprise !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'L’université d’Oxford ou l’Empire aztèque : qui est né EN PREMIER ?',
+      options: ['L’université d’Oxford', 'L’Empire aztèque'],
+      correctIndex: 0,
+      punchline: 'On enseignait déjà à Oxford vers 1096, plus de 300 ans avant la fondation de Tenochtitlan !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Un cheval est-il biologiquement capable de vomir ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Sa valve œsophagienne est trop puissante : un cheval ne peut pas vomir !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'difficile',
+      prompt: 'La face brillante et la face mate du papier alu : y a-t-il une différence de cuisson ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Aucune différence ! L’aspect vient simplement du passage par paires dans le laminoir.',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Les boutons d’une chemise homme sont-ils à droite ou à gauche ?',
+      options: ['À droite', 'À gauche'],
+      correctIndex: 0,
+      punchline: 'À droite pour les hommes, à gauche pour les femmes !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'En quelle position compte-t-on le plus d’os ?',
+      options: ['À la naissance', 'À l’âge adulte'],
+      correctIndex: 0,
+      punchline: 'Environ 300 os à la naissance contre 206 une fois soudés à l’âge adulte !',
+    },
+    {
+      subType: 'wtf-binary',
+      theme: 'WTF · Duel binaire',
+      difficulty: 'difficile',
+      prompt: 'Entre les requins et les anneaux de Saturne, qui existait EN PREMIER ?',
+      options: ['Les requins', 'Les anneaux de Saturne'],
+      correctIndex: 0,
+      punchline: 'Les requins nagent depuis ~400 millions d’années ; les anneaux de Saturne seraient bien plus jeunes (~100 M d’années) !',
+    },
+  ];
+
+  for (const bq of binaryWtfQuestions) {
+    out.push({
+      id: `wtf-bin-${seq++}`,
+      category: 'questions_wtf',
+      ...bq,
+    });
+  }
+
   return out;
 }

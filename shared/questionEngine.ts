@@ -23,6 +23,8 @@ import { generateDisneyPackQuestions } from './banks/disneyPack';
 import { generateLoisBelgesPackQuestions } from './banks/loisBelgesPack';
 import { generateScienceFictionPackQuestions } from './banks/scienceFictionPack';
 import { generateMythesLegendesPackQuestions } from './banks/mythesLegendesPack';
+import { generateTrucsFillePackQuestions } from './banks/trucsFillePack';
+import { generateTrucsMecPackQuestions } from './banks/trucsMecPack';
 
 const EASY_SUBTYPES = new Set<string>([
   'beauf-crude-punchline',
@@ -54,7 +56,29 @@ const EASY_SUBTYPES = new Set<string>([
   'wtf-find-true',
   'noir-chute',
   'noir-citation',
+  'noir-vf',
   'disney-lyrics',
+  'disney-vf',
+  'disney-binary',
+  'loi-be-vf',
+  'loi-be-binary',
+  'wtf-vf',
+  'wtf-binary',
+  'sf-vf',
+  'sf-binary',
+  'myth-vf',
+  'myth-binary',
+  'faitdivers-vf',
+  'insolite-vf',
+  'beer-binary',
+  'fille-curated',
+  'fille-galere-chute',
+  'fille-vf',
+  'fille-binary',
+  'mec-curated',
+  'mec-galere-chute',
+  'mec-vf',
+  'mec-binary',
 ]);
 
 const MEDIUM_SUBTYPES = new Set<string>([
@@ -116,6 +140,16 @@ const MEDIUM_SUBTYPES = new Set<string>([
   'myth-deity-attr',
   'myth-pair',
   'myth-tale-hook',
+  'fille-beaute-term',
+  'fille-beaute-usage',
+  'fille-pop-work',
+  'fille-chrono-first',
+  'fille-fact-true',
+  'mec-outil-find',
+  'mec-outil-role',
+  'mec-pop-work',
+  'mec-chrono-first',
+  'mec-fact-true',
 ]);
 
 const HARD_SUBTYPES = new Set<string>([
@@ -140,6 +174,10 @@ const HARD_SUBTYPES = new Set<string>([
   'sf-chrono-last',
   'sf-space-intox',
   'myth-fact-intox',
+  'fille-chrono-last',
+  'fille-fact-intox',
+  'mec-chrono-last',
+  'mec-fact-intox',
 ]);
 
 function stableHash(str: string): number {
@@ -304,6 +342,42 @@ const SUBTYPE_THEME_MAP: Record<string, string> = {
   'myth-tale-hook': 'Chutes & Détails de contes',
   'myth-fact-true': 'Mythes, Contes & Folklore',
   'myth-fact-intox': 'Légendes · Vrai ou Intox ?',
+  'loi-be-vf': 'Lois belges · Vrai ou Faux ?',
+  'loi-be-binary': 'Lois belges · Choix binaire',
+  'wtf-vf': 'WTF · Vrai ou Faux ?',
+  'wtf-binary': 'WTF · Duel binaire',
+  'noir-vf': 'Humour noir · Vrai ou Faux ?',
+  'sf-vf': 'Espace & SF · Vrai ou Faux ?',
+  'sf-binary': 'Science-Fiction · Duel binaire',
+  'myth-vf': 'Mythes & Légendes · Vrai ou Faux ?',
+  'myth-binary': 'Mythologies · Duel binaire',
+  'disney-vf': 'Disney & Pixar · Vrai ou Faux ?',
+  'disney-binary': 'Disney vs Pixar · Duel binaire',
+  'faitdivers-vf': 'Faits divers · Vrai ou Faux ?',
+  'insolite-vf': 'Insolite · Vrai ou Faux ?',
+  'beer-binary': 'Bières belges · Duel binaire',
+  'fille-curated': 'Trucs de Fille · Codes, Beauté & Quotidien',
+  'fille-beaute-term': 'Beauté, Soins & Astuces',
+  'fille-beaute-usage': 'Beauté, Mode & Rituels',
+  'fille-galere-chute': 'Galères du quotidien · Chutes',
+  'fille-pop-work': 'Séries, Films & Pop Culture',
+  'fille-chrono-first': 'Chronologie Pop, Mode & Beauté',
+  'fille-chrono-last': 'Chronologie Pop, Mode & Beauté',
+  'fille-fact-true': 'Anecdotes Mode, Beauté & Société',
+  'fille-fact-intox': 'Mode & Beauté · Vrai ou Intox ?',
+  'fille-vf': 'Trucs de Fille · Vrai ou Faux ?',
+  'fille-binary': 'Trucs de Fille · Duel binaire',
+  'mec-curated': 'Trucs de Mec · Bricolage, Auto & BBQ',
+  'mec-outil-find': 'Outils, Bricolage & Garage',
+  'mec-outil-role': 'Atelier, Auto & Réflexes DIY',
+  'mec-galere-chute': 'Galères de mec · Chutes',
+  'mec-pop-work': 'Films cultes, Gaming & Références',
+  'mec-chrono-first': 'Chronologie Auto, Gaming & Ciné',
+  'mec-chrono-last': 'Chronologie Auto, Gaming & Ciné',
+  'mec-fact-true': 'Anecdotes Auto, Bricolage & Pop',
+  'mec-fact-intox': 'Trucs de Mec · Vrai ou Intox ?',
+  'mec-vf': 'Trucs de Mec · Vrai ou Faux ?',
+  'mec-binary': 'Trucs de Mec · Duel binaire',
 };
 
 const CATEGORY_DEFAULT_THEMES: Record<string, string> = {
@@ -324,6 +398,8 @@ const CATEGORY_DEFAULT_THEMES: Record<string, string> = {
   lois_belges: 'Lois belges, Droits & Pièges',
   science_fiction: 'Science-Fiction, Espace & Planètes',
   mythes_legendes: 'Mythes, Légendes & Contes',
+  trucs_fille: 'Trucs de Fille · Codes, Beauté & Quotidien',
+  trucs_mec: 'Trucs de Mec · Bricolage, Auto & BBQ',
   custom: 'Question privée de la table',
 };
 
@@ -383,6 +459,8 @@ function assembleFullQuestionBank(): Question[] {
     ...generateLoisBelgesPackQuestions(),
     ...generateScienceFictionPackQuestions(),
     ...generateMythesLegendesPackQuestions(),
+    ...generateTrucsFillePackQuestions(),
+    ...generateTrucsMecPackQuestions(),
   ];
 
   const seenIds = new Set<string>();
@@ -390,7 +468,9 @@ function assembleFullQuestionBank(): Question[] {
 
   for (const q of sources) {
     if (!q.id || seenIds.has(q.id)) continue;
-    if (new Set(q.options).size !== 4) continue;
+    if (q.options.length < 2 || q.options.length > 4) continue;
+    if (new Set(q.options).size !== q.options.length) continue;
+    if (q.correctIndex < 0 || q.correctIndex >= q.options.length) continue;
     seenIds.add(q.id);
     deduped.push({
       ...q,
@@ -446,7 +526,22 @@ function shuffleArray<T>(arr: T[]): T[] {
   return copy;
 }
 
+function isFixedBinaryOrder(options: string[]): boolean {
+  if (options.length !== 2) return false;
+  const a = options[0].trim().toLowerCase();
+  const b = options[1].trim().toLowerCase();
+  return (
+    (a.startsWith('vrai') && b.startsWith('faux')) ||
+    (a.startsWith('oui') && b.startsWith('non')) ||
+    (a.startsWith('légal') && b.startsWith('illégal')) ||
+    (a.startsWith('autorisé') && b.startsWith('interdit'))
+  );
+}
+
 function shuffleQuestionOptions(q: Question): Question {
+  if (isFixedBinaryOrder(q.options)) {
+    return { ...q, options: [...q.options] };
+  }
   const indexed = q.options.map((text, idx) => ({
     text,
     isCorrect: idx === q.correctIndex,
@@ -456,12 +551,7 @@ function shuffleQuestionOptions(q: Question): Question {
 
   return {
     ...q,
-    options: [
-      shuffled[0].text,
-      shuffled[1].text,
-      shuffled[2].text,
-      shuffled[3].text,
-    ],
+    options: shuffled.map((item) => item.text),
     correctIndex: newCorrect,
   };
 }
@@ -495,24 +585,88 @@ function pickDiverseUnseen(
     alreadyPickedIds.add(q.id);
   }
 
-  const maxPerSubType = Math.max(2, Math.ceil(targetCount * 0.16));
+  // Group procedural questions by subType so smaller pools (like VF / binary)
+  // get fair representation without crowding out 4-option varieties.
+  const buckets = new Map<string, Question[]>();
+  const binaryBucketSet = new Set<string>();
+  for (const q of procedural) {
+    const st = q.subType ?? 'gen';
+    let list = buckets.get(st);
+    if (!list) {
+      list = [];
+      buckets.set(st, list);
+    }
+    list.push(q);
+    if (q.options.length <= 2) {
+      binaryBucketSet.add(st);
+    }
+  }
+
+  const binaryKeys = shuffleArray(Array.from(binaryBucketSet));
+  const standardKeys = shuffleArray(
+    Array.from(buckets.keys()).filter((k) => !binaryBucketSet.has(k))
+  );
+
+  // Cap 2-option (Vrai/Faux & binary) questions to ~18-22% ("parfois")
+  const binaryQuota =
+    binaryKeys.length === 0
+      ? 0
+      : targetCount <= 2
+        ? Math.random() < 0.35
+          ? 1
+          : 0
+        : Math.max(1, Math.round(targetCount * 0.2));
+
+  let binaryAdded = picked.filter((q) => q.options.length <= 2).length;
+  if (binaryKeys.length > 0 && binaryAdded < binaryQuota) {
+    let madeProgress = true;
+    while (picked.length < targetCount && binaryAdded < binaryQuota && madeProgress) {
+      madeProgress = false;
+      for (const key of binaryKeys) {
+        if (picked.length >= targetCount || binaryAdded >= binaryQuota) break;
+        const list = buckets.get(key);
+        if (!list || list.length === 0) continue;
+        const nextQ = list.pop();
+        if (!nextQ || alreadyPickedIds.has(nextQ.id)) continue;
+        picked.push(nextQ);
+        alreadyPickedIds.add(nextQ.id);
+        binaryAdded++;
+        madeProgress = true;
+      }
+    }
+  }
+
+  const maxPerSubType = Math.max(2, Math.ceil(targetCount * 0.2));
   const subTypeCounts = new Map<string, number>();
 
-  for (const q of procedural) {
-    if (picked.length >= targetCount) break;
-    const st = q.subType ?? 'gen';
-    const used = subTypeCounts.get(st) ?? 0;
-    if (used >= maxPerSubType) continue;
-    picked.push(q);
-    alreadyPickedIds.add(q.id);
-    subTypeCounts.set(st, used + 1);
+  if (standardKeys.length > 0) {
+    let madeProgress = true;
+    while (picked.length < targetCount && madeProgress) {
+      madeProgress = false;
+      for (const key of standardKeys) {
+        if (picked.length >= targetCount) break;
+        const used = subTypeCounts.get(key) ?? 0;
+        if (used >= maxPerSubType) continue;
+        const list = buckets.get(key);
+        if (!list || list.length === 0) continue;
+        const nextQ = list.pop();
+        if (!nextQ || alreadyPickedIds.has(nextQ.id)) continue;
+        picked.push(nextQ);
+        alreadyPickedIds.add(nextQ.id);
+        subTypeCounts.set(key, used + 1);
+        madeProgress = true;
+      }
+    }
   }
 
   if (picked.length < targetCount) {
     const leftovers = shuffleArray(
       available.filter((q) => !alreadyPickedIds.has(q.id))
     );
-    for (const q of leftovers) {
+    // Prefer standard 4-option leftovers first so binary stays around ~20% unless needed
+    const standardLeftovers = leftovers.filter((q) => q.options.length > 2);
+    const binaryLeftovers = leftovers.filter((q) => q.options.length <= 2);
+    for (const q of [...standardLeftovers, ...binaryLeftovers]) {
       if (picked.length >= targetCount) break;
       picked.push(q);
       alreadyPickedIds.add(q.id);

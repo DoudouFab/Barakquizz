@@ -913,5 +913,152 @@ export function generateScienceFictionPackQuestions(): Question[] {
     });
   }
 
+  // 10. Vrai ou Faux Espace & SF
+  for (let i = 0; i < SPACE_TRIVIA_FACTS.length; i++) {
+    const f = SPACE_TRIVIA_FACTS[i];
+    out.push({
+      id: `sf-vf-t-${seq++}`,
+      category: 'science_fiction',
+      subType: 'sf-vf',
+      theme: 'Espace & SF · Vrai ou Faux ?',
+      difficulty: f.difficulty,
+      prompt: `Vrai ou Faux : ${f.trueStmt}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 0,
+      punchline: `Vrai ! ${f.explanation}`,
+    });
+    out.push({
+      id: `sf-vf-f-${seq++}`,
+      category: 'science_fiction',
+      subType: 'sf-vf',
+      theme: 'Espace & SF · Vrai ou Faux ?',
+      difficulty: f.difficulty,
+      prompt: `Vrai ou Faux : ${f.falseStmt}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 1,
+      punchline: `Faux ! ${f.explanation}`,
+    });
+  }
+
+  // 11. Binary duels Space & SF
+  const binarySfQuestions: Array<Omit<Question, 'id' | 'category'>> = [
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Quelle planète du Système solaire est la plus chaude en surface ?',
+      options: ['Vénus', 'Mercure'],
+      correctIndex: 0,
+      punchline: 'Vénus (~465 °C) écrase Mercure grâce à son effet de serre infernal !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Sur Vénus, qu’est-ce qui dure le plus longtemps ?',
+      options: ['Une journée', 'Une année'],
+      correctIndex: 0,
+      punchline: '243 jours terrestres pour un tour sur elle-même contre 225 jours autour du Soleil !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quel film est sorti EN PREMIER au cinéma ?',
+      options: ['2001 : l’Odyssée de l’espace', 'Star Wars : Un nouvel espoir'],
+      correctIndex: 0,
+      punchline: 'Kubrick a sorti 2001 en 1968, neuf ans avant Star Wars (1977) !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'À quelle saga culte appartiennent les « Redshirts » condamnés d’avance ?',
+      options: ['Star Trek', 'Star Wars'],
+      correctIndex: 0,
+      punchline: 'Star Trek ! Le pull rouge en mission extérieure annonce rarement la retraite.',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quel Belge est parti dans l’espace EN PREMIER ?',
+      options: ['Dirk Frimout', 'Frank De Winne'],
+      correctIndex: 0,
+      punchline: 'Dirk Frimout a volé en 1992 ; Frank De Winne a suivi en 2002 (puis commandé l’ISS en 2009) !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'facile',
+      prompt: 'Peut-on voir la Grande Muraille de Chine à l’œil nu depuis la Lune ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Mythe total : 6 mètres de large à 384 000 km, c’est comme repérer un cheveu à 3 km !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'En apesanteur dans l’ISS, les astronautes deviennent-ils légèrement plus grands ou plus petits ?',
+      options: ['Plus grands (+3 à 5 cm)', 'Plus petits (-3 à 5 cm)'],
+      correctIndex: 0,
+      punchline: 'Sans gravité sur la colonne, les disques vertébraux se détendent et on gagne jusqu’à 5 cm !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quel film est sorti EN PREMIER ?',
+      options: ['Alien, le huitième passager', 'Blade Runner'],
+      correctIndex: 0,
+      punchline: 'Les deux sont de Ridley Scott : Alien en 1979, Blade Runner en 1982 !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Entre « Matrix » et « Le Cinquième Élément », lequel est sorti EN PREMIER ?',
+      options: ['Le Cinquième Élément', 'Matrix'],
+      correctIndex: 0,
+      punchline: 'Le Cinquième Élément est sorti en 1997, Matrix en 1999 !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'difficile',
+      prompt: 'Dark Vador dit-il exactement « Luke, je suis ton père » dans L’Empire contre-attaque ?',
+      options: ['Oui', 'Non'],
+      correctIndex: 1,
+      punchline: 'Il dit : « Non, je suis ton père ! » Le prénom Luke n’est jamais prononcé dans cette phrase.',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Quelle planète flotterait théoriquement sur l’eau (densité < 1) ?',
+      options: ['Saturne', 'Jupiter'],
+      correctIndex: 0,
+      punchline: 'Saturne affiche 0,687 g/cm³, bien moins dense que l’eau liquide !',
+    },
+    {
+      subType: 'sf-binary',
+      theme: 'Espace & SF · Duel binaire',
+      difficulty: 'moyen',
+      prompt: 'Dans quel sens tourne Vénus sur elle-même par rapport à la Terre ?',
+      options: ['En sens inverse (rétrograde)', 'Dans le même sens'],
+      correctIndex: 0,
+      punchline: 'Sur Vénus, le Soleil se lève à l’ouest et se couche à l’est !',
+    },
+  ];
+
+  for (const bq of binarySfQuestions) {
+    out.push({
+      id: `sf-bin-${seq++}`,
+      category: 'science_fiction',
+      ...bq,
+    });
+  }
+
   return out;
 }

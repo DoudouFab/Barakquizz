@@ -779,5 +779,32 @@ export function generateHumourNoirQuestions(): Question[] {
     });
   }
 
+  // 5. Vrai ou Faux macabre & historique (unique, zéro doublon)
+  for (let i = 0; i < DARK_HISTORY_FACTS.length; i++) {
+    const f = DARK_HISTORY_FACTS[i];
+    out.push({
+      id: `noir-vf-t-${seq++}`,
+      category: 'humour_noir',
+      subType: 'noir-vf',
+      theme: 'Humour noir · Vrai ou Faux ?',
+      difficulty: f.difficulty ?? 'moyen',
+      prompt: `Vrai ou Faux : ${f.trueStmt}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 0,
+      punchline: `Vrai ! ${f.explanation}`,
+    });
+    out.push({
+      id: `noir-vf-f-${seq++}`,
+      category: 'humour_noir',
+      subType: 'noir-vf',
+      theme: 'Humour noir · Vrai ou Faux ?',
+      difficulty: f.difficulty ?? 'difficile',
+      prompt: `Vrai ou Faux : ${f.falseStmt}.`,
+      options: ['Vrai', 'Faux'],
+      correctIndex: 1,
+      punchline: `Faux ! C’est inventé — en vrai : ${f.explanation}`,
+    });
+  }
+
   return out;
 }

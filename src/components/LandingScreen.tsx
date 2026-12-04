@@ -59,6 +59,8 @@ const HUMOUR_CATEGORIES: CategoryId[] = [
   'questions_wtf',
   'humour_noir',
   'insolite',
+  'trucs_fille',
+  'trucs_mec',
 ];
 const SAVOIR_CATEGORIES: CategoryId[] = ['culture_g', 'lois_belges', 'faits_insolites', 'histoire_geo', 'mythes_legendes'];
 const POP_CATEGORIES: CategoryId[] = ['pop_culture', 'science_fiction', 'disney', 'musique', 'sport_jeux', 'replique_culte'];

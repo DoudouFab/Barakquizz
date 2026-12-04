@@ -82,8 +82,13 @@ function toRoman(num: number): string {
   return out;
 }
 
-function ensureFourUnique(opts: [string, string, string, string]): boolean {
-  return new Set(opts).size === 4 && opts.every((o) => o.trim().length > 0);
+function ensureValidOptions(opts: string[]): boolean {
+  return (
+    opts.length >= 2 &&
+    opts.length <= 4 &&
+    new Set(opts).size === opts.length &&
+    opts.every((o) => o.trim().length > 0)
+  );
 }
 
 export function generateMassiveQuestions(): Question[] {
@@ -92,7 +97,7 @@ export function generateMassiveQuestions(): Question[] {
   let seq = 1;
 
   const pushQ = (q: Omit<Question, 'id'>) => {
-    if (!ensureFourUnique(q.options)) return;
+    if (!ensureValidOptions(q.options)) return;
     out.push({
       ...q,
       id: `mg-${q.category}-${q.subType ?? 'gen'}-${seq++}`,
@@ -246,6 +251,44 @@ export function generateMassiveQuestions(): Question[] {
         options: [w.name, d[0].name, d[1].name, d[2].name],
         correctIndex: 0,
         punchline: `${w.name} vient de : ${w.origin}. ${w.note}`,
+      });
+    }
+
+    // 1f. Beer & Apéro Binary Duels (Trappiste vs Abbaye + Friterie origine)
+    const abbeyAndTrappistTests = beers.filter(
+      (b) => b.trappist || b.style.toLowerCase().includes('abbaye')
+    );
+    for (let i = 0; i < abbeyAndTrappistTests.length; i++) {
+      const b = abbeyAndTrappistTests[i];
+      pushQ({
+        category: 'apero',
+        subType: 'beer-binary',
+        difficulty: b.trappist ? 'moyen' : 'facile',
+        prompt: `La « ${b.name} » (${b.origin}) : vraie trappiste ou simple bière d’abbaye ?`,
+        options: ['Vraie trappiste authentique', 'Bière d’abbaye (non trappiste)'],
+        correctIndex: b.trappist ? 0 : 1,
+        punchline: b.trappist
+          ? `Oui ! ${b.name} (${b.abv.toString().replace('.', ',')}°) porte le label Authentic Trappist Product.`
+          : `Piège classique : ${b.name} est une bière d’abbaye commerciale, pas brassée par des moines trappistes !`,
+      });
+    }
+    const binaryAperoPairs: Array<{ a: string; b: string; winnerFirst: boolean; prompt: string; punch: string; diff: 'facile' | 'moyen' }> = [
+      { a: 'Bush Caractère (12°)', b: 'Rochefort 10 (11,3°)', winnerFirst: true, prompt: 'Laquelle affiche le degré d’alcool le plus fort ?', punch: 'La Bush Caractère monte à 12° contre 11,3° pour la Rochefort 10 !', diff: 'moyen' },
+      { a: 'Orval', b: 'Leffe Blonde', winnerFirst: true, prompt: 'Laquelle est brassée dans une abbaye trappiste active ?', punch: 'Orval est trappiste ; Leffe est brassée par AB InBev !', diff: 'facile' },
+      { a: 'Sauce andalouse', b: 'Sauce guacamole', winnerFirst: true, prompt: 'Laquelle a été inventée en Belgique ?', punch: 'La sauce andalouse est 100 % belge malgré son nom !', diff: 'facile' },
+      { a: 'Gaufre de Liège', b: 'Gaufre de Bruxelles', winnerFirst: true, prompt: 'Laquelle contient de gros grains de sucre perlé caramélisé ?', punch: 'La gaufre de Liège ! Celle de Bruxelles est rectangulaire et légère.', diff: 'facile' },
+      { a: 'Cara Pils', b: 'Jupiler', winnerFirst: false, prompt: 'Laquelle titre le plus fort (4,4° vs 5,2°) ?', punch: 'Jupiler (5,2°) devance la légendaire Cara Pils (4,4°) !', diff: 'facile' },
+      { a: 'Paix Dieu', b: 'Triple Karmeliet', winnerFirst: true, prompt: 'Laquelle est brassée uniquement lors de la pleine lune ?', punch: 'La Paix Dieu à 10° en Hainaut !', diff: 'moyen' },
+    ];
+    for (const bp of binaryAperoPairs) {
+      pushQ({
+        category: 'apero',
+        subType: 'beer-binary',
+        difficulty: bp.diff,
+        prompt: bp.prompt,
+        options: [bp.a.replace(/\s*\([^)]*\)/g, ''), bp.b.replace(/\s*\([^)]*\)/g, '')],
+        correctIndex: bp.winnerFirst ? 0 : 1,
+        punchline: bp.punch,
       });
     }
   }
@@ -1217,6 +1260,32 @@ export function generateMassiveQuestions(): Question[] {
         options: [q[0].name, q[1].name, q[2].name, q[3].name],
         correctIndex: 0,
         punchline: `${q[0].name} peut vivre environ ${q[0].lifespanYears} ans, contre ~${q[1].lifespanYears} ans pour ${q[1].name}.`,
+      });
+    }
+
+    // 7e. Vrai ou Faux Insolite (unique, sans parenthèses explicatives)
+    for (let i = 0; i < 20 && i < trues.length; i++) {
+      const t = trues[i];
+      pushQ({
+        category: 'insolite',
+        subType: 'insolite-vf',
+        difficulty: i % 3 === 0 ? 'facile' : 'moyen',
+        prompt: `Vrai ou Faux : ${t.fact}.`,
+        options: ['Vrai', 'Faux'],
+        correctIndex: 0,
+        punchline: `Vrai ! ${t.note}`,
+      });
+    }
+    for (let i = 0; i < 20 && i < myths.length; i++) {
+      const m = myths[i].replace(/\s*\([^)]*\)/g, '').trim();
+      pushQ({
+        category: 'insolite',
+        subType: 'insolite-vf',
+        difficulty: i % 2 === 0 ? 'moyen' : 'difficile',
+        prompt: `Vrai ou Faux : ${m}.`,
+        options: ['Vrai', 'Faux'],
+        correctIndex: 1,
+        punchline: `Faux ! C’est une légende urbaine bien tenace.`,
       });
     }
   }

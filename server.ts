@@ -426,13 +426,13 @@ function revealQuestion(room: ServerRoom) {
     room.gameQuestions.length > 1 &&
     room.currentQuestionIndex === room.gameQuestions.length - 1;
 
-  const optionCounts: [number, number, number, number] = [0, 0, 0, 0];
+  const optionCounts: number[] = question.options.map(() => 0);
   for (const player of room.players.values()) {
     if (player.eliminated) continue;
     if (
       player.lastAnswerIndex !== null &&
       player.lastAnswerIndex >= 0 &&
-      player.lastAnswerIndex <= 3
+      player.lastAnswerIndex < question.options.length
     ) {
       optionCounts[player.lastAnswerIndex] += 1;
     }
@@ -1136,18 +1136,20 @@ async function bootstrap() {
           if (msg.joker === '5050') {
             if (
               player.joker5050Remaining <= 0 ||
-              player.eliminatedOptionsCurrent.length > 0
+              player.eliminatedOptionsCurrent.length > 0 ||
+              question.options.length <= 2
             ) {
               return;
             }
-            const wrongIndices = [0, 1, 2, 3].filter(
-              (idx) => idx !== question.correctIndex
-            );
+            const wrongIndices = question.options
+              .map((_, idx) => idx)
+              .filter((idx) => idx !== question.correctIndex);
             for (let i = wrongIndices.length - 1; i > 0; i--) {
               const j = Math.floor(Math.random() * (i + 1));
               [wrongIndices[i], wrongIndices[j]] = [wrongIndices[j], wrongIndices[i]];
             }
-            player.eliminatedOptionsCurrent = wrongIndices.slice(0, 2);
+            const removeCount = question.options.length >= 4 ? 2 : 1;
+            player.eliminatedOptionsCurrent = wrongIndices.slice(0, removeCount);
             player.joker5050Remaining -= 1;
             sendJson(player.socket, {
               type: 'room_state',
@@ -1173,26 +1175,26 @@ async function bootstrap() {
           if (!room || room.phase !== 'LOBBY') return;
 
           const q = msg.question;
-          if (!q.prompt.trim() || q.options.some((o) => !o.trim())) {
+          const cleanedOpts = q.options.map((o) => o.trim()).filter(Boolean).slice(0, 4);
+          if (!q.prompt.trim() || cleanedOpts.length < 2) {
             sendJson(ws, {
               type: 'error',
-              message: 'Remplis la question et les 4 propositions.',
+              message: 'Remplis la question et au moins 2 propositions.',
             });
             return;
           }
+          const safeCorrect =
+            q.correctIndex >= 0 && q.correctIndex < cleanedOpts.length
+              ? q.correctIndex
+              : 0;
 
           const newQuestion: Question = {
             id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             category: 'custom',
             theme: 'Question privée de la table',
             prompt: q.prompt.trim(),
-            options: [
-              q.options[0].trim(),
-              q.options[1].trim(),
-              q.options[2].trim(),
-              q.options[3].trim(),
-            ],
-            correctIndex: q.correctIndex,
+            options: cleanedOpts,
+            correctIndex: safeCorrect as 0 | 1 | 2 | 3,
             punchline: q.punchline.trim() || 'Question spéciale de la table !',
           };
           room.customQuestions.push(newQuestion);
@@ -1306,8 +1308,9 @@ async function bootstrap() {
           if (msg.questionIndex !== room.currentQuestionIndex) return;
 
           const player = room.players.get(meta.playerId);
-          if (!player || player.eliminated || player.answeredCurrent) return;
-          if (msg.answerIndex < 0 || msg.answerIndex > 3) return;
+          const question = room.gameQuestions[room.currentQuestionIndex];
+          if (!player || player.eliminated || player.answeredCurrent || !question) return;
+          if (msg.answerIndex < 0 || msg.answerIndex >= question.options.length) return;
           if (player.eliminatedOptionsCurrent.includes(msg.answerIndex)) return;
 
           player.answeredCurrent = true;
