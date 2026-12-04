@@ -1,0 +1,377 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Live multiplayer quiz room hosted around a table with synchronized phase, settings, active public question (without answer key), standings, and reveal stats.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "4 to 6 digit room join code",
+          "minLength": 4,
+          "maxLength": 6,
+          "pattern": "^[0-9]{4,6}$"
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room host",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phase": {
+          "type": "string",
+          "description": "Current game state machine phase",
+          "enum": [
+            "LOBBY",
+            "QUESTION_INTRO",
+            "QUESTION_ACTIVE",
+            "QUESTION_REVEAL",
+            "LEADERBOARD",
+            "PODIUM"
+          ]
+        },
+        "closed": {
+          "type": "boolean",
+          "description": "Terminal lock once the host closes the room"
+        },
+        "settings": {
+          "type": "object",
+          "description": "Room game settings (categories, difficulty, timer, modes)"
+        },
+        "customQuestionsCount": {
+          "type": "integer",
+          "description": "Number of custom questions added by the host"
+        },
+        "customQuestions": {
+          "type": "array",
+          "description": "Bounded list of custom questions (max 25)"
+        },
+        "currentQuestionIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the current question (-1 in lobby)"
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total number of questions in the current match"
+        },
+        "isDoublePoints": {
+          "type": "boolean",
+          "description": "Whether the current question grants double points"
+        },
+        "isSubsidiary": {
+          "type": "boolean",
+          "description": "Whether the current question is a subsidiary pot round"
+        },
+        "currentQuestion": {
+          "type": "object",
+          "description": "Public question payload without correctIndex (null in lobby)"
+        },
+        "questionStartedAt": {
+          "type": "number",
+          "description": "Host epoch ms timestamp when QUESTION_ACTIVE started"
+        },
+        "questionDurationMs": {
+          "type": "integer",
+          "description": "Duration in ms (0 when timer is disabled)"
+        },
+        "phaseEndsAt": {
+          "type": "number",
+          "description": "Host epoch ms timestamp when the current phase expires"
+        },
+        "autoAdvancePaused": {
+          "type": "boolean",
+          "description": "Whether auto-advance during reveal is paused"
+        },
+        "revealStats": {
+          "type": "object",
+          "description": "Reveal summary published after QUESTION_ACTIVE ends"
+        },
+        "standings": {
+          "type": "array",
+          "description": "Bounded list of player public standings (max 24)"
+        },
+        "hostNow": {
+          "type": "number",
+          "description": "Host epoch ms clock snapshot for timer synchronization"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp"
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "phase",
+        "closed",
+        "settings",
+        "customQuestionsCount",
+        "customQuestions",
+        "currentQuestionIndex",
+        "totalQuestions",
+        "isDoublePoints",
+        "isSubsidiary",
+        "questionDurationMs",
+        "autoAdvancePaused",
+        "standings",
+        "hostNow",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HostSecret": {
+      "title": "HostSecret",
+      "description": "Host-only document storing full gameQuestions (with correctIndex) and subsidiaryIndices for session recovery without leaking answers to players.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 6,
+          "pattern": "^[0-9]{4,6}$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameQuestions": {
+          "type": "array",
+          "description": "Selected questions for the active match (max 100)"
+        },
+        "subsidiaryIndices": {
+          "type": "array",
+          "description": "Indices of subsidiary rounds (max 50)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "gameQuestions",
+        "subsidiaryIndices",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Player membership, private scoring/jokers, and real-time answer submission inside a room.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 6,
+          "pattern": "^[0-9]{4,6}$"
+        },
+        "roomHostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 18
+        },
+        "avatar": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 45000
+        },
+        "teamId": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "streak": {
+          "type": "integer"
+        },
+        "lastPointsEarned": {
+          "type": "integer"
+        },
+        "lastAnswerCorrect": {
+          "type": "boolean"
+        },
+        "lastAnswerIndex": {
+          "type": "integer"
+        },
+        "answeredCurrent": {
+          "type": "boolean"
+        },
+        "answerAtMs": {
+          "type": "number"
+        },
+        "betDouble": {
+          "type": "boolean"
+        },
+        "betLocked": {
+          "type": "boolean"
+        },
+        "eliminated": {
+          "type": "boolean"
+        },
+        "eliminatedAtQuestion": {
+          "type": "integer"
+        },
+        "passedSubsidiary": {
+          "type": "boolean"
+        },
+        "joker5050Remaining": {
+          "type": "integer"
+        },
+        "jokerShieldRemaining": {
+          "type": "integer"
+        },
+        "activeShieldCurrent": {
+          "type": "boolean"
+        },
+        "eliminatedOptionsCurrent": {
+          "type": "array"
+        },
+        "joker5050RequestedQuestion": {
+          "type": "integer"
+        },
+        "jokerShieldRequestedQuestion": {
+          "type": "integer"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "roomCode",
+        "roomHostUid",
+        "name",
+        "avatar",
+        "ready",
+        "score",
+        "streak",
+        "lastPointsEarned",
+        "answeredCurrent",
+        "betDouble",
+        "betLocked",
+        "eliminated",
+        "passedSubsidiary",
+        "joker5050Remaining",
+        "jokerShieldRemaining",
+        "activeShieldCurrent",
+        "eliminatedOptionsCurrent",
+        "connected",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomReaction": {
+      "title": "RoomReaction",
+      "description": "Live reaction message sent by a player to display on the host screen.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 6,
+          "pattern": "^[0-9]{4,6}$"
+        },
+        "roomHostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 18
+        },
+        "playerAvatar": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 45000
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "roomCode",
+        "roomHostUid",
+        "playerName",
+        "playerAvatar",
+        "text",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": {
+        "$ref": "#/entities/Room"
+      },
+      "description": "Active quiz rooms keyed by their 4-6 digit code."
+    },
+    "/rooms/{roomCode}/hostSecrets/{secretId}": {
+      "schema": {
+        "$ref": "#/entities/HostSecret"
+      },
+      "description": "Host-private match questions and answer keys."
+    },
+    "/rooms/{roomCode}/players/{playerId}": {
+      "schema": {
+        "$ref": "#/entities/RoomPlayer"
+      },
+      "description": "Player documents keyed by authenticated UID."
+    },
+    "/rooms/{roomCode}/reactions/{reactionId}": {
+      "schema": {
+        "$ref": "#/entities/RoomReaction"
+      },
+      "description": "Ephemeral reactions sent during lobby, reveal, or podium."
+    }
+  }
+}

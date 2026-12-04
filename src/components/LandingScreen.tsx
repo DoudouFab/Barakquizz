@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
+import type { User } from 'firebase/auth';
 import {
   ArrowRight,
   BookOpen,
   Camera,
+  Cloud,
+  LogIn,
   PartyPopper,
   QrCode,
   RotateCcw,
@@ -19,6 +22,7 @@ import {
   type CatalogSummary,
   type CategoryId,
 } from '../../shared/types';
+import type { TransportMode } from '../App';
 import { soundEngine } from '../lib/sound';
 import { ModeRulesModal } from './ModeRulesModal';
 import { compressSelfieImage, isPhotoAvatar, PlayerAvatar } from './PlayerAvatar';
@@ -28,12 +32,20 @@ import { QrScannerModal } from './QrScannerModal';
 interface LandingScreenProps {
   initialRoomCode?: string;
   connected: boolean;
+  wsConnected?: boolean;
   serverUnreachable?: boolean;
+  transportMode?: TransportMode;
+  onChangeTransport?: (mode: TransportMode) => void;
+  firebaseUser?: User | null;
+  authReady?: boolean;
+  authLoading?: boolean;
+  onSignInGoogle?: () => void;
   errorMessage: string | null;
   muted: boolean;
   onToggleMute: () => void;
   onCreateRoom: () => void;
   onJoinRoom: (roomCode: string, name: string, avatar: string) => void;
+  onPlayLocal?: () => void;
   onClearError: () => void;
 }
 
@@ -45,6 +57,7 @@ const HUMOUR_CATEGORIES: CategoryId[] = [
   'apero',
   'blagues_tonton',
   'questions_wtf',
+  'humour_noir',
   'insolite',
 ];
 const SAVOIR_CATEGORIES: CategoryId[] = ['culture_g', 'faits_insolites', 'histoire_geo'];
@@ -134,12 +147,20 @@ function KermesseBuntingDivider() {
 export function LandingScreen({
   initialRoomCode = '',
   connected,
+  wsConnected = false,
   serverUnreachable = false,
+  transportMode = 'ws',
+  onChangeTransport,
+  firebaseUser = null,
+  authReady = false,
+  authLoading = false,
+  onSignInGoogle,
   errorMessage,
   muted,
   onToggleMute,
   onCreateRoom,
   onJoinRoom,
+  onPlayLocal,
   onClearError,
 }: LandingScreenProps) {
   const [roomCode, setRoomCode] = useState(initialRoomCode);
@@ -309,28 +330,92 @@ export function LandingScreen({
 
               {/* Join / Create Card */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-4 mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <h2 className="font-display text-xl font-bold text-white">
                     S’asseoir à une table
                   </h2>
-                  <span className="text-xs text-slate-400">
-                    {connected
-                      ? 'Serveur en ligne'
-                      : serverUnreachable
-                        ? 'Mode vitrine (sans serveur)'
-                        : 'Connexion en cours...'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {wsConnected && onChangeTransport && (
+                      <div className="inline-flex p-0.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => onChangeTransport('ws')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                            transportMode === 'ws'
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          Serveur local
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChangeTransport('cloud')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                            transportMode === 'cloud'
+                              ? 'bg-emerald-500 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          Cloud Firestore
+                        </button>
+                      </div>
+                    )}
+                    <span className="text-xs text-slate-400">
+                      {transportMode === 'cloud'
+                        ? authReady
+                          ? 'Cloud Firestore en ligne'
+                          : 'Initialisation Firestore...'
+                        : connected
+                          ? 'Serveur en ligne'
+                          : serverUnreachable
+                            ? 'Cloud Firestore prêt'
+                            : 'Connexion en cours...'}
+                    </span>
+                  </div>
                 </div>
 
-                {!connected && serverUnreachable && (
-                  <div
-                    role="status"
-                    className="mb-4 px-4 py-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-xs leading-relaxed"
-                  >
-                    <strong>Serveur temps réel non détecté :</strong> sur GitHub Pages (hébergement
-                    statique), tu peux parcourir tout le catalogue de questions ci-dessous. Pour
-                    créer une table multijoueur en direct, ouvre l’URL d’application hébergée ou
-                    lance <code className="font-mono text-amber-100">npm start</code>.
+                {transportMode === 'cloud' && (
+                  <div className="mb-4 px-3.5 py-3 rounded-xl bg-slate-950/90 border border-emerald-500/35 text-xs space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-emerald-300 font-semibold min-w-0">
+                        <Cloud className="w-4 h-4 shrink-0" />
+                        {firebaseUser ? (
+                          <span className="truncate">
+                            Connecté : {firebaseUser.displayName || firebaseUser.email}
+                          </span>
+                        ) : (
+                          <span>
+                            Multijoueur Cloud Firestore activé (connexion Google requise)
+                          </span>
+                        )}
+                      </div>
+                      {!firebaseUser && onSignInGoogle && (
+                        <button
+                          type="button"
+                          disabled={!authReady || authLoading}
+                          onClick={onSignInGoogle}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        >
+                          <LogIn className="w-3.5 h-3.5" />
+                          <span>{authLoading ? 'Connexion...' : 'Connexion Google'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {onPlayLocal && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-slate-400">
+                        <span>Pas envie de te connecter ?</span>
+                        <button
+                          type="button"
+                          onClick={onPlayLocal}
+                          className="text-amber-300 hover:text-amber-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>Jouer en Solo / Passe-passe sans compte</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -555,7 +640,7 @@ export function LandingScreen({
                   <p className="text-xs sm:text-sm font-semibold text-amber-300 tabular-nums">
                     {totalQuestionsCount
                       ? `${totalQuestionsCount.toLocaleString('fr-FR')} questions`
-                      : '37 000+ questions'}{' '}
+                      : '52 000+ questions'}{' '}
                     · {CATEGORIES_META.length} paquets · 0 répétition sur 3 000 questions
                   </p>
 
@@ -960,10 +1045,6 @@ export function LandingScreen({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredCategories.map((cat) => {
                 const count = catalog?.byCategory?.[cat.id];
-                const isNewPack =
-                  cat.id === 'faits_insolites' ||
-                  cat.id === 'blagues_tonton' ||
-                  cat.id === 'questions_wtf';
                 return (
                   <div
                     key={cat.id}
@@ -976,7 +1057,6 @@ export function LandingScreen({
                           style={{ color: cat.accentColor }}
                         >
                           {cat.shortLabel}
-                          {isNewPack ? ' · Nouveau' : ''}
                         </span>
                         <span className="font-mono tabular-nums">
                           {count ? `${count.toLocaleString('fr-FR')} q.` : 'Prêt'}
@@ -1122,7 +1202,10 @@ export function LandingScreen({
 
       <footer className="border-t border-slate-800/80 py-6">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <span>Oufti BarakQuiz · Quiz multijoueur en direct autour de la table</span>
+          <span>
+            <strong className="text-slate-200 font-semibold">Oufti BarakQuiz by Doudou</strong>{' '}
+            · Quiz multijoueur en direct autour de la table
+          </span>
           <div className="flex items-center gap-5">
             <a href="#regles" className="hover:text-white transition-colors">
               Barème 500/1 000

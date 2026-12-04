@@ -977,6 +977,12 @@ export function PlayerView({
         )}
       </main>
 
+      {!isActiveQuestionView && (
+        <footer className="border-t border-slate-800/70 py-3 px-4 text-center text-[11px] text-slate-400 shrink-0">
+          Oufti BarakQuiz by Doudou
+        </footer>
+      )}
+
       <ModeRulesModal
         open={rulesModalOpen}
         onClose={() => setRulesModalOpen(false)}

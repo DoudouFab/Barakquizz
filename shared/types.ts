@@ -6,6 +6,7 @@ export type CategoryId =
   | 'faits_insolites'
   | 'blagues_tonton'
   | 'questions_wtf'
+  | 'humour_noir'
   | 'pop_culture'
   | 'musique'
   | 'sport_jeux'
@@ -283,6 +284,13 @@ export const CATEGORIES_META: CategoryMeta[] = [
     shortLabel: 'Questions WTF',
     description: 'Pourquoi « hibou » prend un h, pourquoi les moutons ne rétrécissent pas sous la pluie et pourquoi les dodos ont disparu !',
     accentColor: '#EAB308',
+  },
+  {
+    id: 'humour_noir',
+    label: 'Humour Noir & Second Degré',
+    shortLabel: 'Humour Noir',
+    description: 'Vannes grinçantes, cynisme de comptoir, épitaphes absurdes, lois de Murphy et anecdotes historiques macabres.',
+    accentColor: '#64748B',
   },
   {
     id: 'pop_culture',

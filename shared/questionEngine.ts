@@ -18,6 +18,7 @@ import { generateMassiveQuestions } from './banks/massiveGenerator';
 import { generateFaitsInsolitesBelgesQuestions } from './banks/faitsInsolitesBelges';
 import { generateBlaguesTontonQuestions } from './banks/blaguesTonton';
 import { generateQuestionsWtfQuestions } from './banks/questionsWtf';
+import { generateHumourNoirQuestions } from './banks/humourNoir';
 
 const EASY_SUBTYPES = new Set<string>([
   'beauf-baraki-reflex',
@@ -48,6 +49,8 @@ const EASY_SUBTYPES = new Set<string>([
   'wtf-langue',
   'wtf-word-match',
   'wtf-find-true',
+  'noir-chute',
+  'noir-citation',
 ]);
 
 const MEDIUM_SUBTYPES = new Set<string>([
@@ -80,6 +83,9 @@ const MEDIUM_SUBTYPES = new Set<string>([
   'wtf-mystery-reverse',
   'wtf-mystery-pair',
   'wtf-find-myth',
+  'noir-reverse',
+  'noir-pair',
+  'noir-histoire',
 ]);
 
 const HARD_SUBTYPES = new Set<string>([
@@ -97,6 +103,7 @@ const HARD_SUBTYPES = new Set<string>([
   'be-prov-find-commune',
   'hist-chrono-last',
   'faitdivers-place',
+  'noir-intox',
 ]);
 
 function stableHash(str: string): number {
@@ -221,6 +228,12 @@ const SUBTYPE_THEME_MAP: Record<string, string> = {
   'wtf-mystery-pair': 'Logique du quotidien · Qui va avec quoi ?',
   'wtf-find-true': 'Vrai WTF vs Idées reçues',
   'wtf-find-myth': 'Idées reçues · Piège WTF',
+  'noir-chute': 'Humour noir & Répliques grinçantes',
+  'noir-reverse': 'Humour noir · Retrouve la question !',
+  'noir-pair': 'Humour noir · Vrai duo ?',
+  'noir-histoire': 'Histoire sombre & Faits macabres véridiques',
+  'noir-intox': 'Histoire sombre · Vrai ou Intox ?',
+  'noir-citation': 'Lois de Murphy & Citations grinçantes',
 };
 
 const CATEGORY_DEFAULT_THEMES: Record<string, string> = {
@@ -231,6 +244,7 @@ const CATEGORY_DEFAULT_THEMES: Record<string, string> = {
   faits_insolites: 'Faits divers historiques & Belgique',
   blagues_tonton: 'Blagues à Tonton & Blagues à Papa',
   questions_wtf: 'Questions WTF & Logique du quotidien',
+  humour_noir: 'Humour Noir & Second Degré',
   pop_culture: 'Cinéma, Séries & BD',
   musique: 'Chansons, Tubes & Artistes',
   sport_jeux: 'Sport, Diables & Jeux de table',
@@ -290,6 +304,7 @@ function assembleFullQuestionBank(): Question[] {
     ...generateFaitsInsolitesBelgesQuestions(),
     ...generateBlaguesTontonQuestions(),
     ...generateQuestionsWtfQuestions(),
+    ...generateHumourNoirQuestions(),
   ];
 
   const seenIds = new Set<string>();

@@ -2,15 +2,22 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, Maximize2, X } from 'lucide-react';
 
-export function QrJoinCard({ roomCode }: { roomCode: string }) {
+export function QrJoinCard({
+  roomCode,
+  cloudMode = false,
+}: {
+  roomCode: string;
+  cloudMode?: boolean;
+}) {
   const [qrUrl, setQrUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [enlarged, setEnlarged] = useState(false);
 
+  const querySuffix = cloudMode ? `?room=${roomCode}&mode=cloud` : `?room=${roomCode}`;
   const joinUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}?room=${roomCode}`
-      : `./?room=${roomCode}`;
+      ? `${window.location.origin}${window.location.pathname}${querySuffix}`
+      : `./${querySuffix}`;
 
   useEffect(() => {
     let active = true;

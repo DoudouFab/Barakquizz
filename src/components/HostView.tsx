@@ -96,6 +96,7 @@ interface HostViewProps {
   reactions: ReactionEvent[];
   errorMessage: string | null;
   muted: boolean;
+  cloudMode?: boolean;
   onToggleMute: () => void;
   onSend: (msg: ClientMessage) => void;
   onLeave: () => void;
@@ -107,6 +108,7 @@ export function HostView({
   reactions,
   errorMessage,
   muted,
+  cloudMode = false,
   onToggleMute,
   onSend,
   onLeave,
@@ -145,18 +147,26 @@ export function HostView({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Fetch catalog summary (total count, per-category counts, 3000 non-repeat history)
+  // Fetch catalog summary (API on Node server, static catalog.json fallback on GitHub Pages)
   useEffect(() => {
     if (roomState.phase !== 'LOBBY') return;
     let cancelled = false;
     fetch('./api/catalog')
       .then((res) => (res.ok ? (res.json() as Promise<CatalogSummary>) : null))
+      .then((data) => data ?? fetch('./catalog.json').then((r) => (r.ok ? (r.json() as Promise<CatalogSummary>) : null)))
       .then((data) => {
         if (!cancelled && data) {
           setCatalog(data);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        fetch('./catalog.json')
+          .then((r) => (r.ok ? (r.json() as Promise<CatalogSummary>) : null))
+          .then((data) => {
+            if (!cancelled && data) setCatalog(data);
+          })
+          .catch(() => {});
+      });
     return () => {
       cancelled = true;
     };
@@ -1223,6 +1233,10 @@ export function HostView({
             </div>
           )}
         </main>
+
+        <footer className="border-t border-slate-800/60 py-3 px-4 text-center text-xs text-slate-400">
+          Oufti BarakQuiz by Doudou
+        </footer>
       </div>
     );
   }
@@ -1300,7 +1314,7 @@ export function HostView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: QR Code + Players around the table */}
           <div className="lg:col-span-6 space-y-6">
-            <QrJoinCard roomCode={roomState.roomCode} />
+            <QrJoinCard roomCode={roomState.roomCode} cloudMode={cloudMode} />
 
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -2284,6 +2298,10 @@ export function HostView({
           </div>
         </div>
       </main>
+
+      <footer className="border-t border-slate-800/80 py-4 px-4 text-center text-xs text-slate-400">
+        Oufti BarakQuiz by Doudou
+      </footer>
 
       <ModeRulesModal
         open={rulesModalOpen}
