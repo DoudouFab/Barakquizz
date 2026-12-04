@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #0b1120;
+    color: #f8fafc;
+    overscroll-behavior-y: contain;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.festoon-backdrop {
+  background-image:
+    radial-gradient(60% 42% at 22% 0%, rgba(245, 158, 11, 0.14) 0%, rgba(245, 158, 11, 0) 70%),
+    radial-gradient(50% 38% at 84% 8%, rgba(239, 68, 68, 0.1) 0%, rgba(239, 68, 68, 0) 68%);
+}
+
+@keyframes floatUp {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.92);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translateY(-28px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.95);
+  }
+}
+
+.animate-float-reaction {
+  animation: floatUp 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-float-reaction {
+    animation: none;
+  }
+}

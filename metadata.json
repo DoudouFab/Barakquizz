@@ -1,0 +1,6 @@
+{
+  "name": "ApéroQuiz",
+  "description": "Quiz multijoueur en direct autour de la table façon Kahoot avec phrases de beauf, culture générale et défis apéro.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

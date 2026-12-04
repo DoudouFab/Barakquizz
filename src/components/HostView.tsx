@@ -1,0 +1,2292 @@
+import { useEffect, useRef, useState } from 'react';
+import confetti from 'canvas-confetti';
+import {
+  Check,
+  ChevronRight,
+  Crown,
+  Flame,
+  HelpCircle,
+  Lock,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Shuffle,
+  Trash2,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  CATEGORIES_META,
+  TEAMS_META,
+  type CatalogSummary,
+  type CategoryId,
+  type ClientMessage,
+  type DifficultyFilter,
+  type DifficultyLevel,
+  type Player,
+  type ReactionEvent,
+  type ReadyMode,
+  type RoomPublicState,
+  type ScoringMode,
+} from '../../shared/types';
+
+const DIFFICULTY_LABELS: Record<DifficultyLevel, string> = {
+  facile: 'Facile',
+  moyen: 'Moyen',
+  difficile: 'Difficile',
+};
+
+const DIFFICULTY_OPTIONS: Array<{
+  id: DifficultyFilter;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'mix', label: 'Tous niveaux', hint: 'Mélange équilibré' },
+  { id: 'facile', label: 'Facile', hint: 'Ambiance & détente' },
+  { id: 'moyen', label: 'Moyen', hint: 'Classique apéro' },
+  { id: 'difficile', label: 'Difficile', hint: 'Costaud & pièges' },
+];
+
+const READY_MODE_OPTIONS: Array<{
+  id: ReadyMode;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'off', label: 'Direct', hint: 'Sans attente' },
+  { id: 'before_game', label: 'Début de partie', hint: 'Tous prêts au salon' },
+  { id: 'every_question', label: 'Chaque question', hint: 'Prêt avant chaque tour' },
+];
+
+function computeTeamStandings(roomState: RoomPublicState) {
+  const activeTeams = TEAMS_META.slice(0, roomState.settings.teamCount ?? 2);
+  return activeTeams
+    .map((team) => {
+      const members = roomState.players.filter((p) => p.teamId === team.id);
+      const totalScore = members.reduce((sum, p) => sum + p.score, 0);
+      return {
+        team,
+        members,
+        totalScore,
+      };
+    })
+    .sort((a, b) => b.totalScore - a.totalScore);
+}
+
+function getTeamMeta(player: Player) {
+  if (!player.teamId) return null;
+  return TEAMS_META.find((t) => t.id === player.teamId) ?? null;
+}
+import { soundEngine } from '../lib/sound';
+import { ANSWER_THEMES, OptionShape } from './AnswerPads';
+import { ModeRulesModal } from './ModeRulesModal';
+import { PlayerAvatar } from './PlayerAvatar';
+import { QrJoinCard } from './QrJoinCard';
+import { FloatingReactions } from './Reactions';
+
+interface HostViewProps {
+  roomState: RoomPublicState;
+  serverOffsetMs: number;
+  reactions: ReactionEvent[];
+  errorMessage: string | null;
+  muted: boolean;
+  onToggleMute: () => void;
+  onSend: (msg: ClientMessage) => void;
+  onLeave: () => void;
+}
+
+export function HostView({
+  roomState,
+  serverOffsetMs,
+  reactions,
+  errorMessage,
+  muted,
+  onToggleMute,
+  onSend,
+  onLeave,
+}: HostViewProps) {
+  const [remainingSec, setRemainingSec] = useState(roomState.settings.timePerQuestion);
+  const [progressPct, setProgressPct] = useState(100);
+  const [revealSecLeft, setRevealSecLeft] = useState(roomState.settings.revealDurationSec);
+  const [revealPct, setRevealPct] = useState(100);
+  const [introSecLeft, setIntroSecLeft] = useState(7);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogSummary | null>(null);
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
+
+  const lastTickSecRef = useRef<number | null>(null);
+  const lastPhaseRef = useRef<string>(roomState.phase);
+  const loserSoundTimerRef = useRef<number | null>(null);
+
+  // Custom question form state
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customPrompt, setCustomPrompt] = useState('');
+  const [customOpts, setCustomOpts] = useState<[string, string, string, string]>([
+    '',
+    '',
+    '',
+    '',
+  ]);
+  const [customCorrect, setCustomCorrect] = useState<0 | 1 | 2 | 3>(0);
+  const [customPunchline, setCustomPunchline] = useState('');
+
+  // Track browser fullscreen state
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Fetch catalog summary (total count, per-category counts, 3000 non-repeat history)
+  useEffect(() => {
+    if (roomState.phase !== 'LOBBY') return;
+    let cancelled = false;
+    fetch('/api/catalog')
+      .then((res) => (res.ok ? (res.json() as Promise<CatalogSummary>) : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setCatalog(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [roomState.phase]);
+
+  const toggleBrowserFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
+  // Cleanup loser sound timer on unmount
+  useEffect(() => {
+    return () => {
+      if (loserSoundTimerRef.current !== null) {
+        clearTimeout(loserSoundTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Sound cues on phase change
+  useEffect(() => {
+    if (lastPhaseRef.current !== roomState.phase) {
+      lastPhaseRef.current = roomState.phase;
+      if (loserSoundTimerRef.current !== null) {
+        clearTimeout(loserSoundTimerRef.current);
+        loserSoundTimerRef.current = null;
+      }
+
+      if (roomState.phase === 'QUESTION_INTRO') {
+        soundEngine.playQuestionStart();
+      } else if (roomState.phase === 'QUESTION_REVEAL') {
+        soundEngine.playCorrect();
+      } else if (roomState.phase === 'PODIUM') {
+        soundEngine.playWinner();
+        confetti({
+          particleCount: 140,
+          spread: 95,
+          origin: { y: 0.6 },
+          colors: ['#F59E0B', '#EF4444', '#10B981', '#FBBF24', '#F8FAFC'],
+        });
+        if (roomState.players.length >= 2) {
+          loserSoundTimerRef.current = window.setTimeout(() => {
+            soundEngine.playLoser();
+            loserSoundTimerRef.current = null;
+          }, 1850);
+        }
+      }
+    }
+  }, [roomState.phase, roomState.players.length]);
+
+  // Countdown timer loop during QUESTION_ACTIVE
+  useEffect(() => {
+    if (roomState.phase !== 'QUESTION_ACTIVE' || !roomState.questionStartedAt) {
+      lastTickSecRef.current = null;
+      return;
+    }
+
+    if (roomState.questionDurationMs <= 0) {
+      lastTickSecRef.current = null;
+      setRemainingSec(0);
+      setProgressPct(100);
+      return;
+    }
+
+    const updateTimer = () => {
+      const nowServer = Date.now() + serverOffsetMs;
+      const elapsed = nowServer - (roomState.questionStartedAt ?? nowServer);
+      const remainingMs = roomState.phaseEndsAt
+        ? Math.max(0, roomState.phaseEndsAt - nowServer)
+        : Math.max(0, roomState.questionDurationMs - elapsed);
+      const sec = Math.ceil(remainingMs / 1000);
+      const pct = Math.max(
+        0,
+        Math.min(100, (remainingMs / roomState.questionDurationMs) * 100)
+      );
+
+      setRemainingSec(sec);
+      setProgressPct(pct);
+
+      if (sec > 0 && sec <= 5 && lastTickSecRef.current !== sec) {
+        lastTickSecRef.current = sec;
+        soundEngine.playTick(sec <= 3);
+      }
+    };
+
+    updateTimer();
+    const id = window.setInterval(updateTimer, 80);
+    return () => clearInterval(id);
+  }, [
+    roomState.phase,
+    roomState.questionStartedAt,
+    roomState.questionDurationMs,
+    roomState.phaseEndsAt,
+    serverOffsetMs,
+  ]);
+
+  // Reveal auto-advance timer loop
+  useEffect(() => {
+    if (
+      roomState.phase !== 'QUESTION_REVEAL' ||
+      !roomState.settings.autoAdvance ||
+      roomState.autoAdvancePaused ||
+      !roomState.phaseEndsAt
+    ) {
+      setRevealPct(100);
+      setRevealSecLeft(roomState.settings.revealDurationSec);
+      return;
+    }
+
+    const totalMs = Math.max(1000, roomState.settings.revealDurationSec * 1000);
+    const updateRevealTimer = () => {
+      const nowServer = Date.now() + serverOffsetMs;
+      const remainingMs = Math.max(0, (roomState.phaseEndsAt ?? nowServer) - nowServer);
+      setRevealSecLeft(Math.ceil(remainingMs / 1000));
+      setRevealPct(Math.max(0, Math.min(100, (remainingMs / totalMs) * 100)));
+    };
+
+    updateRevealTimer();
+    const id = window.setInterval(updateRevealTimer, 80);
+    return () => clearInterval(id);
+  }, [
+    roomState.phase,
+    roomState.phaseEndsAt,
+    roomState.settings.autoAdvance,
+    roomState.settings.revealDurationSec,
+    roomState.autoAdvancePaused,
+    serverOffsetMs,
+  ]);
+
+  // Bet Mode / Intro countdown timer
+  useEffect(() => {
+    if (roomState.phase !== 'QUESTION_INTRO' || !roomState.phaseEndsAt) {
+      return;
+    }
+    const updateIntro = () => {
+      const nowServer = Date.now() + serverOffsetMs;
+      const remainingMs = Math.max(0, (roomState.phaseEndsAt ?? nowServer) - nowServer);
+      setIntroSecLeft(Math.ceil(remainingMs / 1000));
+    };
+    updateIntro();
+    const id = window.setInterval(updateIntro, 100);
+    return () => clearInterval(id);
+  }, [roomState.phase, roomState.phaseEndsAt, serverOffsetMs]);
+
+  const toggleCategory = (catId: CategoryId) => {
+    const current = roomState.settings.categories;
+    const exists = current.includes(catId);
+    const next = exists
+      ? current.filter((c) => c !== catId)
+      : [...current, catId];
+    onSend({ type: 'update_settings', settings: { categories: next } });
+  };
+
+  const applyMixPreset = (cats: CategoryId[]) => {
+    onSend({ type: 'update_settings', settings: { categories: cats } });
+  };
+
+  const handleStartGame = () => {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    onSend({ type: 'start_game' });
+  };
+
+  const handleAddCustomQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customPrompt.trim() || customOpts.some((o) => !o.trim())) return;
+    onSend({
+      type: 'add_custom_question',
+      question: {
+        prompt: customPrompt.trim(),
+        options: [
+          customOpts[0].trim(),
+          customOpts[1].trim(),
+          customOpts[2].trim(),
+          customOpts[3].trim(),
+        ],
+        correctIndex: customCorrect,
+        punchline: customPunchline.trim(),
+      },
+    });
+    setCustomPrompt('');
+    setCustomOpts(['', '', '', '']);
+    setCustomCorrect(0);
+    setCustomPunchline('');
+    setShowCustomForm(false);
+  };
+
+  const connectedPlayers = roomState.players.filter((p) => p.connected);
+  const activeSurvivors = roomState.players.filter((p) => !p.eliminated);
+  const connectedActivePlayers = connectedPlayers.filter((p) => !p.eliminated);
+  const answeredCount = connectedActivePlayers.filter((p) => p.answeredCurrent).length;
+  const readyPlayersCount = connectedPlayers.filter((p) => p.ready).length;
+  const readyActiveCount = connectedActivePlayers.filter((p) => p.ready).length;
+  const betLockedCount = connectedActivePlayers.filter((p) => p.betLocked).length;
+  const allReady =
+    roomState.settings.readyMode === 'off' ||
+    (connectedPlayers.length > 0 && readyPlayersCount === connectedPlayers.length);
+  const activeCatMeta = CATEGORIES_META.find(
+    (c) => c.id === roomState.currentQuestion?.category
+  );
+
+  const totalCatalogCount = catalog?.totalCount ?? 0;
+  const poolBaseCount =
+    roomState.settings.categories.length === 0
+      ? totalCatalogCount
+      : roomState.settings.categories.reduce(
+          (sum, catId) => sum + (catalog?.byCategory?.[catId] ?? 0),
+          0
+        );
+  const availablePoolCount = poolBaseCount + roomState.customQuestionsCount;
+  const teamStandings = computeTeamStandings(roomState);
+
+  // ==========================================================
+  // FULLSCREEN ARENA MODE (when game is active: phase !== LOBBY)
+  // ==========================================================
+  if (roomState.phase !== 'LOBBY') {
+    return (
+      <div className="fixed inset-0 z-40 bg-[#0B1120] text-slate-100 flex flex-col overflow-y-auto">
+        <FloatingReactions reactions={reactions} />
+
+        {/* Clean non-overlapping top header bar */}
+        <header className="w-full max-w-7xl mx-auto px-4 sm:px-10 pt-3 sm:pt-4 pb-1 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <img
+              src="/src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+              alt="Oufti BarakQuiz"
+              referrerPolicy="no-referrer"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-slate-700/80 shrink-0"
+            />
+            <span className="font-display text-sm sm:text-base font-extrabold text-white truncate">
+              Oufti BarakQuiz
+            </span>
+            <span className="text-slate-600 shrink-0" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-mono text-xs sm:text-sm font-bold text-amber-400 tabular-nums whitespace-nowrap shrink-0">
+              Table {roomState.roomCode}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 flex items-center justify-center cursor-pointer"
+              aria-label={muted ? 'Activer le son' : 'Couper le son'}
+              title={muted ? 'Activer le son' : 'Couper le son'}
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleBrowserFullscreen}
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 flex items-center justify-center cursor-pointer"
+              aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+              title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (document.fullscreenElement) {
+                  document.exitFullscreen?.().catch(() => {});
+                }
+                onSend({ type: 'restart_game' });
+              }}
+              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+              title="Revenir au salon de la table"
+            >
+              <X className="w-4 h-4" />
+              <span className="hidden sm:inline">Salon</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-10 pt-2 pb-6 sm:py-6 flex flex-col">
+          {/* QUESTION INTRO */}
+          {roomState.phase === 'QUESTION_INTRO' && (
+            <div className="flex-1 flex flex-col items-center justify-center text-center max-w-4xl mx-auto w-full">
+              <p className="font-mono text-base sm:text-lg font-bold text-amber-400 tabular-nums">
+                Question {roomState.currentQuestionIndex + 1} sur {roomState.totalQuestions}
+              </p>
+
+              {roomState.isSubsidiary && (
+                <div className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/60 text-emerald-200 text-sm sm:text-base font-bold">
+                  Question Subsidiaire · Pot à partager (-2 500 pts si erreur · -250 pts pour passer)
+                </div>
+              )}
+
+              <h1 className="font-display text-4xl sm:text-6xl font-extrabold text-white mt-4 max-w-3xl leading-tight">
+                {activeCatMeta?.label ?? 'Question spéciale de la table'}
+              </h1>
+
+              {roomState.currentQuestion?.theme && (
+                <p className="mt-3 text-lg sm:text-2xl font-semibold text-amber-300">
+                  Thème : {roomState.currentQuestion.theme}
+                </p>
+              )}
+
+              {roomState.isDoublePoints && (
+                <p className="mt-4 text-xl font-bold text-amber-300">
+                  Dernière question : points doublés !
+                </p>
+              )}
+
+              {roomState.settings.betModeEnabled && !roomState.isSubsidiary && (
+                <div className="mt-6 w-full max-w-xl bg-amber-400/10 border border-amber-400/50 rounded-2xl p-5 space-y-2">
+                  <p className="font-display text-lg font-extrabold text-amber-300">
+                    Pari : Normal (x1) ou Quitte ou Double (x2) ?
+                  </p>
+                  <p className="text-xs sm:text-sm text-slate-300">
+                    Mise sur ton téléphone avant le départ · {betLockedCount} /{' '}
+                    {connectedActivePlayers.length} paris verrouillés
+                    {roomState.phaseEndsAt ? ` · Départ dans ${introSecLeft}s` : ''}
+                  </p>
+                  {roomState.settings.readyMode !== 'every_question' && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => onSend({ type: 'next_phase' })}
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>Lancer la question maintenant</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {roomState.settings.readyMode === 'every_question' ? (
+                <div className="mt-6 w-full max-w-2xl bg-slate-900/90 border border-slate-800 rounded-2xl p-6 space-y-4">
+                  <p className="text-base font-semibold text-white tabular-nums">
+                    En attente des participants : {readyActiveCount} /{' '}
+                    {connectedActivePlayers.length} prêts
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    {connectedActivePlayers.map((p) => (
+                      <div
+                        key={p.id}
+                        className={`px-3 py-2 rounded-xl border text-sm font-medium inline-flex items-center gap-2 ${
+                          p.ready
+                            ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-200'
+                            : 'bg-slate-950 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        <PlayerAvatar avatar={p.avatar} alt={p.name} size="xs" />
+                        <span>{p.name}</span>
+                        <span className="text-xs font-bold">
+                          {p.ready ? 'Prêt' : '...'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => onSend({ type: 'next_phase' })}
+                      className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Lancer la question maintenant</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                !roomState.settings.betModeEnabled && (
+                  <p className="mt-4 text-slate-400 text-lg">À vos téléphones...</p>
+                )
+              )}
+            </div>
+          )}
+
+          {/* QUESTION ACTIVE */}
+          {roomState.phase === 'QUESTION_ACTIVE' && roomState.currentQuestion && (
+            <div className="flex-1 flex flex-col justify-between gap-6 pt-2">
+              {/* Progress + Counter */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-4 mb-3">
+                  <div className="text-sm sm:text-base font-medium text-slate-300">
+                    <span className="font-mono font-bold text-amber-400 tabular-nums">
+                      {roomState.currentQuestionIndex + 1}/{roomState.totalQuestions}
+                    </span>
+                    <span className="mx-2.5 text-slate-600" aria-hidden="true">
+                      ·
+                    </span>
+                    <span>{activeCatMeta?.label ?? 'Question privée'}</span>
+                    {roomState.currentQuestion.difficulty && (
+                      <>
+                        <span className="mx-2.5 text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-slate-400">
+                          {DIFFICULTY_LABELS[roomState.currentQuestion.difficulty]}
+                        </span>
+                      </>
+                    )}
+                    {roomState.isSubsidiary && (
+                      <>
+                        <span className="mx-2.5 text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-emerald-300 font-bold">
+                          Subsidiaire (-2 500 pts / Passer -250 pts)
+                        </span>
+                      </>
+                    )}
+                    {roomState.settings.suddenDeathEnabled && (
+                      <>
+                        <span className="mx-2.5 text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-rose-300 font-semibold tabular-nums">
+                          {activeSurvivors.length} survivants
+                        </span>
+                      </>
+                    )}
+                    {roomState.isDoublePoints && (
+                      <>
+                        <span className="mx-2.5 text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-amber-300 font-bold">Points x2</span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-6">
+                    <span className="text-base text-slate-300 tabular-nums">
+                      <strong className="font-mono text-white text-xl">
+                        {answeredCount}
+                      </strong>{' '}
+                      / {connectedActivePlayers.length} réponses
+                    </span>
+                    {roomState.questionDurationMs <= 0 ? (
+                      <span className="font-mono text-2xl sm:text-3xl font-extrabold text-emerald-400">
+                        ∞ Sans timer
+                      </span>
+                    ) : (
+                      <span
+                        className={`font-mono text-4xl sm:text-5xl font-extrabold tabular-nums ${
+                          remainingSec <= 5 ? 'text-rose-400' : 'text-amber-400'
+                        }`}
+                      >
+                        {remainingSec >= 60
+                          ? `${Math.floor(remainingSec / 60)}:${String(remainingSec % 60).padStart(2, '0')}`
+                          : `${remainingSec}s`}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-100 ${
+                      roomState.questionDurationMs <= 0
+                        ? 'bg-emerald-500/80'
+                        : remainingSec <= 5
+                          ? 'bg-rose-500'
+                          : 'bg-amber-400'
+                    }`}
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Giant Question Centerpiece */}
+              <div className="flex-1 flex items-center justify-center">
+                <div className="w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-8 sm:p-12 text-center">
+                  <h2
+                    className="font-display text-3xl sm:text-5xl font-extrabold text-white leading-snug mx-auto max-w-5xl"
+                    style={{ textWrap: 'balance' }}
+                  >
+                    {roomState.currentQuestion.prompt}
+                  </h2>
+                </div>
+              </div>
+
+              {/* 4 Big Tactile Display Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                {roomState.currentQuestion.options.map((opt, idx) => {
+                  const theme = ANSWER_THEMES[idx];
+                  return (
+                    <div
+                      key={idx}
+                      className={`${theme.bgClass} rounded-2xl p-6 sm:p-7 flex items-center gap-5 min-h-[108px]`}
+                    >
+                      <div className="w-12 h-12 rounded-xl bg-black/20 flex items-center justify-center shrink-0">
+                        <OptionShape index={idx} className="w-7 h-7" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-mono font-bold opacity-80">
+                          {theme.letter}
+                        </span>
+                        <p className="text-xl sm:text-2xl lg:text-3xl font-extrabold leading-snug">{opt}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {roomState.questionDurationMs > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onSend({ type: 'add_question_time', seconds: 60 })}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-sm font-bold text-amber-300 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>+1 min</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'next_phase' })}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-slate-300 inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Révéler maintenant</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* QUESTION REVEAL */}
+          {roomState.phase === 'QUESTION_REVEAL' &&
+            roomState.currentQuestion &&
+            roomState.revealStats && (
+              <div className="flex-1 flex flex-col justify-between gap-6 pt-2">
+                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-9">
+                  <p className="text-xs font-mono font-bold text-slate-400 mb-2 tabular-nums">
+                    Question {roomState.currentQuestionIndex + 1} sur{' '}
+                    {roomState.totalQuestions}
+                    {roomState.revealStats.isSubsidiary ? ' · Question Subsidiaire' : ''}
+                  </p>
+                  <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-snug">
+                    {roomState.currentQuestion.prompt}
+                  </h2>
+                  <p className="mt-4 text-lg sm:text-xl text-amber-300 font-medium">
+                    {roomState.revealStats.punchline}
+                  </p>
+
+                  {roomState.revealStats.isSubsidiary && (
+                    <div className="mt-4 px-4 py-3.5 rounded-2xl bg-emerald-950/50 border border-emerald-500/50 text-sm space-y-1">
+                      <p className="font-bold text-emerald-300 tabular-nums">
+                        Pot à partager : {roomState.revealStats.subsidiaryPot.toLocaleString('fr-FR')} pts (
+                        {roomState.revealStats.subsidiaryWrongCount} erreur
+                        {roomState.revealStats.subsidiaryWrongCount > 1 ? 's' : ''} à -2 500 ·{' '}
+                        {roomState.revealStats.subsidiaryPassCount} passe
+                        {roomState.revealStats.subsidiaryPassCount > 1 ? 's' : ''} à -250)
+                      </p>
+                      <p className="text-slate-200 tabular-nums">
+                        {roomState.revealStats.subsidiaryWinnersCount === 0
+                          ? 'Personne n’a trouvé la bonne réponse — le pot est perdu !'
+                          : roomState.revealStats.subsidiaryPot === 0
+                            ? `${roomState.revealStats.subsidiaryWinnersCount} gagnant(s), mais aucun perdant donc 0 pt à partager.`
+                            : roomState.revealStats.subsidiaryRemainder === 0
+                              ? `${roomState.revealStats.subsidiaryWinnersCount} gagnant(s) se partagent +${roomState.revealStats.subsidiaryBaseShare.toLocaleString('fr-FR')} pts chacun !`
+                              : `${roomState.revealStats.subsidiaryWinnersCount} gagnant(s) : +${(roomState.revealStats.subsidiaryBaseShare + 1).toLocaleString('fr-FR')} pts aux ${roomState.revealStats.subsidiaryRemainder} plus rapide(s) et +${roomState.revealStats.subsidiaryBaseShare.toLocaleString('fr-FR')} pts aux autres !`}
+                      </p>
+                    </div>
+                  )}
+
+                  {roomState.settings.suddenDeathEnabled && (
+                    <div className="mt-4 px-4 py-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-sm">
+                      {roomState.revealStats.repechage ? (
+                        <p className="text-amber-300 font-semibold">
+                          Repêchage collectif : tous les survivants ont raté, personne n’est
+                          éliminé !
+                        </p>
+                      ) : roomState.revealStats.eliminatedNames.length > 0 ? (
+                        <p className="text-rose-200 font-semibold">
+                          Éliminés en Mort Subite :{' '}
+                          {roomState.revealStats.eliminatedNames.join(', ')} (
+                          {activeSurvivors.length} survivant
+                          {activeSurvivors.length > 1 ? 's' : ''} restant
+                          {activeSurvivors.length > 1 ? 's' : ''})
+                        </p>
+                      ) : (
+                        <p className="text-emerald-300 font-semibold">
+                          Tout le monde survit à cette manche ({activeSurvivors.length} en lice) !
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+                    {!roomState.revealStats.isSubsidiary &&
+                      roomState.revealStats.fastestPlayerName && (
+                        <span className="text-emerald-300 inline-flex items-center gap-1.5">
+                          <Zap className="w-4 h-4" />
+                          <span>
+                            1er :{' '}
+                            <strong>{roomState.revealStats.fastestPlayerName}</strong>
+                            {roomState.settings.scoringMode === 'apero_speed'
+                              ? ` (+${roomState.isDoublePoints ? '2 000' : '1 000'})`
+                              : ''}
+                          </span>
+                        </span>
+                      )}
+                    {!roomState.revealStats.isSubsidiary &&
+                      roomState.settings.scoringMode === 'apero_speed' &&
+                      roomState.revealStats.secondPlayerName && (
+                        <span className="text-amber-300">
+                          2e : <strong>{roomState.revealStats.secondPlayerName}</strong> (+
+                          {roomState.isDoublePoints ? '1 500' : '750'})
+                        </span>
+                      )}
+                    {!roomState.revealStats.isSubsidiary &&
+                      roomState.settings.scoringMode === 'apero_speed' &&
+                      roomState.revealStats.lastCorrectPlayerName && (
+                        <span className="text-slate-400">
+                          Dernier bon :{' '}
+                          <strong className="text-slate-200">
+                            {roomState.revealStats.lastCorrectPlayerName}
+                          </strong>{' '}
+                          (0 pt)
+                        </span>
+                      )}
+                    {!roomState.settings.showIntermediateLeaderboard && (
+                      <span className="text-slate-300 inline-flex items-center gap-1.5">
+                        <Lock className="w-4 h-4 text-amber-400" />
+                        <span>
+                          Points attribués en privé — chacun consulte ses points sur son téléphone
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  {roomState.revealStats.partyGage && (
+                    <div className="mt-4 px-4 py-3 rounded-xl bg-amber-400/15 border border-amber-400/50 text-amber-200 text-sm font-semibold">
+                      Gage de la table : {roomState.revealStats.partyGage}
+                    </div>
+                  )}
+                </div>
+
+                {/* Vote Distribution */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                  {roomState.currentQuestion.options.map((opt, idx) => {
+                    const theme = ANSWER_THEMES[idx];
+                    const isCorrect = idx === roomState.revealStats!.correctIndex;
+                    const votes = roomState.revealStats!.optionCounts[idx];
+                    const totalVotes = roomState.revealStats!.optionCounts.reduce(
+                      (a, b) => a + b,
+                      0
+                    );
+                    const pct =
+                      totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+
+                    return (
+                      <div
+                        key={idx}
+                        className={`rounded-2xl p-6 border transition-opacity ${
+                          isCorrect
+                            ? `${theme.bgClass} border-white ring-2 ring-white/80`
+                            : 'bg-slate-900 border-slate-800 text-slate-400 opacity-55'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center shrink-0">
+                              <OptionShape index={idx} className="w-5 h-5" />
+                            </div>
+                            <p className="font-bold text-lg sm:text-xl truncate sm:whitespace-normal">
+                              {opt}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-mono font-bold text-xl tabular-nums">
+                              {votes}
+                            </span>
+                            <span className="text-sm ml-1.5 opacity-80 tabular-nums">
+                              ({pct}%)
+                            </span>
+                          </div>
+                        </div>
+                        <div className="mt-4 h-2.5 rounded-full bg-black/25 overflow-hidden">
+                          <div
+                            className={`h-full ${isCorrect ? 'bg-white' : theme.barClass}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Auto-advance bar + Host controls */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+                  <div className="flex-1 min-w-0">
+                    {roomState.settings.autoAdvance ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs text-slate-300">
+                          <span>
+                            {roomState.autoAdvancePaused
+                              ? 'Enchaînement en pause'
+                              : roomState.currentQuestionIndex >=
+                                  roomState.totalQuestions - 1
+                                ? `Podium final dans ${revealSecLeft}s...`
+                                : `Question suivante dans ${revealSecLeft}s...`}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-amber-400 transition-all duration-100"
+                            style={{
+                              width: `${roomState.autoAdvancePaused ? 100 : revealPct}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-slate-400">
+                        Mode manuel : passez à la suite quand la table est prête.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    {roomState.settings.autoAdvance && (
+                      <button
+                        type="button"
+                        onClick={() => onSend({ type: 'toggle_auto_pause' })}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-slate-200 inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        {roomState.autoAdvancePaused ? (
+                          <>
+                            <Play className="w-4 h-4 text-amber-400" />
+                            <span>Reprendre</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="w-4 h-4" />
+                            <span>Pause</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onSend({ type: 'next_phase' })}
+                      className="min-h-[48px] px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-base sm:text-lg font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>
+                        {roomState.currentQuestionIndex >= roomState.totalQuestions - 1
+                          ? 'Voir le podium final'
+                          : roomState.settings.showIntermediateLeaderboard
+                            ? 'Voir le classement'
+                            : 'Question suivante'}
+                      </span>
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+          {/* OPTIONAL LEADERBOARD (only if enabled in settings) */}
+          {roomState.phase === 'LEADERBOARD' && (
+            <div className="flex-1 flex flex-col justify-between gap-6 max-w-4xl w-full mx-auto py-4">
+              <div>
+                <p className="text-sm font-mono font-bold text-amber-400 tabular-nums">
+                  Après la question {roomState.currentQuestionIndex + 1} sur{' '}
+                  {roomState.totalQuestions}
+                </p>
+                <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-white mt-1">
+                  Classement de la table
+                </h1>
+              </div>
+
+              <div className="space-y-3">
+                {roomState.players.map((p, idx) => (
+                  <div
+                    key={p.id}
+                    className={`flex items-center justify-between gap-4 px-5 py-4 rounded-2xl border ${
+                      idx === 0
+                        ? 'bg-amber-400/10 border-amber-400/60'
+                        : 'bg-slate-900 border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <span className="font-mono text-xl font-extrabold text-slate-400 w-7 tabular-nums">
+                        {idx + 1}.
+                      </span>
+                      <PlayerAvatar avatar={p.avatar} alt={p.name} size="md" />
+                      <div className="min-w-0">
+                        <p className="font-display text-lg font-bold text-white truncate">
+                          {p.name}
+                        </p>
+                        <div className="flex items-center gap-3 text-xs text-slate-400">
+                          {p.lastPointsEarned > 0 ? (
+                            <span className="text-emerald-400 font-semibold tabular-nums">
+                              +{p.lastPointsEarned.toLocaleString('fr-FR')} pts
+                            </span>
+                          ) : p.lastPointsEarned < 0 ? (
+                            <span className="text-rose-400 font-semibold tabular-nums">
+                              {p.lastPointsEarned.toLocaleString('fr-FR')} pts
+                            </span>
+                          ) : (
+                            <span>+0 pt</span>
+                          )}
+                          {p.streak >= 2 && (
+                            <span className="inline-flex items-center gap-1 text-amber-300 font-medium tabular-nums">
+                              <Flame className="w-3.5 h-3.5" />
+                              <span>{p.streak} de suite</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="font-mono text-2xl font-extrabold text-white tabular-nums shrink-0">
+                      {p.score.toLocaleString('fr-FR')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'next_phase' })}
+                  className="min-h-[52px] px-7 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Question suivante</span>
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+              {/* PODIUM FINAL */}
+          {roomState.phase === 'PODIUM' && (
+            <div className="flex-1 flex flex-col justify-between gap-8 max-w-5xl w-full mx-auto py-4">
+              <div className="text-center">
+                <p className="text-sm font-medium text-amber-400">
+                  Fin de partie · Table {roomState.roomCode}
+                </p>
+                <h1 className="font-display text-4xl sm:text-6xl font-extrabold text-white mt-2">
+                  {roomState.settings.teamMode
+                    ? 'Podium des Équipes'
+                    : 'Le Podium de l’Apéro'}
+                </h1>
+              </div>
+
+              {roomState.settings.teamMode && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {teamStandings.map((entry, idx) => (
+                    <div
+                      key={entry.team.id}
+                      className={`rounded-2xl p-6 border ${
+                        idx === 0
+                          ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-xl'
+                          : 'bg-slate-900 border-slate-800 text-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <span className="text-3xl">{entry.team.emoji}</span>
+                          <div>
+                            <p
+                              className={`text-xs font-mono font-bold ${
+                                idx === 0 ? 'text-slate-800' : 'text-amber-400'
+                              }`}
+                            >
+                              {idx === 0 ? '1er · Équipe championne' : `${idx + 1}e`}
+                            </p>
+                            <h2 className="font-display text-2xl font-extrabold">
+                              {entry.team.name}
+                            </h2>
+                          </div>
+                        </div>
+                        <div className="font-mono text-3xl font-extrabold tabular-nums">
+                          {entry.totalScore.toLocaleString('fr-FR')} pts
+                        </div>
+                      </div>
+                      {entry.members.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {entry.members.map((m) => (
+                            <span
+                              key={m.id}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold tabular-nums ${
+                                idx === 0
+                                  ? 'bg-black/15 text-slate-950'
+                                  : 'bg-slate-950 text-slate-200 border border-slate-800'
+                              }`}
+                            >
+                              <PlayerAvatar avatar={m.avatar} alt={m.name} size="xs" />
+                              <span>
+                                {m.name} ({m.score.toLocaleString('fr-FR')})
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                {roomState.players[1] && (
+                  <div className="order-2 sm:order-1 bg-slate-900 border border-slate-700 rounded-2xl p-6 text-center sm:min-h-[220px] flex flex-col justify-center">
+                    <span className="font-mono text-sm font-bold text-slate-400">
+                      {roomState.players.length === 2 ? '2e · Dernier' : '2e'}
+                    </span>
+                    <div className="my-2 flex justify-center">
+                      <PlayerAvatar
+                        avatar={roomState.players[1].avatar}
+                        alt={roomState.players[1].name}
+                        size="lg"
+                      />
+                    </div>
+                    <p className="font-display text-xl font-bold text-white truncate">
+                      {roomState.players[1].name}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      {roomState.players.length === 2
+                        ? 'Paie la tournée !'
+                        : getTeamMeta(roomState.players[1])
+                          ? `${getTeamMeta(roomState.players[1])!.emoji} ${getTeamMeta(roomState.players[1])!.name}`
+                          : 'Vice-Roi de la Friterie'}
+                    </p>
+                    <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
+                      {roomState.players[1].score.toLocaleString('fr-FR')} pts
+                    </p>
+                  </div>
+                )}
+
+                {roomState.players[0] && (
+                  <div
+                    className={`order-1 sm:order-2 rounded-2xl p-7 text-center sm:min-h-[270px] flex flex-col justify-center ${
+                      roomState.settings.teamMode
+                        ? 'bg-slate-900 border-2 border-amber-400 text-white'
+                        : 'bg-amber-400 text-slate-950 shadow-xl'
+                    }`}
+                  >
+                    <div className="flex justify-center mb-1">
+                      <Crown className={`w-8 h-8 ${roomState.settings.teamMode ? 'text-amber-400' : ''}`} />
+                    </div>
+                    <span className="font-mono text-sm font-bold">
+                      1er ·{' '}
+                      {roomState.settings.suddenDeathEnabled
+                        ? 'Dernier Survivant'
+                        : roomState.settings.teamMode
+                          ? 'MVP de la table'
+                          : 'Roi de l’Apéro'}
+                    </span>
+                    <div className="my-2 flex justify-center">
+                      <PlayerAvatar
+                        avatar={roomState.players[0].avatar}
+                        alt={roomState.players[0].name}
+                        size="xl"
+                      />
+                    </div>
+                    <p className="font-display text-2xl sm:text-3xl font-extrabold truncate">
+                      {roomState.players[0].name}
+                    </p>
+                    {getTeamMeta(roomState.players[0]) && (
+                      <p className="text-xs text-amber-300 mt-1">
+                        {getTeamMeta(roomState.players[0])!.emoji}{' '}
+                        {getTeamMeta(roomState.players[0])!.name}
+                      </p>
+                    )}
+                    <p className="font-mono text-3xl font-extrabold tabular-nums mt-3">
+                      {roomState.players[0].score.toLocaleString('fr-FR')} pts
+                    </p>
+                  </div>
+                )}
+
+                {roomState.players[2] && (
+                  <div className="order-3 bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center sm:min-h-[185px] flex flex-col justify-center">
+                    <span className="font-mono text-sm font-bold text-amber-600">
+                      {roomState.players.length === 3 ? '3e · Dernier' : '3e'}
+                    </span>
+                    <div className="my-2 flex justify-center">
+                      <PlayerAvatar
+                        avatar={roomState.players[2].avatar}
+                        alt={roomState.players[2].name}
+                        size="lg"
+                      />
+                    </div>
+                    <p className="font-display text-xl font-bold text-white truncate">
+                      {roomState.players[2].name}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      {roomState.players.length === 3
+                        ? 'Paie la tournée !'
+                        : getTeamMeta(roomState.players[2])
+                          ? `${getTeamMeta(roomState.players[2])!.emoji} ${getTeamMeta(roomState.players[2])!.name}`
+                          : 'Podium de la Cara Pils'}
+                    </p>
+                    <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
+                      {roomState.players[2].score.toLocaleString('fr-FR')} pts
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {roomState.players.length > 3 && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2.5">
+                  {roomState.players.slice(3).map((p, idx) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-3 py-2 border-b last:border-b-0 border-slate-800"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="font-mono text-sm font-bold text-slate-500 w-6 tabular-nums">
+                          {idx + 4}.
+                        </span>
+                        <PlayerAvatar avatar={p.avatar} alt={p.name} size="sm" />
+                        <span className="font-medium text-slate-200 truncate">{p.name}</span>
+                        {getTeamMeta(p) && (
+                          <span className="text-xs text-slate-400">
+                            {getTeamMeta(p)!.emoji} {getTeamMeta(p)!.name}
+                          </span>
+                        )}
+                        {idx === roomState.players.slice(3).length - 1 && (
+                          <span className="text-xs text-rose-300 font-semibold">
+                            · Dernier · Paie la tournée !
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono text-base font-bold text-slate-300 tabular-nums">
+                        {p.score.toLocaleString('fr-FR')} pts
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'restart_game' })}
+                  className="min-h-[52px] px-7 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <RotateCcw className="w-5 h-5" />
+                  <span>Rejouer (nouvelles questions aléatoires)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => soundEngine.playWinner()}
+                  className="min-h-[52px] px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sm font-semibold text-amber-300 inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>Son Winner</span>
+                </button>
+                {roomState.players.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => soundEngine.playLoser()}
+                    className="min-h-[52px] px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sm font-semibold text-rose-300 inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    <span>Son Loser</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  // ==========================================================
+  // LOBBY MODE (Configuration + QR Code + Players)
+  // ==========================================================
+  return (
+    <div className="min-h-screen bg-[#0B1120] text-slate-100 flex flex-col">
+      <header className="border-b border-slate-800/80 bg-[#0B1120]/95 backdrop-blur-md sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 sm:gap-6">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <img
+              src="/src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+              alt="Oufti BarakQuiz"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-xl object-cover border border-slate-700/80 shrink-0"
+            />
+            <span className="font-display text-base sm:text-xl font-extrabold text-white truncate">
+              Oufti BarakQuiz
+            </span>
+            <span className="text-slate-600 shrink-0" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-mono text-xs sm:text-sm font-bold text-amber-400 tabular-nums whitespace-nowrap shrink-0">
+              Table {roomState.roomCode}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm text-slate-300 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label={muted ? 'Activer le son' : 'Couper le son'}
+            >
+              {muted ? (
+                <>
+                  <VolumeX className="w-4 h-4 text-slate-400" />
+                  <span className="hidden sm:inline">Son coupé</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-4 h-4 text-amber-400" />
+                  <span className="hidden sm:inline">Son actif</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onLeave}
+              className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span className="hidden sm:inline">Fermer la table</span>
+              <span className="sm:hidden">Fermer</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <FloatingReactions reactions={reactions} />
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="mb-6 px-4 py-3 rounded-xl bg-rose-950/70 border border-rose-700/60 text-rose-200 text-sm"
+          >
+            {errorMessage}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: QR Code + Players around the table */}
+          <div className="lg:col-span-6 space-y-6">
+            <QrJoinCard roomCode={roomState.roomCode} />
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h2 className="font-display text-xl font-bold text-white flex items-center gap-2">
+                  <Users className="w-5 h-5 text-amber-400" />
+                  <span>Joueurs autour de la table</span>
+                </h2>
+                <div className="flex items-center gap-3">
+                  {roomState.settings.teamMode && roomState.players.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => onSend({ type: 'balance_teams' })}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 cursor-pointer"
+                    >
+                      Équilibrer les équipes
+                    </button>
+                  )}
+                  <span className="font-mono text-sm font-bold text-slate-300 tabular-nums">
+                    {roomState.players.length}{' '}
+                    {roomState.players.length <= 1 ? 'inscrit' : 'inscrits'}
+                    {roomState.settings.readyMode !== 'off' && connectedPlayers.length > 0
+                      ? ` · ${readyPlayersCount}/${connectedPlayers.length} prêts`
+                      : ''}
+                  </span>
+                </div>
+              </div>
+
+              {roomState.players.length === 0 ? (
+                <div className="py-10 text-center border border-dashed border-slate-800 rounded-xl">
+                  <p className="text-slate-300 font-medium">
+                    Personne n’est encore assis à la table.
+                  </p>
+                  <p className="text-sm text-slate-500 mt-1">
+                    Scannez le QR code ou tapez le code{' '}
+                    <span className="font-mono text-amber-400 font-bold">
+                      {roomState.roomCode}
+                    </span>{' '}
+                    sur vos téléphones.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {roomState.players.map((p) => {
+                    const team = getTeamMeta(p);
+                    return (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-950/70 border border-slate-800"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <PlayerAvatar avatar={p.avatar} alt={p.name} size="md" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-white truncate">{p.name}</p>
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              {team && (
+                                <span style={{ color: team.accentColor }} className="font-medium">
+                                  {team.emoji} {team.name}
+                                </span>
+                              )}
+                              {roomState.settings.readyMode !== 'off' && p.connected && (
+                                <span
+                                  className={
+                                    p.ready ? 'text-emerald-400 font-semibold' : 'text-slate-500'
+                                  }
+                                >
+                                  {p.ready ? 'Prêt' : 'En attente'}
+                                </span>
+                              )}
+                              {!p.connected && (
+                                <span className="text-rose-400">Déconnecté</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onSend({ type: 'kick_player', playerId: p.id })}
+                          className="min-w-[36px] min-h-[36px] rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                          aria-label={`Retirer ${p.name}`}
+                          title={`Retirer ${p.name}`}
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Mix Categories + Settings + Custom Questions + Launch Fullscreen */}
+          <div className="lg:col-span-6 space-y-6">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-xl font-bold text-white">
+                    Mix de catégories & réglages
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
+                    {catalog
+                      ? `${availablePoolCount.toLocaleString('fr-FR')} questions dans ce mélange · zéro répétition sur 3 000 questions`
+                      : 'Chargement du catalogue · zéro répétition sur 3 000 questions'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Quick Mix Presets */}
+              <div>
+                <span className="block text-xs font-medium text-slate-400 mb-2">
+                  Mélanges rapides
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => applyMixPreset(CATEGORIES_META.map((c) => c.id))}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                    <span>
+                      Tout mélanger
+                      {totalCatalogCount > 0
+                        ? ` (${totalCatalogCount.toLocaleString('fr-FR')})`
+                        : ''}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyMixPreset([
+                        'beauf',
+                        'apero',
+                        'musique',
+                        'replique_culte',
+                        'pop_culture',
+                      ])
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+                  >
+                    Beauf, Apéro, Musique & Répliques
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyMixPreset(['culture_g', 'insolite', 'histoire_geo', 'sport_jeux'])
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+                  >
+                    Culture G, Insolite & Sport
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyMixPreset([
+                        'questions_wtf',
+                        'blagues_tonton',
+                        'faits_insolites',
+                        'insolite',
+                      ])
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-amber-200 cursor-pointer"
+                  >
+                    Questions WTF, Blagues & Faits divers
+                  </button>
+                </div>
+              </div>
+
+              {/* Category Toggles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {CATEGORIES_META.map((cat) => {
+                  const active = roomState.settings.categories.includes(cat.id);
+                  const count = catalog?.byCategory?.[cat.id] ?? 0;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => toggleCategory(cat.id)}
+                      className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-slate-800 border-amber-400/70 text-white'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="block text-sm font-medium truncate">
+                          {cat.shortLabel}
+                        </span>
+                        <span className="block text-[11px] text-slate-400 tabular-nums">
+                          {count > 0
+                            ? `${count.toLocaleString('fr-FR')} questions`
+                            : 'Chargement...'}
+                        </span>
+                      </div>
+                      <span
+                        className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                          active
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-800 text-transparent'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Difficulty Level Mix */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-medium text-slate-400">
+                    Niveau des questions
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {
+                      DIFFICULTY_OPTIONS.find(
+                        (opt) => opt.id === (roomState.settings.difficulty ?? 'mix')
+                      )?.hint
+                    }
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                  {DIFFICULTY_OPTIONS.map((opt) => {
+                    const active = (roomState.settings.difficulty ?? 'mix') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onSend({
+                            type: 'update_settings',
+                            settings: { difficulty: opt.id },
+                          })
+                        }
+                        className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Question Count & Timer */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Nombre de questions
+                  </span>
+                  <div className="grid grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {[10, 15, 20, 30, 50, 100].map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() =>
+                          onSend({
+                            type: 'update_settings',
+                            settings: { questionCount: cnt },
+                          })
+                        }
+                        className={`min-h-[38px] rounded-lg text-xs font-mono font-bold tabular-nums transition-colors cursor-pointer ${
+                          roomState.settings.questionCount === cnt
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {cnt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Timer par question
+                  </span>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {[
+                      { sec: 10, label: '10s' },
+                      { sec: 15, label: '15s' },
+                      { sec: 20, label: '20s' },
+                      { sec: 30, label: '30s' },
+                      { sec: 60, label: '1 min' },
+                      { sec: 0, label: 'Sans' },
+                    ].map(({ sec, label }) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        title={sec === 0 ? 'Sans limite de temps' : `${sec} secondes`}
+                        onClick={() =>
+                          onSend({
+                            type: 'update_settings',
+                            settings: { timePerQuestion: sec },
+                          })
+                        }
+                        className={`min-h-[38px] px-1.5 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors cursor-pointer ${
+                          roomState.settings.timePerQuestion === sec
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Mode Équipes, Mode Prêt & Système de points */}
+              <div className="space-y-4 pt-2 border-t border-slate-800">
+                {/* Team Mode + Rules Popup Trigger */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-slate-400">
+                        Mode de jeu
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRulesModalOpen(true)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-[11px] font-semibold text-amber-300 cursor-pointer"
+                        aria-label="Voir les règles du mode et le comptage des points"
+                        title="Règles des modes & comptage des points"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5" />
+                        <span>Règles & points</span>
+                      </button>
+                    </div>
+                    <span className="text-[11px] text-slate-400">
+                      {roomState.settings.teamMode
+                        ? `${roomState.settings.teamCount} équipes autour de la table`
+                        : 'Chacun pour soi'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSend({
+                          type: 'update_settings',
+                          settings: { teamMode: false },
+                        })
+                      }
+                      className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        !roomState.settings.teamMode
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Solo
+                    </button>
+                    {([2, 3, 4] as const).map((cnt) => {
+                      const active =
+                        roomState.settings.teamMode &&
+                        roomState.settings.teamCount === cnt;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() =>
+                            onSend({
+                              type: 'update_settings',
+                              settings: { teamMode: true, teamCount: cnt },
+                            })
+                          }
+                          className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {cnt} équipes
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Special Game Modes */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-400">
+                      Modes spéciaux (cumulables)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRulesModalOpen(true)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 hover:text-amber-300 cursor-pointer"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                      <span>Voir le détail</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({
+                            type: 'update_settings',
+                            settings: {
+                              betModeEnabled: !roomState.settings.betModeEnabled,
+                            },
+                          })
+                        }
+                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-slate-200">
+                            Mode Pari : Quitte ou Double
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            Catégorie + thème annoncés avant la question (sans difficulté)
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                            roomState.settings.betModeEnabled
+                              ? 'bg-amber-400/20 text-amber-300'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {roomState.settings.betModeEnabled ? 'Activé' : 'Non'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRulesModalOpen(true)}
+                        className="w-10 h-11 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-amber-300 flex items-center justify-center shrink-0 cursor-pointer"
+                        aria-label="Règles du mode Pari Quitte ou Double"
+                      >
+                        <HelpCircle className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({
+                            type: 'update_settings',
+                            settings: {
+                              suddenDeathEnabled: !roomState.settings.suddenDeathEnabled,
+                            },
+                          })
+                        }
+                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-slate-200">
+                            Mode Mort Subite (Dernier survivant)
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            Une erreur élimine — repêchage si tout le monde se trompe
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                            roomState.settings.suddenDeathEnabled
+                              ? 'bg-rose-500/20 text-rose-300'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {roomState.settings.suddenDeathEnabled ? 'Activé' : 'Non'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRulesModalOpen(true)}
+                        className="w-10 h-11 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-amber-300 flex items-center justify-center shrink-0 cursor-pointer"
+                        aria-label="Règles du mode Mort Subite"
+                      >
+                        <HelpCircle className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({
+                            type: 'update_settings',
+                            settings: {
+                              subsidiaryEnabled: !roomState.settings.subsidiaryEnabled,
+                            },
+                          })
+                        }
+                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-slate-200">
+                            Questions Subsidiaires (Pot à partager)
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            Erreur -2 500 pts · Passer -250 pts · Pot partagé entre les gagnants
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                            roomState.settings.subsidiaryEnabled
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {roomState.settings.subsidiaryEnabled ? 'Activé' : 'Non'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRulesModalOpen(true)}
+                        className="w-10 h-11 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-amber-300 flex items-center justify-center shrink-0 cursor-pointer"
+                        aria-label="Règles des Questions Subsidiaires"
+                      >
+                        <HelpCircle className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({
+                            type: 'update_settings',
+                            settings: {
+                              jokersEnabled: !roomState.settings.jokersEnabled,
+                            },
+                          })
+                        }
+                        className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                      >
+                        <div>
+                          <p className="text-sm font-medium text-slate-200">
+                            Jokers individuels (50/50 & Bouclier)
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            1× 50/50 et 1× Bouclier par joueur sur toute la partie
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                            roomState.settings.jokersEnabled
+                              ? 'bg-sky-500/20 text-sky-300'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {roomState.settings.jokersEnabled ? 'Activé' : 'Non'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRulesModalOpen(true)}
+                        className="w-10 h-11 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-amber-300 flex items-center justify-center shrink-0 cursor-pointer"
+                        aria-label="Règles des Jokers individuels"
+                      >
+                        <HelpCircle className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Ready Mode */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-medium text-slate-400">
+                      Mode « Prêt » des joueurs
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {
+                        READY_MODE_OPTIONS.find(
+                          (o) => o.id === (roomState.settings.readyMode ?? 'off')
+                        )?.hint
+                      }
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {READY_MODE_OPTIONS.map((opt) => {
+                      const active = (roomState.settings.readyMode ?? 'off') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onSend({
+                              type: 'update_settings',
+                              settings: { readyMode: opt.id },
+                            })
+                          }
+                          className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Scoring Mode */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-slate-400">
+                        Système de points
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRulesModalOpen(true)}
+                        className="text-slate-400 hover:text-amber-300 cursor-pointer"
+                        aria-label="Détail du comptage des points"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <span className="text-[11px] text-slate-400">
+                      {(roomState.settings.scoringMode ?? 'apero_speed') === 'apero_speed'
+                        ? '1er +1000 · 2e +750 · Bon +500 · Dernier 0 · Erreur -500'
+                        : 'Classique 500–1000 pts selon vitesse'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {([
+                      { id: 'apero_speed', label: 'Barème Apéro (1000/750/500/0/-500)' },
+                      { id: 'classic', label: 'Classique Kahoot (500–1000)' },
+                    ] as Array<{ id: ScoringMode; label: string }>).map((opt) => {
+                      const active =
+                        (roomState.settings.scoringMode ?? 'apero_speed') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onSend({
+                              type: 'update_settings',
+                              settings: { scoringMode: opt.id },
+                            })
+                          }
+                          className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Toggles */}
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSend({
+                      type: 'update_settings',
+                      settings: {
+                        streakBonusEnabled: !roomState.settings.streakBonusEnabled,
+                      },
+                    })
+                  }
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-200">
+                      Bonus série (3 bonnes réponses de suite)
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Ajoute +250 pts (ou bonus série Classique) dès 3 bonnes réponses d’affilée
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                      roomState.settings.streakBonusEnabled
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {roomState.settings.streakBonusEnabled ? 'Activé' : 'Non'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSend({
+                      type: 'update_settings',
+                      settings: {
+                        partyGagesEnabled: !roomState.settings.partyGagesEnabled,
+                      },
+                    })
+                  }
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-200">
+                      Gages d’apéro sur les erreurs
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Affiche un petit défi de table à chaque révélation si quelqu’un s’est trompé
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                      roomState.settings.partyGagesEnabled
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {roomState.settings.partyGagesEnabled ? 'Activé' : 'Non'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSend({
+                      type: 'update_settings',
+                      settings: {
+                        doublePointsLastRound: !roomState.settings.doublePointsLastRound,
+                      },
+                    })
+                  }
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-200">
+                      Dernière question points doublés (x2)
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Double les points positifs de la toute dernière manche
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                      roomState.settings.doublePointsLastRound
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {roomState.settings.doublePointsLastRound ? 'Oui' : 'Non'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSend({
+                      type: 'update_settings',
+                      settings: {
+                        showIntermediateLeaderboard:
+                          !roomState.settings.showIntermediateLeaderboard,
+                      },
+                    })
+                  }
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-200">
+                      Scores personnels uniquement (pendant la partie)
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Chacun voit seulement ses propres points sur son téléphone jusqu’au podium final
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                      !roomState.settings.showIntermediateLeaderboard
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {!roomState.settings.showIntermediateLeaderboard ? 'Activé' : 'Public'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSend({
+                      type: 'update_settings',
+                      settings: {
+                        autoAdvance: !roomState.settings.autoAdvance,
+                      },
+                    })
+                  }
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-200">
+                      Enchaînement automatique après la réponse
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Affiche la bonne réponse {roomState.settings.revealDurationSec}s puis passe à la suite
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                      roomState.settings.autoAdvance
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {roomState.settings.autoAdvance ? 'Oui' : 'Manuel'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSend({
+                      type: 'update_settings',
+                      settings: {
+                        showQuestionsOnPhones:
+                          !roomState.settings.showQuestionsOnPhones,
+                      },
+                    })
+                  }
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-200">
+                      Afficher les questions sur les téléphones
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Pratique si tout le monde ne regarde pas le grand écran
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                      roomState.settings.showQuestionsOnPhones
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {roomState.settings.showQuestionsOnPhones ? 'Oui' : 'Non'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Custom inside-joke questions */}
+              <div className="pt-2 border-t border-slate-800">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-white">
+                      Questions privées de la table ({roomState.customQuestionsCount})
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Ajoutez des dossiers ou vannes sur vos potes
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomForm((v) => !v)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{showCustomForm ? 'Fermer' : 'Ajouter'}</span>
+                  </button>
+                </div>
+
+                {roomState.customQuestions.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {roomState.customQuestions.map((cq) => (
+                      <div
+                        key={cq.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                      >
+                        <span className="text-slate-200 truncate">{cq.prompt}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSend({
+                              type: 'remove_custom_question',
+                              questionId: cq.id,
+                            })
+                          }
+                          className="text-slate-500 hover:text-rose-400 p-1 cursor-pointer shrink-0"
+                          aria-label="Supprimer cette question"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {showCustomForm && (
+                  <form
+                    onSubmit={handleAddCustomQuestion}
+                    className="mt-4 space-y-3 bg-slate-950 border border-slate-800 rounded-xl p-4"
+                  >
+                    <input
+                      type="text"
+                      placeholder="Ex. En quelle année Kévin a perdu ses clés au camping ?"
+                      value={customPrompt}
+                      onChange={(e) => setCustomPrompt(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {[0, 1, 2, 3].map((idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setCustomCorrect(idx as 0 | 1 | 2 | 3)}
+                            className={`w-8 h-9 rounded-lg text-xs font-bold shrink-0 cursor-pointer ${
+                              customCorrect === idx
+                                ? 'bg-emerald-500 text-slate-950'
+                                : 'bg-slate-800 text-slate-400'
+                            }`}
+                            title="Marquer comme bonne réponse"
+                          >
+                            {ANSWER_THEMES[idx].letter}
+                          </button>
+                          <input
+                            type="text"
+                            placeholder={`Réponse ${ANSWER_THEMES[idx].letter}`}
+                            value={customOpts[idx]}
+                            onChange={(e) => {
+                              const next = [...customOpts] as [
+                                string,
+                                string,
+                                string,
+                                string,
+                              ];
+                              next[idx] = e.target.value;
+                              setCustomOpts(next);
+                            }}
+                            className="w-full h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Commentaire drôle à l’annonce (optionnel)"
+                      value={customPunchline}
+                      onChange={(e) => setCustomPunchline(e.target.value)}
+                      className="w-full h-9 px-3 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="w-full min-h-[40px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer"
+                    >
+                      Enregistrer la question privée
+                    </button>
+                  </form>
+                )}
+              </div>
+
+              {/* Launch Fullscreen CTA */}
+              <button
+                type="button"
+                disabled={
+                  roomState.players.length === 0 ||
+                  !allReady ||
+                  (catalog !== null && availablePoolCount === 0)
+                }
+                onClick={handleStartGame}
+                className="w-full min-h-[56px] px-6 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Maximize2 className="w-5 h-5" />
+                <span>
+                  {roomState.players.length === 0
+                    ? 'Attends au moins 1 joueur'
+                    : !allReady
+                      ? `En attente des joueurs prêts (${readyPlayersCount}/${connectedPlayers.length})`
+                      : 'Lancer la partie en plein écran'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <ModeRulesModal
+        open={rulesModalOpen}
+        onClose={() => setRulesModalOpen(false)}
+      />
+    </div>
+  );
+}
