@@ -596,6 +596,10 @@ export function LandingScreen({
               </div>
             </div>
           </div>
+
+          <div className="mt-6">
+            <PWAInstallButton variant="banner" />
+          </div>
         </section>
 
         <KermesseBuntingDivider />

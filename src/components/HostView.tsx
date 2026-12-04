@@ -86,6 +86,7 @@ import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { ModeRulesModal } from './ModeRulesModal';
 import { PlayerAvatar } from './PlayerAvatar';
+import { PWAInstallButton } from './PWAInstallButton';
 import { QrJoinCard } from './QrJoinCard';
 import { FloatingReactions } from './Reactions';
 
@@ -1252,6 +1253,7 @@ export function HostView({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <PWAInstallButton compactOnMobile />
             <button
               type="button"
               onClick={onToggleMute}

@@ -23,6 +23,7 @@ import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { ModeRulesModal } from './ModeRulesModal';
 import { PlayerAvatar } from './PlayerAvatar';
+import { PWAInstallButton } from './PWAInstallButton';
 import { ReactionBar } from './Reactions';
 
 interface PlayerViewProps {
@@ -360,6 +361,8 @@ export function PlayerView({
                 </div>
               )}
             </div>
+
+            <PWAInstallButton variant="button" />
 
             <ReactionBar onSend={(text) => onSend({ type: 'send_reaction', text })} />
           </div>
