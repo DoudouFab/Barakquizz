@@ -330,13 +330,30 @@ export function LocalGameView({
             <button
               type="button"
               onClick={onExit}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              title="Retour à l’accueil"
+              aria-label="Retour à l’accueil"
+              className="flex items-center gap-2 min-w-0 cursor-pointer group shrink-0"
+            >
+              <img
+                src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+                alt="Oufti BarakQuiz"
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-xl object-cover border border-slate-700/80 group-hover:border-amber-400/70 transition-colors shrink-0"
+              />
+              <span className="hidden sm:inline font-display text-sm font-extrabold text-white group-hover:text-amber-300 transition-colors whitespace-nowrap">
+                Oufti BarakQuiz
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onExit}
+              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Accueil</span>
             </button>
-            <span className="font-display text-sm sm:text-base font-extrabold text-amber-300 truncate">
-              Mode Local (sans serveur)
+            <span className="font-display text-xs sm:text-sm font-extrabold text-amber-300 truncate">
+              Mode Local
             </span>
           </div>
 
@@ -364,7 +381,7 @@ export function LocalGameView({
                   Partie locale · Solo ou Passe-passe
                 </h1>
                 <p className="text-sm text-slate-300 mt-1">
-                  Joue avec toutes les 48 000+ questions directement sur cet appareil, même hors-ligne ou sur GitHub Pages.
+                  Joue avec toutes les 60 000+ questions directement sur cet appareil, même hors-ligne ou sur GitHub Pages.
                 </p>
               </div>
 
@@ -585,7 +602,7 @@ export function LocalGameView({
                 className="w-full min-h-[52px] rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-display text-base sm:text-lg font-extrabold cursor-pointer"
               >
                 {loadingBank
-                  ? 'Chargement des 48 000+ questions...'
+                  ? 'Chargement des 60 000+ questions...'
                   : 'C’est parti ! Lancer la partie'}
               </button>
             </div>

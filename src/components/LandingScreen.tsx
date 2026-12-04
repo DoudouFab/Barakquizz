@@ -60,8 +60,8 @@ const HUMOUR_CATEGORIES: CategoryId[] = [
   'humour_noir',
   'insolite',
 ];
-const SAVOIR_CATEGORIES: CategoryId[] = ['culture_g', 'faits_insolites', 'histoire_geo'];
-const POP_CATEGORIES: CategoryId[] = ['pop_culture', 'musique', 'sport_jeux', 'replique_culte'];
+const SAVOIR_CATEGORIES: CategoryId[] = ['culture_g', 'lois_belges', 'faits_insolites', 'histoire_geo', 'mythes_legendes'];
+const POP_CATEGORIES: CategoryId[] = ['pop_culture', 'science_fiction', 'disney', 'musique', 'sport_jeux', 'replique_culte'];
 
 const HERO_IMG_URL = './src/assets/images/hero_barakquiz_wtf_1796375608115.jpg';
 const MODE_QUITTE_IMG_URL = './src/assets/images/mode_quitte_double_1796375608103.jpg';
@@ -249,7 +249,14 @@ export function LandingScreen({
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 lg:gap-8">
           <a
             href="./"
-            className="flex items-center gap-2.5 min-w-0 font-display text-base sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0"
+            onClick={(e) => {
+              if (!window.location.search) {
+                e.preventDefault();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            title="Retour à l’accueil"
+            className="flex items-center gap-2.5 min-w-0 font-display text-base sm:text-xl font-extrabold tracking-tight text-white hover:text-amber-300 transition-colors whitespace-nowrap shrink-0"
           >
             <img
               src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
@@ -640,7 +647,7 @@ export function LandingScreen({
                   <p className="text-xs sm:text-sm font-semibold text-amber-300 tabular-nums">
                     {totalQuestionsCount
                       ? `${totalQuestionsCount.toLocaleString('fr-FR')} questions`
-                      : '52 000+ questions'}{' '}
+                      : '60 000+ questions'}{' '}
                     · {CATEGORIES_META.length} paquets · 0 répétition sur 3 000 questions
                   </p>
 
@@ -1019,8 +1026,8 @@ export function LandingScreen({
                   [
                     { id: 'all', label: `Tout (${CATEGORIES_META.length})` },
                     { id: 'ambiance', label: 'Ambiance & Blagues' },
-                    { id: 'savoir', label: 'Faits réels & Culture' },
-                    { id: 'culture', label: 'Ciné, Musique & Sport' },
+                    { id: 'savoir', label: 'Savoir, Lois & Mythes' },
+                    { id: 'culture', label: 'Ciné, SF, Musique & Sport' },
                   ] as Array<{ id: CategoryFilterGroup; label: string }>
                 ).map((tab) => {
                   const active = catFilter === tab.id;

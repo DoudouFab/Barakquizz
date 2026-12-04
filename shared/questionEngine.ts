@@ -19,6 +19,10 @@ import { generateFaitsInsolitesBelgesQuestions } from './banks/faitsInsolitesBel
 import { generateBlaguesTontonQuestions } from './banks/blaguesTonton';
 import { generateQuestionsWtfQuestions } from './banks/questionsWtf';
 import { generateHumourNoirQuestions } from './banks/humourNoir';
+import { generateDisneyPackQuestions } from './banks/disneyPack';
+import { generateLoisBelgesPackQuestions } from './banks/loisBelgesPack';
+import { generateScienceFictionPackQuestions } from './banks/scienceFictionPack';
+import { generateMythesLegendesPackQuestions } from './banks/mythesLegendesPack';
 
 const EASY_SUBTYPES = new Set<string>([
   'beauf-baraki-reflex',
@@ -51,6 +55,21 @@ const EASY_SUBTYPES = new Set<string>([
   'wtf-find-true',
   'noir-chute',
   'noir-citation',
+  'disney-villain',
+  'disney-sidekick',
+  'disney-hero',
+  'disney-song-film',
+  'disney-lyrics',
+  'disney-quote-film',
+  'loi-be-rule',
+  'loi-be-true',
+  'sf-planet-feature',
+  'sf-film-universe',
+  'sf-film-hero',
+  'sf-space-true',
+  'myth-deity-role',
+  'myth-tale-find',
+  'myth-fact-true',
 ]);
 
 const MEDIUM_SUBTYPES = new Set<string>([
@@ -86,6 +105,19 @@ const MEDIUM_SUBTYPES = new Set<string>([
   'noir-reverse',
   'noir-pair',
   'noir-histoire',
+  'disney-chrono-first',
+  'disney-setting',
+  'disney-fact-true',
+  'disney-quote-who',
+  'loi-be-reverse',
+  'loi-be-pair',
+  'loi-be-trap',
+  'sf-planet-detail',
+  'sf-film-concept',
+  'sf-chrono-first',
+  'myth-deity-attr',
+  'myth-pair',
+  'myth-tale-hook',
 ]);
 
 const HARD_SUBTYPES = new Set<string>([
@@ -104,6 +136,12 @@ const HARD_SUBTYPES = new Set<string>([
   'hist-chrono-last',
   'faitdivers-place',
   'noir-intox',
+  'disney-chrono-last',
+  'disney-fact-false',
+  'loi-be-intox',
+  'sf-chrono-last',
+  'sf-space-intox',
+  'myth-fact-intox',
 ]);
 
 function stableHash(str: string): number {
@@ -234,6 +272,43 @@ const SUBTYPE_THEME_MAP: Record<string, string> = {
   'noir-histoire': 'Histoire sombre & Faits macabres véridiques',
   'noir-intox': 'Histoire sombre · Vrai ou Intox ?',
   'noir-citation': 'Lois de Murphy & Citations grinçantes',
+  'disney-villain': 'Méchants mythiques de Disney & Pixar',
+  'disney-sidekick': 'Compagnons & Second rôles cultes',
+  'disney-hero': 'Héros & Héroïnes Disney / Pixar',
+  'disney-setting': 'Univers & Lieux cultes Disney',
+  'disney-chrono-first': 'Chronologie Disney & Pixar',
+  'disney-chrono-last': 'Chronologie Disney & Pixar',
+  'disney-song-film': 'Chansons cultes Disney (VF)',
+  'disney-lyrics': 'Paroles cultes Disney à compléter',
+  'disney-quote-who': 'Répliques cultes Disney & Pixar',
+  'disney-quote-film': 'Répliques cultes Disney & Pixar',
+  'disney-fact-true': 'Secrets de studio Disney & Pixar',
+  'disney-fact-false': 'Secrets Disney · Vrai ou Intox ?',
+  'loi-curated': 'Lois belges, Droits & Pièges',
+  'loi-be-rule': 'Droit & Règles belges du quotidien',
+  'loi-be-reverse': 'Droit belge · À quel sujet ?',
+  'loi-be-pair': 'Lois belges · Vrai duo ?',
+  'loi-be-true': 'Vraies lois & Droits en Belgique',
+  'loi-be-intox': 'Lois belges · Vrai ou Intox ?',
+  'loi-be-trap': 'Pièges juridiques & Institutions belges',
+  'sf-curated': 'Science-Fiction, Espace & Planètes',
+  'sf-planet-feature': 'Planètes & Astronomie',
+  'sf-planet-detail': 'Espace & Satellites naturels',
+  'sf-film-universe': 'Cinéma & Classiques de Science-Fiction',
+  'sf-film-hero': 'Héros & Vaisseaux de SF',
+  'sf-film-concept': 'Concepts & Répliques de SF',
+  'sf-chrono-first': 'Chronologie de la Science-Fiction',
+  'sf-chrono-last': 'Chronologie de la Science-Fiction',
+  'sf-space-true': 'Astronomie & Conquête spatiale',
+  'sf-space-intox': 'Espace & SF · Vrai ou Intox ?',
+  'myth-curated': 'Mythes, Légendes & Contes',
+  'myth-deity-role': 'Mythologies · Dieux & Héros',
+  'myth-deity-attr': 'Attributs & Légendes mythologiques',
+  'myth-pair': 'Mythologies · Vrai duo ?',
+  'myth-tale-find': 'Contes classiques & Créatures',
+  'myth-tale-hook': 'Chutes & Détails de contes',
+  'myth-fact-true': 'Mythes, Contes & Folklore',
+  'myth-fact-intox': 'Légendes · Vrai ou Intox ?',
 };
 
 const CATEGORY_DEFAULT_THEMES: Record<string, string> = {
@@ -250,6 +325,10 @@ const CATEGORY_DEFAULT_THEMES: Record<string, string> = {
   sport_jeux: 'Sport, Diables & Jeux de table',
   histoire_geo: 'Belgique, Histoire & Géographie',
   replique_culte: 'Répliques de films & humour',
+  disney: 'Disney, Classiques & Pixar',
+  lois_belges: 'Lois belges, Droits & Pièges',
+  science_fiction: 'Science-Fiction, Espace & Planètes',
+  mythes_legendes: 'Mythes, Légendes & Contes',
   custom: 'Question privée de la table',
 };
 
@@ -305,6 +384,10 @@ function assembleFullQuestionBank(): Question[] {
     ...generateBlaguesTontonQuestions(),
     ...generateQuestionsWtfQuestions(),
     ...generateHumourNoirQuestions(),
+    ...generateDisneyPackQuestions(),
+    ...generateLoisBelgesPackQuestions(),
+    ...generateScienceFictionPackQuestions(),
+    ...generateMythesLegendesPackQuestions(),
   ];
 
   const seenIds = new Set<string>();

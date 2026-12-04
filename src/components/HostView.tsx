@@ -392,15 +392,28 @@ export function HostView({
         {/* Clean non-overlapping top header bar */}
         <header className="w-full max-w-7xl mx-auto px-4 sm:px-10 pt-3 sm:pt-4 pb-1 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <img
-              src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
-              alt="Oufti BarakQuiz"
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-slate-700/80 shrink-0"
-            />
-            <span className="font-display text-sm sm:text-base font-extrabold text-white truncate">
-              Oufti BarakQuiz
-            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (document.fullscreenElement) {
+                  document.exitFullscreen?.().catch(() => {});
+                }
+                onLeave();
+              }}
+              title="Retour à l’accueil"
+              aria-label="Retour à l’accueil"
+              className="flex items-center gap-2 sm:gap-2.5 min-w-0 cursor-pointer group"
+            >
+              <img
+                src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+                alt="Oufti BarakQuiz"
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-slate-700/80 group-hover:border-amber-400/70 transition-colors shrink-0"
+              />
+              <span className="font-display text-sm sm:text-base font-extrabold text-white group-hover:text-amber-300 transition-colors truncate">
+                Oufti BarakQuiz
+              </span>
+            </button>
             <span className="text-slate-600 shrink-0" aria-hidden="true">
               ·
             </span>
@@ -1249,15 +1262,23 @@ export function HostView({
       <header className="border-b border-slate-800/80 bg-[#0B1120]/95 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 sm:gap-6">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <img
-              src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
-              alt="Oufti BarakQuiz"
-              referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-xl object-cover border border-slate-700/80 shrink-0"
-            />
-            <span className="font-display text-base sm:text-xl font-extrabold text-white truncate">
-              Oufti BarakQuiz
-            </span>
+            <button
+              type="button"
+              onClick={onLeave}
+              title="Retour à l’accueil"
+              aria-label="Retour à l’accueil"
+              className="flex items-center gap-2 sm:gap-3 min-w-0 cursor-pointer group"
+            >
+              <img
+                src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+                alt="Oufti BarakQuiz"
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-xl object-cover border border-slate-700/80 group-hover:border-amber-400/70 transition-colors shrink-0"
+              />
+              <span className="font-display text-base sm:text-xl font-extrabold text-white group-hover:text-amber-300 transition-colors truncate">
+                Oufti BarakQuiz
+              </span>
+            </button>
             <span className="text-slate-600 shrink-0" aria-hidden="true">
               ·
             </span>
@@ -1478,6 +1499,33 @@ export function HostView({
                     className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-amber-200 cursor-pointer"
                   >
                     Questions WTF, Blagues & Faits divers
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyMixPreset(['disney', 'pop_culture', 'musique', 'replique_culte'])
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-sky-300 cursor-pointer"
+                  >
+                    Disney, Ciné &amp; Musique
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyMixPreset(['lois_belges', 'histoire_geo', 'faits_insolites', 'apero'])
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-amber-300 cursor-pointer"
+                  >
+                    100 % Belgique &amp; Lois belges
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyMixPreset(['science_fiction', 'mythes_legendes', 'culture_g', 'pop_culture'])
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-indigo-300 cursor-pointer"
+                  >
+                    SF, Planètes &amp; Mythes
                   </button>
                 </div>
               </div>

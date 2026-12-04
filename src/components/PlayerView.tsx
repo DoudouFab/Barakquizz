@@ -209,6 +209,20 @@ export function PlayerView({
       {/* Compact Sticky Player HUD — strictly non-overlapping on 320px+ screens */}
       <header className="sticky top-0 z-30 h-12 sm:h-14 shrink-0 bg-[#0B1120]/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 flex items-center justify-between gap-2">
         <div className="flex-1 flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={onLeave}
+            title="Retour à l’accueil"
+            aria-label="Retour à l’accueil"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border border-slate-700/80 hover:border-amber-400/70 transition-colors shrink-0 cursor-pointer"
+          >
+            <img
+              src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+              alt="Oufti BarakQuiz"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </button>
           <PlayerAvatar avatar={me?.avatar} alt={me?.name ?? 'Avatar'} size="sm" />
           <div className="min-w-0">
             <p className="text-xs sm:text-sm font-bold text-white truncate">

@@ -12,6 +12,10 @@ export type CategoryId =
   | 'sport_jeux'
   | 'histoire_geo'
   | 'replique_culte'
+  | 'disney'
+  | 'lois_belges'
+  | 'science_fiction'
+  | 'mythes_legendes'
   | 'custom';
 
 export interface CategoryMeta {
@@ -326,6 +330,34 @@ export const CATEGORIES_META: CategoryMeta[] = [
     shortLabel: 'Répliques Cultes',
     description: 'Dikkenek, Kaamelott, OSS 117, La Cité de la peur, Les Bronzés, Astérix et classiques.',
     accentColor: '#EF4444',
+  },
+  {
+    id: 'disney',
+    label: 'Disney, Classiques & Pixar',
+    shortLabel: 'Disney & Pixar',
+    description: 'Grands classiques d’animation, chansons cultes, méchants mythiques, Pixar et secrets des studios.',
+    accentColor: '#38BDF8',
+  },
+  {
+    id: 'lois_belges',
+    label: 'Lois belges, Droits & Pièges',
+    shortLabel: 'Lois belges',
+    description: 'Code de la route belge, âge légal, droits du quotidien, Constitution et lois belges insolites.',
+    accentColor: '#FBBF24',
+  },
+  {
+    id: 'science_fiction',
+    label: 'Science-Fiction, Espace & Planètes',
+    shortLabel: 'SF & Espace',
+    description: 'Planètes du Système solaire, conquête spatiale, Star Wars, Matrix, Dune, Alien et classiques SF.',
+    accentColor: '#6366F1',
+  },
+  {
+    id: 'mythes_legendes',
+    label: 'Mythes, Légendes & Contes',
+    shortLabel: 'Mythes & Contes',
+    description: 'Mythologie grecque, nordique et égyptienne, contes de Grimm/Perrault, créatures et légendes belges.',
+    accentColor: '#D946EF',
   },
 ];
 
