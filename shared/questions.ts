@@ -7,7 +7,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-1',
     category: 'beauf',
-    prompt: 'Complétez le grand classique de Tonton Marcel devant le barbecue : « Faut pas pousser mémé dans les orties... »',
+    prompt: 'Complète : « Faut pas pousser mémé dans les orties... »',
     options: [
       'surtout quand elle n’a pas de culotte !',
       'sinon elle pique ses grosses fesses',
@@ -20,7 +20,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-2',
     category: 'beauf',
-    prompt: 'Selon le code d’honneur du camping dans les Ardennes, quelle est la réplique obligatoire quand quelqu’un fait tomber son verre ?',
+    prompt: 'Au camping, que dit-on quand quelqu’un fait tomber son verre ?',
     options: [
       '« C’est la gravité, mon fieu ! »',
       '« Qui casse paie, qui nettoie boit ! »',
@@ -33,7 +33,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-3',
     category: 'beauf',
-    prompt: 'Complétez cette perle de comptoir au café du village : « Le travail, c’est la santé... »',
+    prompt: 'Complète : « Le travail, c’est la santé... »',
     options: [
       'donc faut la garder pour la pension',
       'rien faire, c’est la conserver',
@@ -46,7 +46,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-4',
     category: 'beauf',
-    prompt: 'Quelle phrase un vrai connaisseur prononce-t-il systématiquement en tapotant le capot d’une vieille Golf diesel ?',
+    prompt: 'Que dit le connaisseur en tapotant le capot d’une vieille Golf diesel ?',
     options: [
       '« Ça, c’est de la mécanique, pas de l’électronique de chochotte ! »',
       '« Elle consomme rien, juste un peu d’huile et de bonne volonté. »',
@@ -59,7 +59,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-5',
     category: 'beauf',
-    prompt: 'Quel autocollant mythique trônait fièrement sur la lunette arrière de la voiture tunée de Jean-Michel ?',
+    prompt: 'Quel autocollant mythique trône sur la lunette arrière d’une caisse tunée ?',
     options: [
       '« Je roule au diesel et j’assume »',
       '« Touche pas à ma caisse, touche à ta sœur »',
@@ -72,7 +72,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-6',
     category: 'beauf',
-    prompt: 'Complétez ce proverbe météorologique de la Côte belge : « Pingouin dans les champs... »',
+    prompt: 'Complète : « Pingouin dans les champs... »',
     options: [
       'barbecue au printemps',
       'hiver méchant',
@@ -85,7 +85,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-7',
     category: 'beauf',
-    prompt: 'Quand il drache fort pendant un mariage en Belgique, quel commentaire profond fait immanquablement l’oncle Patrick ?',
+    prompt: 'Quand il drache pendant un mariage, que lâche immanquablement l’oncle Patrick ?',
     options: [
       '« Au moins ça arrose les géraniums ! »',
       '« Mariage pluvieux, mariage heureux ! »',
@@ -124,7 +124,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-10',
     category: 'beauf',
-    prompt: 'En pleine canicule à 32 °C, que lâche inévitablement le voisin en marcel dans son jardin ?',
+    prompt: 'À 32 °C en plein été, que lâche le voisin en marcel dans son jardin ?',
     options: [
       '« Il fait chaud pour la saison quand même. »',
       '« C’est pas la chaleur le pire, c’est l’humidité ! »',
@@ -163,7 +163,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-13',
     category: 'beauf',
-    prompt: 'Complétez cette devise philosophique de garagiste : « Si ça force, prends un plus gros marteau ; si ça casse... »',
+    prompt: 'Complète : « Si ça force, prends un plus gros marteau ; si ça casse... »',
     options: [
       'c’est que la pièce était mal moulée',
       'c’est qu’il fallait le changer de toute façon',
@@ -176,7 +176,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-14',
     category: 'beauf',
-    prompt: 'Quelle phrase déclenche instantanément un fou rire au repas de famille du dimanche ?',
+    prompt: 'Quelle phrase culte permet de reprendre sans honte une troisième assiette de boulets-frites ?',
     options: [
       '« Alors, et les amours ? Toujours célibataire ? »',
       '« Moi à ton âge, j’avais déjà une brique dans le ventre et une maison ! »',
@@ -189,7 +189,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-15',
     category: 'beauf',
-    prompt: 'Complétez cette phrase de drague bien lourde lâchée à 3h du mat sous le chapiteau de la kermesse : « Ton père c’est pas un voleur... »',
+    prompt: 'Complète cette phrase de drague lourde : « Ton père c’est pas un voleur... »',
     options: [
       'parce qu’il a pris toutes les étoiles du ciel pour les mettre dans tes yeux',
       'mais il a volé du cuivre sur les rails de la SNCB',
@@ -228,7 +228,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-18',
     category: 'beauf',
-    prompt: 'Complétez ce proverbe philosophique de vestiaire de provinciale : « C’est à la fin de la foire... »',
+    prompt: 'Complète : « C’est à la fin de la foire... »',
     options: [
       'qu’on finit les fûts de bière',
       'qu’on compte les bouses',
@@ -267,7 +267,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-21',
     category: 'beauf',
-    prompt: 'Complétez la réplique du dimanche matin à la brocante : « Faut bien que jeunesse se passe... »',
+    prompt: 'Complète : « Faut bien que jeunesse se passe... »',
     options: [
       'mais faudrait pas qu’elle casse la Golf !',
       'et que vieillesse se casse !',
@@ -293,7 +293,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-23',
     category: 'beauf',
-    prompt: 'Complétez ce proverbe philosophique des pissotières de Belgique : « T’as beau secouer le poireau cent fois... »',
+    prompt: 'Complète : « T’as beau secouer le poireau cent fois... »',
     options: [
       'la dernière goutte est toujours pour le caleçon !',
       'le voisin finit toujours par regarder !',
@@ -306,7 +306,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-24',
     category: 'beauf',
-    prompt: 'Complétez cette maxime de sagesse crue de Jean-Mi après le cassoulet : « Vaut mieux péter en société... »',
+    prompt: 'Complète : « Vaut mieux péter en société... »',
     options: [
       'que de crever en silence !',
       'que de garder un gaz sous pression dans la Golf !',
@@ -319,7 +319,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-25',
     category: 'beauf',
-    prompt: 'Complétez ce dicton d’hygiène nocturne bien gras : « Qui s’endort avec le cul qui gratte... »',
+    prompt: 'Complète : « Qui s’endort avec le cul qui gratte... »',
     options: [
       'se réveille avec le doigt qui pue !',
       'se réveille sans plus de papier cul !',
@@ -332,7 +332,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-26',
     category: 'beauf',
-    prompt: 'Complétez la réplique légendaire d’un vrai poète belge au bistrot : « Qui pisse contre le vent... »',
+    prompt: 'Complète : « Qui pisse contre le vent... »',
     options: [
       'se rince les dents !',
       'mouille ses baskets neuves !',
@@ -345,7 +345,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-27',
     category: 'beauf',
-    prompt: 'Complétez la citation bien beauf de Tonton sur le physique : « Une femme qui n’a pas de seins, c’est comme un pantalon sans poches... »',
+    prompt: 'Complète : « Une femme sans seins, c’est comme un pantalon sans poches... »',
     options: [
       'tu sais jamais où mettre tes mains !',
       'ça glisse tout seul quand tu danses !',
@@ -358,7 +358,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-28',
     category: 'beauf',
-    prompt: 'Complétez cette comparaison culinaire très distinguée : « Les femmes, c’est comme les bières... »',
+    prompt: 'Complète : « Les femmes, c’est comme les bières... »',
     options: [
       'quand elles sont tièdes et plates, t’as pas envie de les finir !',
       'plus tu payes cher, plus elles te mettent la gueule de bois !',
@@ -371,7 +371,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-29',
     category: 'beauf',
-    prompt: 'Complétez la règle d’or du matin difficile : « Le matin au réveil, c’est comme à la pêche... »',
+    prompt: 'Complète : « Le matin au réveil, c’est comme à la pêche... »',
     options: [
       'tu te réveilles avec une vieille morue ou une grosse truite dans ton lit !',
       'tu sais jamais si t’as ferré un gros poisson à la fermeture !',
@@ -384,7 +384,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-30',
     category: 'beauf',
-    prompt: 'Complétez cette délicate métaphore de Tonton sur l’amour : « L’amour c’est comme une vieille mobylette... »',
+    prompt: 'Complète : « L’amour c’est comme une vieille mobylette... »',
     options: [
       'faut tirer sur le starter avant de monter dessus !',
       'ça fait du bruit, ça fume et ça coûte cher en huile !',
@@ -410,7 +410,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-32',
     category: 'beauf',
-    prompt: 'Complétez le grand classique des blagues salaces du barbecue : « Quel est le point commun entre une pizza cramée, une bière gelée et une femme enceinte ? »',
+    prompt: 'Quel est le point commun entre une pizza cramée, une bière gelée et une femme enceinte ?',
     options: [
       'T’as oublié de la sortir à temps !',
       'Faut les manger chaudes avant qu’elles refroidissent !',
@@ -423,7 +423,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-33',
     category: 'beauf',
-    prompt: 'Complétez cette perle du calendrier de l’Avent version baraki : « À la Saint-Valentin, elle te tient la main ; à la Sainte-Marguerite... »',
+    prompt: 'Complète : « À la Saint-Valentin, elle te tient la main ; à la Sainte-Marguerite... »',
     options: [
       'elle te tient la bitte !',
       'elle te paie une pinte !',
@@ -436,7 +436,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-34',
     category: 'beauf',
-    prompt: 'Complétez cette réflexion d’esthète sur la pilosité : « La différence entre une forêt vierge et ma femme... »',
+    prompt: 'Complète : « La différence entre une forêt vierge et ma femme... »',
     options: [
       'aucune : faut sortir la machette pour retrouver l’entrée !',
       'y’a moins de moustiques dans le salon !',
@@ -449,7 +449,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-35',
     category: 'beauf',
-    prompt: 'Complétez la devise du célibataire affamé à la fermeture du dancing : « Mieux vaut dormir dans une vieille brouette... »',
+    prompt: 'Complète : « Mieux vaut dormir dans une vieille brouette... »',
     options: [
       'que de finir tout seul à se secouer la nouille !',
       'que de rentrer à pied sous la drache !',
@@ -462,7 +462,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-36',
     category: 'beauf',
-    prompt: 'Complétez cette blague de chantier bien grasse : « Quelle est la différence entre un string et un fil de clôture ? »',
+    prompt: 'Quelle est la différence entre un string et un fil de clôture ?',
     options: [
       'Le fil protège une grande propriété, le string protège un tout petit trou !',
       'Le string coûte trois fois plus cher au mètre carré !',
@@ -475,7 +475,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'beauf-37',
     category: 'beauf',
-    prompt: 'Complétez ce proverbe médical du comptoir : « Plus c’est long, plus c’est bon... »',
+    prompt: 'Complète : « Plus c’est long, plus c’est bon... »',
     options: [
       'sauf quand t’as la chiasse sur l’autoroute !',
       'surtout quand tu payes à l’heure !',
@@ -687,7 +687,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'apero-3',
     category: 'apero',
-    prompt: 'Quelle ville wallonne est célèbre pour ses cuberdons violets (les « chapeaux de curé ») en Flandre ? Non : quelle ville flamande est le berceau historique du cuberdon ?',
+    prompt: 'Quelle ville flamande est le berceau historique du cuberdon ?',
     options: ['Ostende', 'Gand (Gent)', 'Hasselt', 'Courtrai'],
     correctIndex: 1,
     punchline: 'Gand ! Impossible de passer sur le Korenmarkt sans voir les célèbres charrettes à cuberdons.',
@@ -806,7 +806,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'apero-16',
     category: 'apero',
-    prompt: 'Qu’est-ce qu’un « Cercueil » (ou demi-peket dans la bière) ou plutôt un « Sous-marin » dans les cafés belges ?',
+    prompt: 'Dans les cafés belges, qu’est-ce qu’un « Sous-marin » ?',
     options: [
       'Un petit verre de peket (genièvre) plongé ou bu avec une pils',
       'Une bière chaude au miel',
@@ -924,7 +924,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'insolite-11',
     category: 'insolite',
-    prompt: 'Comment s’appelle la ville belge célèbre pour son village de... non, quelle enclave belge est totalement entourée par les Pays-Bas (avec des maisons coupées par la frontière) ?',
+    prompt: 'Quelle enclave belge est totalement entourée par les Pays-Bas, avec des maisons coupées par la frontière ?',
     options: ['Baarle-Hertog (Baerle-Duc)', 'Fourons', 'Comines-Warneton', 'Eupen'],
     correctIndex: 0,
     punchline: 'À Baarle-Hertog / Baarle-Nassau, la frontière passe littéralement au milieu des cafés et des salons !',
@@ -977,7 +977,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'insolite-17',
     category: 'insolite',
-    prompt: 'Quel était le métier d’origine de l’inventeur de la chaise électrique… non, de la barbe à papa ?',
+    prompt: 'Quel était le métier d’origine de l’inventeur de la barbe à papa ?',
     options: ['Un forain', 'Un dentiste', 'Un pâtissier', 'Un coiffeur'],
     correctIndex: 1,
     punchline: 'William Morrison, un dentiste américain en 1897 ! Un plan marketing de génie pour son cabinet.',
@@ -1178,7 +1178,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'pop-18',
     category: 'pop_culture',
-    prompt: 'Quel est le véritable prénom de Maître Yoda… non, de Dark Vador avant de basculer du côté obscur ?',
+    prompt: 'Quel est le véritable prénom de Dark Vador avant de basculer du côté obscur ?',
     options: ['Luke Skywalker', 'Anakin Skywalker', 'Obi-Wan Kenobi', 'Ben Solo'],
     correctIndex: 1,
     punchline: 'Anakin Skywalker ! Et non, « Luke, je suis ton père » n’est même pas la réplique exacte (« Non, je suis ton père »).',
@@ -1346,7 +1346,7 @@ export const QUESTION_BANK: Question[] = [
     prompt: 'Quelle ville wallonne abrite la célèbre Citadelle au confluent de la Sambre et de la Meuse ?',
     options: ['Charleroi', 'Namur', 'Liège', 'Tournai'],
     correctIndex: 1,
-    punchline: 'Namur, capitale officielle de la Wallonie — surnommée jadis « l’égout des nations »… non, la porte d’or des Ardennes !',
+    punchline: 'Namur, capitale officielle de la Wallonie, au pied de sa célèbre Citadelle !',
   },
   {
     id: 'hist-5',
@@ -1456,7 +1456,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'replique-2',
     category: 'replique_culte',
-    prompt: 'Complétez la réplique légendaire de Perceval dans Kaamelott : « C’est pas faux... »',
+    prompt: 'Complète dans Kaamelott : « C’est pas faux... »',
     options: [
       'quand on ne comprend pas un mot de la phrase',
       'c’est juste que j’ai oublié mon épée',
@@ -1469,7 +1469,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'replique-3',
     category: 'replique_culte',
-    prompt: 'Dans « C’est arrivé près de chez vous », que déclare Benoît Poelvoorde sur les gens modestes : « C’est pas que j’aime pas les pauvres... » ?',
+    prompt: 'Complète dans C’est arrivé près de chez vous : « C’est pas que j’aime pas les pauvres... »',
     options: [
       '« c’est qu’ils ont mauvais goût ! »',
       '« c’est qu’ils payent jamais leur tournée ! »',
@@ -1516,7 +1516,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'replique-7',
     category: 'replique_culte',
-    prompt: 'Dans « Les Tontons flingueurs », complétez la célèbre phrase de Lino Ventura : « Les cons, ça ose tout... »',
+    prompt: 'Complète dans Les Tontons flingueurs : « Les cons, ça ose tout... »',
     options: [
       'c’est même à ça qu’on les reconnaît !',
       'et ça ne paye jamais sa tournée !',
@@ -1662,7 +1662,7 @@ export const QUESTION_BANK: Question[] = [
   {
     id: 'replique-19',
     category: 'replique_culte',
-    prompt: 'Dans « Star Wars : L’Empire contre-attaque », quelle est la VRAIE réplique exacte de Dark Vador (souvent mal citée) ?',
+    prompt: 'Dans « Star Wars : L’Empire contre-attaque », quelle est la réplique exacte de Dark Vador ?',
     options: [
       '« Non, je suis ton père. »',
       '« Luke, je suis ton père ! »',

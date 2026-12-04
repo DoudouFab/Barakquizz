@@ -2,10 +2,9 @@ import type { DifficultyLevel, Question } from '../types';
 
 /**
  * Catégorie « Mythes, Légendes & Contes » :
- * Mythologie grecque, nordique et égyptienne, légendes arthuriennes,
- * contes classiques (Grimm, Perrault, Andersen), créatures fantastiques
- * et légendes populaires belges & européennes.
- * Génère > 3 650 questions uniques et 100 % reproductibles.
+ * Dossiers gratinés de mythologie (grecque, nordique, égyptienne),
+ * folklore belge et vraies versions glauques des contes originaux.
+ * Zéro question d'école primaire, zéro blabla, zéro indice gratuit.
  */
 
 type CuratedMythItem = Omit<Question, 'id' | 'category'>;
@@ -13,223 +12,268 @@ type CuratedMythItem = Omit<Question, 'id' | 'category'>;
 const CURATED_MYTH_QUESTIONS: CuratedMythItem[] = [
   {
     subType: 'myth-curated',
-    theme: 'Mythologie grecque',
-    difficulty: 'facile',
-    prompt: 'Dans la mythologie grecque, qui est le roi des dieux qui trône sur le mont Olympe armé de la foudre ?',
-    options: ['Zeus', 'Poséidon', 'Hadès', 'Apollon'],
+    theme: 'Mythologie nordique',
+    difficulty: 'moyen',
+    prompt: 'Comment Thor récupère-t-il son marteau Mjöllnir volé par le géant Thrym ?',
+    options: [
+      'Il se déguise en mariée (en Freyja) et s’enfile un bœuf entier au banquet',
+      'Il échange son char contre le marteau à la loyale',
+      'Il endort le géant avec de l’hydromel empoisonné',
+      'Odin l’endort en sacrifiant son second œil',
+    ],
     correctIndex: 0,
-    punchline: 'Zeus (Jupiter chez les Romains), frère de Poséidon et Hadès, et amateur invétéré de métamorphoses !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Mythologie grecque',
-    difficulty: 'facile',
-    prompt: 'Quel héros grec a vaincu le terrible Minotaure dans le Labyrinthe de Crète grâce au fil d’Ariane ?',
-    options: ['Thésée', 'Persée', 'Achille', 'Jason'],
-    correctIndex: 0,
-    punchline: 'Thésée a déroulé la pelote de fil offerte par Ariane… mais il a malheureusement oublié de changer la voile noire en rentrant !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Mythologie grecque',
-    difficulty: 'facile',
-    prompt: 'Combien de travaux surhumains Héraclès (Hercule) dut-il accomplir pour le roi Eurysthée ?',
-    options: ['12 travaux', '7 travaux', '10 travaux', '9 travaux'],
-    correctIndex: 0,
-    punchline: 'Du lion de Némée jusqu’à Cerbère le chien des Enfers : les célèbres Douze Travaux d’Hercule !',
+    punchline: 'Le dieu du tonnerre en robe de mariée qui rote après un bœuf : la mythologie nordique ne rigole pas !',
   },
   {
     subType: 'myth-curated',
     theme: 'Mythologie nordique',
-    difficulty: 'facile',
-    prompt: 'Dans la mythologie nordique, comment s’appelle le célèbre marteau magique de Thor, dieu du tonnerre ?',
-    options: ['Mjöllnir', 'Gungnir', 'Gram', 'Excalibur'],
-    correctIndex: 0,
-    punchline: 'Mjöllnir revient toujours dans la main de Thor après avoir été lancé — pratique quand on a le bras lourd !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Légendes arthuriennes',
-    difficulty: 'facile',
-    prompt: 'Comment s’appelle l’épée légendaire du Roi Arthur, souvent associée à la Dame du Lac ou au rocher ?',
-    options: ['Excalibur', 'Durandal', 'Joyeuse', 'Andúril'],
-    correctIndex: 0,
-    punchline: 'Excalibur règne sur Camelot aux côtés des Chevaliers de la Table Ronde et de l’enchanteur Merlin !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Contes classiques',
-    difficulty: 'facile',
-    prompt: 'Dans le conte « Le Petit Chaperon rouge », qu’est-ce que la fillette porte dans son panier pour sa grand-mère chez Perrault ?',
+    difficulty: 'difficile',
+    prompt: 'Comment Loki a-t-il engendré Sleipnir, le cheval à 8 pattes d’Odin ?',
     options: [
-      'Une galette et un petit pot de beurre',
-      'Des gaufres de Liège et du chocolat',
-      'Une tarte aux pommes et du cidre',
-      'Trois miches de pain chaud',
+      'En se transformant lui-même en jument et en mettant bas',
+      'En cousant deux chevaux morts avec des fils d’or',
+      'En croisant un loup géant avec un aigle d’Asgard',
+      'En volant l’œuf d’un dragon marin',
     ],
     correctIndex: 0,
-    punchline: '« Tire la chevillette, la bobinette cherra ! » — un des contes les plus célèbres de Charles Perrault (1697).',
+    punchline: 'Pour saboter un pari, Loki a séduit un étalon en jument… et a accouché du cheval de son propre boss !',
   },
   {
     subType: 'myth-curated',
-    theme: 'Contes classiques',
-    difficulty: 'facile',
-    prompt: 'Dans « Hansel et Gretel » des frères Grimm, de quoi est faite la maison de la méchante sorcière au fond des bois ?',
+    theme: 'Mythologie grecque',
+    difficulty: 'difficile',
+    prompt: 'Selon Hésiode, d’où naît exactement Aphrodite dans l’écume de la mer ?',
     options: [
-      'De pain d’épices, de gâteaux et de sucreries',
-      'De bois d’ébène et de miroirs',
-      'De fromage de Herve et de gaufres',
-      'De briques rouges et de paille',
+      'Des testicules tranchés d’Ouranos jetés à l’eau par Cronos',
+      'D’une larme de Zeus tombée près de Chypre',
+      'D’une coquille Saint-Jacques bénie par Poséidon',
+      'Du sang d’un dauphin sacré',
     ],
     correctIndex: 0,
-    punchline: 'Un piège gourmand redoutable pour les enfants perdus qui n’avaient laissé que des miettes de pain derrière eux !',
+    punchline: 'Moins poétique que les cartes postales : la déesse de l’amour sort tout droit d’une castration céleste !',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Contes non censurés · Grimm',
+    difficulty: 'moyen',
+    prompt: 'Dans « Cendrillon » des frères Grimm, que font les deux demi-sœurs pour entrer dans la pantoufle ?',
+    options: [
+      'L’une se coupe un orteil, l’autre un bout de talon (puis des pigeons leur crèvent les yeux)',
+      'Elles graissent la chaussure au saindoux',
+      'Elles payent un cordonnier pour élargir la pointure',
+      'Elles cassent la pantoufle avant l’arrivée du prince',
+    ],
+    correctIndex: 0,
+    punchline: 'La version Disney a zappé les bouts de pieds coupés au couteau et les yeux picorés à la sortie de l’église !',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Contes non censurés · Andersen',
+    difficulty: 'moyen',
+    prompt: 'Comment finit « La Petite Sirène » dans le conte original d’Andersen ?',
+    options: [
+      'Elle refuse de tuer le prince et se dissout en écume de mer',
+      'Elle épouse le prince après avoir noyé la rivale',
+      'Elle récupère sa queue et règne sur les océans',
+      'Elle devient statue de sel sur le port',
+    ],
+    correctIndex: 0,
+    punchline: 'Et à chaque pas sur terre, ses jambes lui donnaient l’impression de marcher sur des lames de couteau ! Ambiance.',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Contes non censurés · Perrault',
+    difficulty: 'difficile',
+    prompt: 'Chez Perrault, que veut faire la belle-mère ogresse de la Belle au bois dormant aux deux enfants ?',
+    options: [
+      'Les manger à la « sauce Robert » pendant que le prince chasse',
+      'Les enfermer 100 ans dans un fuseau',
+      'Les vendre aux pirates barbaresques',
+      'Les changer en crapauds dans les douves',
+    ],
+    correctIndex: 0,
+    punchline: 'Dans le vrai conte, le prince se réveille vite… mais sa mère essaie littéralement de bouffer ses petits-enfants !',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Contes non censurés · Grimm',
+    difficulty: 'difficile',
+    prompt: 'Quel supplice subit la Méchante Reine au mariage de Blanche-Neige chez les frères Grimm ?',
+    options: [
+      'On lui chausse des souliers de fer chauffés à blanc et elle danse jusqu’à mourir',
+      'Elle tombe d’une falaise sous l’orage',
+      'Elle est changée en corbeau',
+      'Elle boit son propre poison par erreur',
+    ],
+    correctIndex: 0,
+    punchline: 'Les frères Grimm n’étaient pas vraiment fans des demi-mesures pédagogiques.',
   },
   {
     subType: 'myth-curated',
     theme: 'Mythologie égyptienne',
-    difficulty: 'moyen',
-    prompt: 'Dans la mythologie égyptienne, quel dieu à tête de chacal guide les défunts et préside à la pesée du cœur ?',
-    options: ['Anubis', 'Horus', 'Thot', 'Sobek'],
-    correctIndex: 0,
-    punchline: 'Si le cœur du défunt est plus léger que la plume de Maât, l’âme accède à l’éternité !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Légendes belges',
-    difficulty: 'facile',
-    prompt: 'Selon une légende célèbre de Bruxelles, comment le petit Manneken-Pis aurait-il sauvé la ville jadis ?',
+    difficulty: 'difficile',
+    prompt: 'Quand Osiris est découpé en 14 morceaux par Seth, quel morceau Isis ne retrouve-t-elle jamais ?',
     options: [
-      'En éteignant la mèche d’un baril d’explosifs (ou d’un incendie) en faisant pipi dessus',
-      'En jouant du tambour pour réveiller la garde bourgeoise',
-      'En jetant des frites chaudes sur les assiégeants',
-      'En bloquant l’écluse de la Senne avec son chapeau',
+      'Son phallus (avalé par un poisson du Nil)',
+      'Son œil gauche',
+      'Son cœur',
+      'Sa main droite',
     ],
     correctIndex: 0,
-    punchline: 'Petit bonhomme de bronze depuis 1619… qui possède aujourd’hui plus de 1 000 costumes officiels !',
+    punchline: 'Isis lui en a fabriqué un tout neuf en or (véridique) pour concevoir Horus !',
   },
   {
     subType: 'myth-curated',
-    theme: 'Légendes belges & ardennaises',
-    difficulty: 'moyen',
-    prompt: 'Dans le folklore wallon et ardennais, comment appelle-t-on les petits lutins travailleurs et discrets vivant dans les grottes et rochers (comme à Rochefort ou Dinant) ?',
-    options: ['Les Nutons', 'Les Korrigans', 'Les Leprechauns', 'Les Trolles'],
+    theme: 'Mythologie égyptienne',
+    difficulty: 'difficile',
+    prompt: 'Chez les Égyptiens, qu’arrive-t-il au cœur du défunt s’il pèse plus lourd que la plume de Maât ?',
+    options: [
+      'Il est dévoré sur place par Ammit (hybride crocodile-lion-hippopotame)',
+      'Il revient sur Terre réincarné en scarabée',
+      'Il pagaie pour l’éternité sur le Nil souterrain',
+      'Il paie une taxe d’or à Anubis',
+    ],
     correctIndex: 0,
-    punchline: 'Les Nutons réparaient jadis les souliers ou outils laissés devant les grottes en échange d’un peu de nourriture !',
+    punchline: 'La « Grande Dévoreuse » engloutit ton cœur et c’est la mort définitive. Pas de deuxième chance.',
   },
   {
     subType: 'myth-curated',
-    theme: 'Légendes belges',
+    theme: 'Folklore belge · Dinant',
     difficulty: 'moyen',
-    prompt: 'Quel cheval légendaire des Quatre Fils Aymon aurait laissé l’empreinte de son sabot ou fendu le célèbre Rocher à Dinant ?',
-    options: ['Le cheval Bayard', 'Pégase', 'Bucéphale', 'Sleipnir'],
+    prompt: 'Quelle monture mythique des Quatre Fils Aymon aurait fendu un rocher à Dinant d’un coup de sabot ?',
+    options: ['Bayard', 'Sleipnir', 'Pégase', 'Bucéphale'],
     correctIndex: 0,
-    punchline: 'Le Rocher Bayard à Dinant ! D’un coup de sabot, Bayard aurait bondi par-dessus la Meuse pour échapper à Charlemagne.',
+    punchline: 'Le fameux Rocher Bayard : un saut par-dessus la Meuse avec quatre chevaliers sur le dos pour semer Charlemagne !',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Folklore belge · Mons',
+    difficulty: 'moyen',
+    prompt: 'Au Doudou de Mons (Lumeçon), que tente d’arracher la foule pour s’assurer un an de chance ?',
+    options: [
+      'Des crins de la queue du dragon',
+      'Une plume du casque de saint Georges',
+      'Un grelot du collier du cheval',
+      'Un ruban rouge de la lance',
+    ],
+    correctIndex: 0,
+    punchline: 'Bagarre folklorique garantie chaque Trinité à Mons pour trois crins de queue !',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Folklore belge · Liège',
+    difficulty: 'moyen',
+    prompt: 'Selon la légende liégeoise d’Outremeuse, d’où serait né le célèbre Tchantchès ?',
+    options: [
+      'D’entre deux pavés (d’où son franc-parler et sa soif de peket)',
+      'D’une cuve de bière trappiste',
+      'D’un haut-fourneau de Seraing',
+      'D’un œuf pondu sous le Pont des Arches',
+    ],
+    correctIndex: 0,
+    punchline: 'Tête dure en bois, chapeau noir et verre de peket : la légende dit même qu’il a grandi en quelques heures !',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Folklore belge · Anvers',
+    difficulty: 'moyen',
+    prompt: 'Selon la légende d’Anvers (Antwerpen), que fait le Romain Brabo au géant Druon Antigoon ?',
+    options: [
+      'Il lui coupe la main et la jette dans l’Escaut (« hand werpen »)',
+      'Il l’enferme sous la cathédrale',
+      'Il lui fait boire toute la bière du port',
+      'Il l’envoie se noyer en mer du Nord',
+    ],
+    correctIndex: 0,
+    punchline: '« Hand werpen » = jeter la main -> Antwerpen (et les fameux biscuits en forme de main) !',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Folklore belge · Ardennes',
+    difficulty: 'moyen',
+    prompt: 'Dans les grottes wallonnes (Rochefort, Dinant), que déposaient jadis les villageois pour que les Nutons réparent leurs objets ?',
+    options: [
+      'Un peu de pain, du beurre ou du lait devant l’entrée',
+      'Une pièce d’or et du charbon',
+      'Trois branches de gui séché',
+      'Un verre de peket et du tabac',
+    ],
+    correctIndex: 0,
+    punchline: 'Des petits lutins bosseurs et discrets — à condition de ne jamais les espionner !',
   },
   {
     subType: 'myth-curated',
     theme: 'Mythologie grecque',
     difficulty: 'moyen',
-    prompt: 'Comment s’appelle la créature aux cheveux de serpents dont le seul regard pétrifie quiconque croise ses yeux ?',
-    options: ['Méduse (la Gorgone)', 'Chimère', 'Scylla', 'Méduse d’Égypte'],
+    prompt: 'Quel supplice subit Tantale aux Enfers (qui a donné « le supplice de Tantale ») ?',
+    options: [
+      'Eau et fruits à portée de main qui reculent dès qu’il veut boire ou manger',
+      'Pousser un rocher en haut d’une côte sans fin',
+      'Se faire dévorer le foie chaque matin par un aigle',
+      'Tisser une toile défaite chaque nuit',
+    ],
     correctIndex: 0,
-    punchline: 'Persée réussit à la vaincre en utilisant son bouclier poli comme un miroir pour ne jamais la regarder en face !',
+    punchline: 'Mérité : il avait tué et cuisiné son propre fils Pélops en ragoût pour piéger les dieux à table !',
   },
   {
     subType: 'myth-curated',
-    theme: 'Contes classiques',
-    difficulty: 'facile',
-    prompt: 'Dans « Les Trois Petits Cochons », quel matériau résiste au souffle puissant du Grand Méchant Loup ?',
-    options: ['La brique', 'Le bois', 'La paille', 'Le roseau'],
+    theme: 'Mythologie grecque',
+    difficulty: 'moyen',
+    prompt: 'Quand Persée tranche la tête de Méduse, quelles deux créatures jaillissent de son cou ?',
+    options: [
+      'Pégase (le cheval ailé) et le géant Chrysaor',
+      'Cerbère et l’Hydre de Lerne',
+      'Le Phénix et le Sphinx',
+      'Scylla et Charybde',
+    ],
     correctIndex: 0,
-    punchline: 'La brique — un classique de la construction solide que tout bon Belge qui a une brique dans le ventre approuve !',
+    punchline: 'Pégase est littéralement né du sang d’une Gorgone décapitée — sympa l’image.',
   },
   {
     subType: 'myth-curated',
     theme: 'Mythologie nordique',
-    difficulty: 'moyen',
-    prompt: 'Comment s’appelle le paradis des guerriers tombés au combat dans la mythologie nordique ?',
-    options: ['Le Valhalla', 'L’Asgard', 'Le Midgard', 'Le Niflheim'],
-    correctIndex: 0,
-    punchline: 'Au Valhalla, les guerriers festoient et combattent chaque jour sous la direction d’Odin en attendant le Ragnarök !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Légendes maritimes',
-    difficulty: 'moyen',
-    prompt: 'Quel monstre marin géant armé de tentacules attaque les navires dans les légendes scandinaves ?',
-    options: ['Le Kraken', 'Le Léviathan', 'Nessy du Loch Ness', 'Le Basilic'],
-    correctIndex: 0,
-    punchline: 'Inspiré très probablement par les vrais calmars géants aperçus jadis en mer du Nord !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Mythologie grecque',
-    difficulty: 'moyen',
-    prompt: 'Quelle femme fatale de la guerre de Troie a inspiré le piège du célèbre « Cheval de Troie » imaginé par quel héros rusé ?',
-    options: [
-      'Ulysse (pour prendre la ville de Troie)',
-      'Achille',
-      'Agamemnon',
-      'Ménélas',
-    ],
-    correctIndex: 0,
-    punchline: 'Ulysse cacha les guerriers grecs dans un immense cheval de bois offert en apparence aux dieux !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Contes des Mille et Une Nuits',
-    difficulty: 'facile',
-    prompt: 'Quelle formule magique Ali Baba prononce-t-il pour ouvrir la grotte remplie de trésors des quarante voleurs ?',
-    options: [
-      '« Sésame, ouvre-toi ! »',
-      '« Abracadabra ! »',
-      '« Alohomora ! »',
-      '« Ali Baba, entre ! »',
-    ],
-    correctIndex: 0,
-    punchline: 'Et son frère Cassim oublie le mot exact en essayant « Orge, ouvre-toi ! » — grosse erreur !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Contes classiques',
-    difficulty: 'moyen',
-    prompt: 'Quel auteur danois du XIXe siècle a écrit « La Petite Sirène », « Le Vilain Petit Canard » et « La Reine des Neiges » ?',
-    options: [
-      'Hans Christian Andersen',
-      'Les frères Grimm',
-      'Charles Perrault',
-      'Carlo Collodi',
-    ],
-    correctIndex: 0,
-    punchline: 'La statue de sa Petite Sirène veille toujours sur le port de Copenhague au Danemark !',
-  },
-  {
-    subType: 'myth-curated',
-    theme: 'Légendes belges',
     difficulty: 'difficile',
-    prompt: 'Selon la légende fondatrice d’Anvers (Antwerpen), que fit le héros romain Brabo au géant Druon Antigoon ?',
-    options: [
-      'Il lui coupa la main et la jeta dans l’Escaut (« hand werpen » = jeter la main)',
-      'Il l’enferma sous le beffroi avec un dragon',
-      'Il l’obligea à boire toute la bière du port',
-      'Il transforma sa barque en île de pierre',
-    ],
+    prompt: 'Quelle plante ridicule tue le dieu invincible Baldr sur un coup tordu de Loki ?',
+    options: ['Une fléchette de gui', 'Une épine de rose noire', 'Une tige de pissenlit', 'Une feuille de fougère'],
     correctIndex: 0,
-    punchline: '« Hand werpen » (jeter la main) donna la célèbre étymologie populaire d’Antwerpen — et les biscuits « Antwerpse Handjes » !',
+    punchline: 'Sa mère avait fait jurer à tout l’univers de ne pas le blesser… sauf au gui, jugé trop inoffensif !',
   },
   {
     subType: 'myth-curated',
     theme: 'Mythologie grecque',
     difficulty: 'difficile',
-    prompt: 'Pourquoi la déesse de la discorde Éris jeta-t-elle une pomme d’or portant l’inscription « À la plus belle » lors d’un banquet ?',
+    prompt: 'Dans la guerre de Troie, pourquoi le talon d’Achille était-il son seul point faible ?',
     options: [
-      'Parce qu’elle n’avait pas été invitée aux noces de Thétis et Pélée (ce qui mena à la guerre de Troie)',
-      'Pour récompenser Athéna après sa victoire sur Poséidon',
-      'Pour acheter la liberté de Prométhée sur son rocher',
-      'Pour piéger Cerbère à l’entrée des Enfers',
+      'Sa mère Thétis le tenait par le talon en le trempant dans le Styx',
+      'Apollon lui avait lancé une malédiction à la naissance',
+      'Il portait des sandales maudites forgées par Héphaïstos',
+      'C’est le seul endroit où Pâris a tiré deux flèches',
     ],
     correctIndex: 0,
-    punchline: 'La fameuse « pomme de discorde » confiée au jugement de Pâris déclencha l’enlèvement d’Hélène et la guerre de Troie !',
+    punchline: 'Jamais oublier de mouiller le talon quand tu trempes ton gamin dans un fleuve magique.',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Contes classiques · Perrault',
+    difficulty: 'difficile',
+    prompt: 'Dans « Barbe-Bleue » de Perrault, quel détail trahit l’épouse qui a ouvert le cabinet interdit ?',
+    options: [
+      'Une tache de sang sur la clé qui reparaît toujours quand on la frotte',
+      'Un perroquet qui répète ce qu’elle a vu',
+      'Le portrait du mur qui se met à pleurer',
+      'Une mèche de cheveux restée dans la serrure',
+    ],
+    correctIndex: 0,
+    punchline: '« Clé fée » : tu frottes d’un côté, le sang revient de l’autre ! Ambiance cave pas rassurante.',
+  },
+  {
+    subType: 'myth-curated',
+    theme: 'Mythologie grecque',
+    difficulty: 'moyen',
+    prompt: 'Comment s’appelle le chien à trois têtes qui garde l’entrée des Enfers grecs ?',
+    options: ['Cerbère', 'Orthos', 'Fenrir', 'Anubis'],
+    correctIndex: 0,
+    punchline: 'Endormi à la lyre par Orphée et traîné dehors à mains nues par Héraclès !',
   },
 ];
 
@@ -243,130 +287,123 @@ interface MythDeityOrHeroEntry {
 
 const MYTH_CHARACTERS: MythDeityOrHeroEntry[] = [
   {
-    name: 'Zeus',
-    tradition: 'Mythologie grecque',
-    domainOrRole: 'Roi des dieux de l’Olympe, dieu du ciel et de la foudre',
-    attributeOrStory: 'Armé de l’éclair, souvent accompagné d’un aigle royal',
-    difficulty: 'facile',
-  },
-  {
     name: 'Poséidon',
     tradition: 'Mythologie grecque',
-    domainOrRole: 'Dieu des mers, des océans et des tremblements de terre',
-    attributeOrStory: 'Brandit un trident à trois pointes capable de déchaîner les tempêtes',
-    difficulty: 'facile',
+    domainOrRole: 'Dieu des mers, des tempêtes et des séismes',
+    attributeOrStory: 'Père de Pégase et du cyclope Polyphème, il manie un trident',
+    difficulty: 'moyen',
   },
   {
     name: 'Hadès',
     tradition: 'Mythologie grecque',
-    domainOrRole: 'Maître du monde souterrain et des Enfers',
-    attributeOrStory: 'Règne avec Perséphone et son chien géant à trois têtes Cerbère',
-    difficulty: 'facile',
+    domainOrRole: 'Maître des Enfers et des richesses souterraines',
+    attributeOrStory: 'Enlève Perséphone grâce à une grenade magique',
+    difficulty: 'moyen',
   },
   {
     name: 'Athéna',
     tradition: 'Mythologie grecque',
-    domainOrRole: 'Déesse de la sagesse, de l’artisanat et de la stratégie guerrière',
-    attributeOrStory: 'Symbole de la chouette et protectrice de la cité d’Athènes',
-    difficulty: 'facile',
-  },
-  {
-    name: 'Apollon',
-    tradition: 'Mythologie grecque',
-    domainOrRole: 'Dieu des arts, de la musique, de la prophétie et de la lumière solaire',
-    attributeOrStory: 'Joue de la lyre d’or et préside à l’oracle de Delphes',
+    domainOrRole: 'Déesse de la sagesse et de la stratégie guerrière',
+    attributeOrStory: 'Sortie tout armée du crâne fendu de Zeus, liée à la chouette',
     difficulty: 'moyen',
   },
   {
     name: 'Hermès',
     tradition: 'Mythologie grecque',
-    domainOrRole: 'Messager des dieux, patron des voyageurs, des commerçants et des voleurs',
-    attributeOrStory: 'Porte des sandales ailées et un caducée entouré de deux serpents',
+    domainOrRole: 'Messager des dieux, patron des voyageurs et des voleurs',
+    attributeOrStory: 'Sandales ailées et caducée à deux serpents',
     difficulty: 'moyen',
   },
   {
-    name: 'Aphrodite',
+    name: 'Dionysos',
     tradition: 'Mythologie grecque',
-    domainOrRole: 'Déesse de l’amour, du désir et de la beauté',
-    attributeOrStory: 'Selon Hésiode, née de l’écume de la mer près de Chypre',
-    difficulty: 'facile',
+    domainOrRole: 'Dieu de la vigne, du vin, de l’ivresse et du théâtre',
+    attributeOrStory: 'Cousu dans la cuisse de Zeus après la mort de sa mère Sémélé',
+    difficulty: 'difficile',
+  },
+  {
+    name: 'Héphaïstos',
+    tradition: 'Mythologie grecque',
+    domainOrRole: 'Dieu boiteux du feu et des forgerons divins',
+    attributeOrStory: 'Pris sa femme Aphrodite au piège dans un filet invisible avec Arès',
+    difficulty: 'difficile',
   },
   {
     name: 'Odin',
     tradition: 'Mythologie nordique',
-    domainOrRole: 'Père de tous les dieux d’Asgard, dieu de la sagesse, de la guerre et de la magie',
-    attributeOrStory: 'Dieu borgne accompagné des deux corbeaux Huginn et Muninn et du cheval à 8 pattes Sleipnir',
-    difficulty: 'facile',
-  },
-  {
-    name: 'Thor',
-    tradition: 'Mythologie nordique',
-    domainOrRole: 'Dieu du tonnerre, de la force et protecteur de Midgard',
-    attributeOrStory: 'Se déplace dans un char tiré par deux boucs et manie le marteau Mjöllnir',
-    difficulty: 'facile',
+    domainOrRole: 'Chef d’Asgard, dieu borgne de la magie et des pendus',
+    attributeOrStory: 'Sacrifie un œil pour boire à la source de sagesse Mímir',
+    difficulty: 'moyen',
   },
   {
     name: 'Loki',
     tradition: 'Mythologie nordique',
-    domainOrRole: 'Dieu malicieux de la ruse, des métamorphoses et de la discorde',
-    attributeOrStory: 'Père de créatures monstrueuses comme le loup Fenrir et le serpent Jörmungandr',
-    difficulty: 'facile',
+    domainOrRole: 'Dieu métamorphe de la ruse et du chaos',
+    attributeOrStory: 'Père du loup Fenrir, du serpent Jörmungandr et de Hel',
+    difficulty: 'moyen',
   },
   {
     name: 'Freyja',
     tradition: 'Mythologie nordique',
-    domainOrRole: 'Déesse de l’amour, de la beauté, de la fertilité et de la magie seid',
-    attributeOrStory: 'Possède un char tiré par deux grands chats et reçoit la moitié des guerriers tombés',
+    domainOrRole: 'Déesse de l’amour, de la beauté et de la magie seid',
+    attributeOrStory: 'Se déplace dans un char tiré par deux grands chats',
     difficulty: 'difficile',
   },
   {
-    name: 'Rê (ou Râ)',
-    tradition: 'Mythologie égyptienne',
-    domainOrRole: 'Dieu créateur du Soleil dans l’Égypte antique',
-    attributeOrStory: 'Représenté à tête de faucon surmontée d’un disque solaire traversant le ciel en barque',
-    difficulty: 'moyen',
+    name: 'Heimdall',
+    tradition: 'Mythologie nordique',
+    domainOrRole: 'Veilleur du pont arc-en-ciel Bifröst',
+    attributeOrStory: 'Entend pousser l’herbe et garde le cor Gjallarhorn pour le Ragnarök',
+    difficulty: 'difficile',
   },
   {
     name: 'Anubis',
     tradition: 'Mythologie égyptienne',
-    domainOrRole: 'Dieu de l’embaumement et protecteur des nécropoles',
-    attributeOrStory: 'Tête de chacal noir veillant sur la balance du jugement des âmes',
-    difficulty: 'facile',
+    domainOrRole: 'Dieu de l’embaumement et peseur des cœurs',
+    attributeOrStory: 'Tête de chacal noir veillant sur la balance devant Maât',
+    difficulty: 'moyen',
   },
   {
     name: 'Thot',
     tradition: 'Mythologie égyptienne',
-    domainOrRole: 'Dieu de la sagesse, de l’écriture hiéroglyphique et de la lune',
-    attributeOrStory: 'Souvent figuré avec une tête d’ibis (ou sous forme de babouin)',
+    domainOrRole: 'Dieu de l’écriture, des scribes et de la Lune',
+    attributeOrStory: 'Tête d’ibis (ou babouin) consignant le verdict des âmes',
     difficulty: 'difficile',
   },
   {
-    name: 'Isis',
+    name: 'Seth',
     tradition: 'Mythologie égyptienne',
-    domainOrRole: 'Grande déesse de la magie, de la maternité et épouse d’Osiris',
-    attributeOrStory: 'Déploie de grandes ailes protectrices et réassemble le corps d’Osiris',
+    domainOrRole: 'Dieu du désert, des orages et du désordre',
+    attributeOrStory: 'Assassine son frère Osiris et disperse ses 14 morceaux',
+    difficulty: 'difficile',
+  },
+  {
+    name: 'Sisyphe',
+    tradition: 'Mythologie grecque',
+    domainOrRole: 'Roi de Corinthe qui trompa deux fois la Mort',
+    attributeOrStory: 'Condamné à pousser sans fin un rocher qui retombe au sommet',
     difficulty: 'moyen',
   },
   {
-    name: 'Merlin l’Enchanteur',
-    tradition: 'Légendes arthuriennes',
-    domainOrRole: 'Prophète, magicien et conseiller du Roi Arthur',
-    attributeOrStory: 'Guide Arthur jusqu’à la Table Ronde avant d’être retenu par la fée Viviane dans la forêt de Brocéliande',
-    difficulty: 'facile',
-  },
-  {
-    name: 'Ulysse',
-    tradition: 'Mythologie grecque (Odyssée)',
-    domainOrRole: 'Roi d’Ithaque célèbre pour sa ruse et son voyage de dix ans pour rentrer chez lui',
-    attributeOrStory: 'Se fait attacher au mât de son navire pour écouter le chant des sirènes sans périr',
-    difficulty: 'facile',
-  },
-  {
-    name: 'Icare',
+    name: 'Orphée',
     tradition: 'Mythologie grecque',
-    domainOrRole: 'Fils de l’architecte Dédale qui tenta de s’évader de Crète par les airs',
-    attributeOrStory: 'S’approche trop près du Soleil qui fait fondre la cire de ses ailes de plumes',
-    difficulty: 'facile',
+    domainOrRole: 'Poète et musicien descendant aux Enfers par amour',
+    attributeOrStory: 'Perd Eurydice en se retournant une seconde trop tôt avant la sortie',
+    difficulty: 'moyen',
+  },
+  {
+    name: 'Cassandre',
+    tradition: 'Mythologie grecque',
+    domainOrRole: 'Princesse troyenne prophétesse jamais crue',
+    attributeOrStory: 'Maudite par Apollon pour avoir refusé ses avances',
+    difficulty: 'difficile',
+  },
+  {
+    name: 'Merlin',
+    tradition: 'Légendes arthuriennes',
+    domainOrRole: 'Prophète, enchanteur et stratège d’Arthur',
+    attributeOrStory: 'Piégé à jamais par la fée Viviane dans une prison d’air en Brocéliande',
+    difficulty: 'moyen',
   },
 ];
 
@@ -380,102 +417,102 @@ interface TaleOrCreatureEntry {
 
 const TALES_AND_CREATURES: TaleOrCreatureEntry[] = [
   {
-    title: 'Le Chat botté',
-    origin: 'Conte de Charles Perrault',
-    signatureDetail: 'Un chat rusé demande une paire de bottes et un sac pour faire passer son maître pauvre pour le Marquis de Carabas',
-    moralOrHook: 'L’ogre du château se transforme en souris… et se fait croquer tout cru !',
-    difficulty: 'facile',
-  },
-  {
     title: 'Barbe-Bleue',
-    origin: 'Conte de Charles Perrault',
-    signatureDetail: 'Un riche seigneur confie ses clés à sa jeune épouse en lui interdisant d’ouvrir un petit cabinet secret',
-    moralOrHook: 'La petite clé tachée de sang ne peut jamais être nettoyée et trahit la curiosité de l’épouse !',
+    origin: 'Charles Perrault',
+    signatureDetail: 'Une jeune mariée découvre les cadavres des anciennes épouses dans un cabinet interdit',
+    moralOrHook: 'La clé tachée de sang refuse de redevenir propre malgré le récurage',
     difficulty: 'moyen',
-  },
-  {
-    title: 'Le Petit Poucet',
-    origin: 'Conte de Charles Perrault',
-    signatureDetail: 'Un tout petit garçon sème d’abord des cailloux blancs puis des miettes de pain dans la forêt pour retrouver son chemin',
-    moralOrHook: 'Il finit par dérober les bottes de sept lieues à l’ogre endormi !',
-    difficulty: 'facile',
   },
   {
     title: 'Le Joueur de flûte de Hamelin',
-    origin: 'Légende allemande (Frères Grimm)',
-    signatureDetail: 'Un musicien vêtu de couleurs attire tous les rats hors de la ville au son de sa flûte',
-    moralOrHook: 'Les notables refusant de le payer, il revient jouer pour emmener tous les enfants de la cité !',
+    origin: 'Légende allemande (Grimm)',
+    signatureDetail: 'Un musicien débarrasse une ville de ses rats puis réclame son dû',
+    moralOrHook: 'Les notables refusant de payer, il revient enlever tous les enfants du village',
     difficulty: 'moyen',
   },
   {
-    title: 'La Petite Fille aux allumettes',
-    origin: 'Conte de Hans Christian Andersen',
-    signatureDetail: 'Par une nuit glaciale du Nouvel An, une enfant allume une à une ses allumettes pour voir de douces visions',
-    moralOrHook: 'L’un des contes les plus émouvants et tristes jamais écrits par Andersen.',
-    difficulty: 'facile',
-  },
-  {
-    title: 'Le Phénix',
-    origin: 'Créature mythologique universelle',
-    signatureDetail: 'Oiseau fabuleux d’or et de pourpre doté d’une longévité de plusieurs siècles',
-    moralOrHook: 'Se consume dans son propre nid de flammes pour renaître glorieusement de ses cendres !',
-    difficulty: 'facile',
-  },
-  {
-    title: 'Cerbère',
-    origin: 'Créature de la mythologie grecque',
-    signatureDetail: 'Chien monstrueux à trois têtes gardant l’entrée des Enfers pour empêcher les morts d’en sortir',
-    moralOrHook: 'Endormi par la musique d’Orphée et capturé à mains nues par Héraclès !',
-    difficulty: 'facile',
+    title: 'Le Chat botté',
+    origin: 'Charles Perrault',
+    signatureDetail: 'Un félin rusé fait passer son maître ruiné pour le Marquis de Carabas',
+    moralOrHook: 'L’ogre se change en souris pour frimer… et se fait bouffer direct',
+    difficulty: 'moyen',
   },
   {
     title: 'Le Sphinx de Thèbes',
-    origin: 'Créature de la mythologie grecque',
-    signatureDetail: 'Monstre à corps de lion, ailes d’aigle et buste de femme qui posait une énigme mortelle aux voyageurs',
-    moralOrHook: 'Œdipe trouva la réponse (« L’Homme ») à l’énigme de l’animal à quatre, deux puis trois pattes !',
+    origin: 'Mythologie grecque',
+    signatureDetail: 'Monstre ailé posant une énigme mortelle sur un animal à 4, 2 puis 3 pattes',
+    moralOrHook: 'Œdipe répond « L’Homme », provoquant le suicide du monstre',
     difficulty: 'moyen',
   },
   {
     title: 'La Bête du Gévaudan',
-    origin: 'Légende et fait historique français (XVIIIe s.)',
-    signatureDetail: 'Créature féroce semblable à un loup géant qui sema la terreur en Lozère entre 1764 et 1767',
-    moralOrHook: 'Inspira d’innombrables romans et films dont « Le Pacte des loups ».',
+    origin: 'Légende française (XVIIIe s.)',
+    signatureDetail: 'Prédateur canidé ayant tué une centaine de personnes en Lozère entre 1764 et 1767',
+    moralOrHook: 'Abattue en 1767 par Jean Chastel avec une balle bénite selon la légende',
     difficulty: 'moyen',
   },
   {
-    title: 'Le Doudou de Mons (Combat Lumeçon)',
-    origin: 'Folklore et légende du Hainaut (Belgique)',
-    signatureDetail: 'Saint Georges affronte un grand dragon vert sur la Grand-Place de Mons pendant que la foule tente d’attraper des crins de queue',
-    moralOrHook: 'Reconnu patrimoine immatériel de l’humanité par l’UNESCO !',
-    difficulty: 'facile',
+    title: 'Le Doudou de Mons',
+    origin: 'Folklore du Hainaut',
+    signatureDetail: 'Saint Georges affronte un dragon sur la Grand-Place chaque dimanche de la Trinité',
+    moralOrHook: 'La foule se bat pour arracher des crins de la queue du dragon',
+    difficulty: 'moyen',
   },
   {
-    title: 'Boucle d’Or et les Trois Ours',
-    origin: 'Conte traditionnel britannique',
-    signatureDetail: 'Une petite fille goûte trois bols de bouillie, essaie trois chaises et s’endort dans le plus petit lit',
-    moralOrHook: '« Quelqu’un a dormi dans mon lit… et elle y est encore ! »',
-    difficulty: 'facile',
+    title: 'Les Macralles de Vielsalm',
+    origin: 'Folklore ardennais',
+    signatureDetail: 'Sorcières légendaires tenant sabbat autour des fagots et myrtilles de Haute-Ardenne',
+    moralOrHook: 'Fêtées chaque 20 juillet à Vielsalm avec procès humoristique des notables',
+    difficulty: 'difficile',
+  },
+  {
+    title: 'Le Chevalier Bayard',
+    origin: 'Chanson des Quatre Fils Aymon (Dinant)',
+    signatureDetail: 'Monture géante capable de porter quatre frères en armure d’un seul bond',
+    moralOrHook: 'Aurait fendu le célèbre rocher dinantais avant d’échapper à Charlemagne',
+    difficulty: 'moyen',
   },
   {
     title: 'Les Sirènes de l’Odyssée',
-    origin: 'Créatures de la mythologie grecque',
-    signatureDetail: 'Créatures enchanteresses dont la voix irrésistible pousse les marins à échouer leur navire sur les récifs',
-    moralOrHook: 'Dans les récits grecs anciens, elles avaient à l’origine un corps d’oiseau avant de devenir poissons au Moyen Âge !',
-    difficulty: 'moyen',
+    origin: 'Mythologie grecque',
+    signatureDetail: 'Enchanteresses attirant les navires sur les récifs par leur chant irrésistible',
+    moralOrHook: 'Elles avaient à l’origine un corps d’oiseau avant de devenir poissons au Moyen Âge',
+    difficulty: 'difficile',
   },
   {
-    title: 'La Boîte de Pandore',
+    title: 'La Jarre de Pandore',
     origin: 'Mythe grec (Hésiode)',
-    signatureDetail: 'Une jarre scellée remise aux mortels contenait tous les maux de l’humanité…',
-    moralOrHook: 'Quand Pandore l’ouvrit par curiosité, seule l’Espérance resta tout au fond du récipient !',
-    difficulty: 'facile',
+    signatureDetail: 'Récipient scellé remis aux humains contenant tous les fléaux du monde',
+    moralOrHook: 'Une fois ouvert par curiosité, seule l’Espérance reste coincée tout au fond',
+    difficulty: 'moyen',
   },
   {
     title: 'Le Roi Midas',
     origin: 'Mythe grec de Phrygie',
-    signatureDetail: 'Un roi avide obtint de Dionysos que tout ce qu’il touche se transforme instantanément en or massif',
-    moralOrHook: 'Même sa nourriture et sa propre fille devinrent statues d’or : un vœu vite regretté !',
-    difficulty: 'facile',
+    signatureDetail: 'Souverain avide obtenant de Dionysos que tout ce qu’il touche vire à l’or massif',
+    moralOrHook: 'Meurt presque de faim quand son pain et son vin deviennent métal dur',
+    difficulty: 'moyen',
+  },
+  {
+    title: 'Tchantchès d’Outremeuse',
+    origin: 'Folklore liégeois',
+    signatureDetail: 'Pantin au grand nez amateur de peket devenu porte-parole du peuple de Liège',
+    moralOrHook: 'Né entre deux pavés selon la légende, capable de tenir tête à Charlemagne',
+    difficulty: 'difficile',
+  },
+  {
+    title: 'Le Wendigo',
+    origin: 'Légendes algonquiennes',
+    signatureDetail: 'Esprit affamé d’Amérique du Nord né de l’anthropophagie en plein hiver glacial',
+    moralOrHook: 'Plus il dévore d’humains, plus sa taille et sa faim grandissent',
+    difficulty: 'difficile',
+  },
+  {
+    title: 'Baba Yaga',
+    origin: 'Contes slaves',
+    signatureDetail: 'Sorcière osseuse vivant dans une isba montée sur des pattes de poulet géantes',
+    moralOrHook: 'Vole dans un mortier en effaçant ses traces avec un balai',
+    difficulty: 'difficile',
   },
 ];
 
@@ -486,113 +523,80 @@ interface MythFactEntry {
   difficulty: DifficultyLevel;
 }
 
+/**
+ * Les falseStmt sont de VRAIES idées reçues culturelles/historiques crédibles !
+ */
 const MYTH_TRIVIA_FACTS: MythFactEntry[] = [
   {
-    trueStmt:
-      'Dans la mythologie grecque, Prométhée a volé le feu sacré aux dieux pour l’offrir aux humains, provoquant la colère de Zeus',
-    falseStmt:
-      'Dans la mythologie grecque, Prométhée a volé le trident de Poséidon pour creuser la mer Méditerranée à la pelle',
-    explanation:
-      'En punition, Prométhée fut enchaîné sur le mont Caucase jusqu’à ce qu’Héraclès vienne le délivrer !',
-    difficulty: 'facile',
-  },
-  {
-    trueStmt:
-      'La célèbre légende du monstre du Loch Ness en Écosse a pris son essor moderne en 1933–1934 avec des témoignages et photos truquées célèbres',
-    falseStmt:
-      'La légende du Loch Ness est née en 1998 après le tournage d’un film hollywoodien sur un dinosaure vert',
-    explanation:
-      'La fameuse « photo du chirurgien » de 1934 s’est révélée des décennies plus tard être un sous-marin jouet muni d’un faux cou !',
-    difficulty: 'moyen',
-  },
-  {
-    trueStmt:
-      'Les noms des jours de la semaine en anglais (Wednesday, Thursday, Friday) viennent directement des dieux nordiques/germaniques (Odin, Thor, Frigg)',
-    falseStmt:
-      'Les jours de la semaine en français (Lundi, Mardi, Mercredi) viennent des sept nains du conte de Blanche-Neige',
-    explanation:
-      'En français ils viennent des astres et dieux romains (Lune, Mars, Mercure, Jupiter, Vénus), et en anglais des dieux nordiques !',
-    difficulty: 'moyen',
-  },
-  {
-    trueStmt:
-      'Dans les légendes arthuriennes, la Table Ronde fut conçue pour qu’aucun chevalier ne soit placé au « bout » ni au-dessus des autres',
-    falseStmt:
-      'La Table Ronde de Camelot était ainsi nommée parce qu’elle tournait sur elle-même pendant le souper',
-    explanation:
-      'Une forme ronde pour garantir l’égalité d’honneur entre tous les chevaliers de Camelot !',
-    difficulty: 'facile',
-  },
-  {
-    trueStmt:
-      'Chez les anciens Grecs, le passeur Charon exigeait une pièce (l’obole) placée sous la langue du défunt pour traverser le fleuve des Enfers',
-    falseStmt:
-      'Dans la mythologie grecque, Charon faisait passer le Styx gratuitement sur un radeau en échange d’une chanson',
-    explanation:
-      'Le fleuve Styx (ou Achéron) séparait le monde des vivants du royaume souterrain d’Hadès.',
-    difficulty: 'moyen',
-  },
-  {
-    trueStmt:
-      'Dans les contes originaux recueillis par les frères Grimm, les fins étaient souvent beaucoup plus sombres et cruelles que les versions édulcorées modernes',
-    falseStmt:
-      'Les frères Grimm étaient deux frères jumeaux boulangers de Bruxelles qui inventaient des contes sur leurs sachets de farine',
-    explanation:
-      'Jacob et Wilhelm Grimm étaient deux linguistes et philologues allemands qui ont collecté les contes populaires au XIXe siècle !',
-    difficulty: 'moyen',
-  },
-  {
-    trueStmt:
-      'Le mythe de l’Atlantide, île engloutie en une nuit, nous est parvenu pour la première fois dans deux dialogues du philosophe Platon',
-    falseStmt:
-      'La cité perdue d’Atlantide a été décrite pour la première fois par Jules Verne en 1870 dans « Vingt mille lieues sous les mers »',
-    explanation:
-      'Platon en parla vers 360 av. J.-C. dans le Timée et le Critias, lançant plus de 2 300 ans de recherches et de fantasmes !',
-    difficulty: 'moyen',
-  },
-  {
-    trueStmt:
-      'Selon la légende de Troie, Achille était invulnérable partout sauf au talon, endroit par lequel sa mère Thétis l’avait tenu dans le Styx',
-    falseStmt:
-      'Selon Homère, Achille ne pouvait être blessé qu’à l’oreille gauche par une flèche en argent',
-    explanation:
-      'D’où la fameuse expression « talon d’Achille » pour désigner notre point faible !',
-    difficulty: 'facile',
-  },
-  {
-    trueStmt:
-      'En Belgique, les célèbres « Macralles » de Vielsalm sont les sorcières légendaires des Ardennes fêtées chaque 20 juillet',
-    falseStmt:
-      'En Belgique, les « Macralles » désignent les sirènes géantes qui chantent dans le canal de Charleroi',
-    explanation:
-      'Le sabbat folklorique des Macralles du Val de Salm rassemble chaque été costumes, balais et myrtilles en Ardenne !',
+    trueStmt: 'Dans la Genèse biblique, le fruit défendu mangé par Ève n’est jamais nommé « pomme »',
+    falseStmt: 'La Bible précise explicitement qu’Ève et Adam ont croqué une pomme rouge',
+    explanation: 'Le texte parle juste du « fruit de l’arbre » ! La pomme vient d’un jeu de mots latin entre malum (mal) et mālum (pomme).',
     difficulty: 'difficile',
   },
   {
-    trueStmt:
-      'La créature mythologique du Griffon réunit le corps arrière d’un lion avec la tête, le bec et les ailes d’un aigle',
-    falseStmt:
-      'Le Griffon des légendes médiévales possède une tête de crocodile et les ailes d’une chauve-souris géante',
-    explanation:
-      'Symbole de force royale et de vigilance, présent sur d’innombrables blasons européens (et même le logo de Saab) !',
-    difficulty: 'facile',
+    trueStmt: 'Les vrais Vikings n’ont jamais porté de casques à cornes au combat (invention d’opéra du XIXe s.)',
+    falseStmt: 'Les guerriers vikings portaient tous des casques à deux cornes de taureau sur leurs drakkars',
+    explanation: 'Un seul casque viking complet retrouvé (Gjermundbu) : rond, en fer, zéro corne ! Les cornes datent de Wagner en 1876.',
+    difficulty: 'moyen',
   },
   {
-    trueStmt:
-      'Selon la légende de Saint Nicolas, le grand saint sauva trois petits enfants du saloir d’un boucher malhonnête',
-    falseStmt:
-      'Selon la légende belge, Saint Nicolas a traversé la Manche à la nage suivi par trois éléphants blancs',
-    explanation:
-      'C’est pourquoi le Père Fouettard / Zwarte Piet ou le boucher accompagnent parfois la tradition chantée « Ils étaient trois petits enfants... » !',
-    difficulty: 'facile',
+    trueStmt: 'Dans la Bible, aucun texte ne dit qu’il y avait exactement trois Rois mages',
+    falseStmt: 'L’Évangile selon Matthieu cite nommément les trois mages Melchior, Gaspard et Balthazar',
+    explanation: 'Matthieu parle de trois cadeaux (or, encens, myrrhe), d’où la tradition des trois rois et leurs noms inventés des siècles plus tard !',
+    difficulty: 'difficile',
   },
   {
-    trueStmt:
-      'Dans la mythologie nordique, le pont arc-en-ciel Bifröst relie le monde des humains (Midgard) au royaume des dieux (Asgard)',
-    falseStmt:
-      'Dans la mythologie nordique, les dieux descendent sur Terre grâce à une immense corde tressée par les nains',
-    explanation:
-      'Le dieu Heimdall monte la garde jour et nuit devant le pont Bifröst avec son cor Gjallarhorn !',
+    trueStmt: 'En anglais, Wednesday, Thursday et Friday viennent des dieux nordiques Odin, Thor et Frigg',
+    falseStmt: 'En anglais, Thursday vient de la planète Terre et Friday du roi Frédéric',
+    explanation: 'Odin’s day (Wednesday), Thor’s day (Thursday), Frigg’s day (Friday) !',
+    difficulty: 'moyen',
+  },
+  {
+    trueStmt: 'L’Iliade d’Homère s’arrête avant l’épisode du Cheval de Troie (raconté plus tard dans l’Odyssée et l’Énéide)',
+    falseStmt: 'La ruse complète du Cheval de Troie occupe les trois derniers chants de l’Iliade d’Homère',
+    explanation: 'L’Iliade finit aux funérailles d’Hector : le fameux cheval arrive après !',
+    difficulty: 'difficile',
+  },
+  {
+    trueStmt: 'Les frères Grimm n’inventaient pas leurs contes : ils étaient linguistes et collectaient la tradition orale',
+    falseStmt: 'Les frères Grimm ont écrit leurs contes de toutes pièces pour une revue de Munich en 1848',
+    explanation: 'Jacob et Wilhelm Grimm ont recueilli des récits populaires (et pas mal édulcoré au fil des éditions) !',
+    difficulty: 'moyen',
+  },
+  {
+    trueStmt: 'Platon est le tout premier auteur connu à décrire l’Atlantide (vers 360 av. J.-C.)',
+    falseStmt: 'Les prêtres égyptiens ont gravé le récit de l’Atlantide dans la pyramide de Khéops',
+    explanation: 'Aucune trace de l’Atlantide avant le Timée et le Critias de Platon !',
+    difficulty: 'moyen',
+  },
+  {
+    trueStmt: 'La fameuse « photo du chirurgien » du Loch Ness (1934) était un canular fait avec un sous-marin jouet',
+    falseStmt: 'Les archives écossaises possèdent une mâchoire fossilisée attribuée au monstre du Loch Ness en 1934',
+    explanation: 'En 1994, un complice sur son lit de mort a avoué la supercherie du sous-marin jouet en plastique !',
+    difficulty: 'moyen',
+  },
+  {
+    trueStmt: 'Chez les Grecs anciens, une pièce (obole) sous la langue du mort payait le passeur Charon sur le Styx',
+    falseStmt: 'Dans le mythe grec, Charon refusait tout paiement et exigeait une confession écrite',
+    explanation: 'Pas d’obole = tu restes bloqué cent ans sur la rive des Enfers !',
+    difficulty: 'moyen',
+  },
+  {
+    trueStmt: 'À l’origine chez Perrault, Cendrillon porte bien une pantoufle de « verre » (pas de fourrure de vair)',
+    falseStmt: 'Charles Perrault avait écrit « pantoufle de vair » et les imprimeurs ont fait une faute en « verre »',
+    explanation: 'Hypothèse popularisée par Balzac au XIXe s., mais les éditions originales de 1697 disent bel et bien « verre » (pour montrer la magie) !',
+    difficulty: 'difficile',
+  },
+  {
+    trueStmt: 'En Grèce antique, les Sirènes avaient à l’origine un corps d’oiseau et non une queue de poisson',
+    falseStmt: 'Chez Homère, les Sirènes de l’Odyssée sont décrites avec des écailles dorées et une queue de dauphin',
+    explanation: 'Mi-femmes mi-oiseaux chez les Grecs ! La queue de poisson est une fusion médiévale.',
+    difficulty: 'difficile',
+  },
+  {
+    trueStmt: 'En Wallonie, les « Macralles » de Vielsalm sont les sorcières légendaires d’Ardenne',
+    falseStmt: 'En Belgique, « Macralle » est le nom médiéval donné au dragon du Lumeçon de Mons',
+    explanation: 'À Mons c’est le Doudou ; à Vielsalm, ce sont les Macralles sur leurs balais !',
     difficulty: 'moyen',
   },
 ];
@@ -638,11 +642,11 @@ export function generateMythesLegendesPackQuestions(): Question[] {
 
   const rng = createSeededRng(202612053);
 
-  // 1. Domain -> Deity / Hero (~550 questions)
+  // 1. Domain -> Deity / Hero (~500 questions)
   const seenDom = new Set<string>();
   let cDom = 0;
   let guard = 0;
-  while (cDom < 550 && guard < 25000) {
+  while (cDom < 500 && guard < 25000) {
     guard++;
     const tIdx = Math.floor(rng() * MYTH_CHARACTERS.length);
     const target = MYTH_CHARACTERS[tIdx];
@@ -665,18 +669,18 @@ export function generateMythesLegendesPackQuestions(): Question[] {
       subType: 'myth-deity-role',
       theme: `${target.tradition} · Dieux & Héros`,
       difficulty: target.difficulty,
-      prompt: `Dans la tradition « ${target.tradition} », qui est : « ${target.domainOrRole} » ?`,
+      prompt: `${target.tradition} — qui est : « ${target.domainOrRole} » ?`,
       options: opts,
       correctIndex: 0,
-      punchline: `${target.name} (${target.tradition}) — ${target.attributeOrStory}.`,
+      punchline: `${target.name} — ${target.attributeOrStory}.`,
     });
   }
 
-  // 2. Attribute / Story -> Deity / Hero (~550 questions)
+  // 2. Attribute / Story -> Deity / Hero (~500 questions)
   const seenAttr = new Set<string>();
   let cAttr = 0;
   guard = 0;
-  while (cAttr < 550 && guard < 25000) {
+  while (cAttr < 500 && guard < 25000) {
     guard++;
     const tIdx = Math.floor(rng() * MYTH_CHARACTERS.length);
     const target = MYTH_CHARACTERS[tIdx];
@@ -699,18 +703,18 @@ export function generateMythesLegendesPackQuestions(): Question[] {
       subType: 'myth-deity-attr',
       theme: 'Attributs & Légendes mythologiques',
       difficulty: target.difficulty === 'facile' ? 'moyen' : target.difficulty,
-      prompt: `À quel personnage mythologique ou légendaire associe-t-on : « ${target.attributeOrStory} » ?`,
+      prompt: `À qui associe-t-on ceci : « ${target.attributeOrStory} » ?`,
       options: opts,
       correctIndex: 0,
       punchline: `${target.name} (${target.tradition}) : ${target.domainOrRole}.`,
     });
   }
 
-  // 3. Pair matching Deity -> Role (~600 questions)
+  // 3. Pair matching Deity -> Role (~550 questions)
   const seenPair = new Set<string>();
   let cPair = 0;
   guard = 0;
-  while (cPair < 600 && guard < 30000) {
+  while (cPair < 550 && guard < 30000) {
     guard++;
     const idx = pickDistinctIndices(rng, MYTH_CHARACTERS.length, 4);
     if (idx.length < 4) continue;
@@ -735,19 +739,18 @@ export function generateMythesLegendesPackQuestions(): Question[] {
       subType: 'myth-pair',
       theme: 'Mythologies · Vrai duo ?',
       difficulty: 'moyen',
-      prompt:
-        'Quelle association « Figure mythologique → Rôle » est EXACTE (les 3 autres mélangent deux personnages) ?',
+      prompt: 'Quelle association « Figure mythologique → Rôle » est vraie ?',
       options: opts,
       correctIndex: 0,
       punchline: `${m0.name} (${m0.tradition}) : ${m0.domainOrRole}.`,
     });
   }
 
-  // 4. Tales & Creatures signature detail -> Title (~550 questions)
+  // 4. Tales & Creatures signature detail -> Title (~450 questions)
   const seenTale = new Set<string>();
   let cTale = 0;
   guard = 0;
-  while (cTale < 550 && guard < 25000) {
+  while (cTale < 450 && guard < 25000) {
     guard++;
     const tIdx = Math.floor(rng() * TALES_AND_CREATURES.length);
     const target = TALES_AND_CREATURES[tIdx];
@@ -770,18 +773,18 @@ export function generateMythesLegendesPackQuestions(): Question[] {
       subType: 'myth-tale-find',
       theme: 'Contes classiques & Créatures',
       difficulty: target.difficulty,
-      prompt: `Quel conte, mythe ou créature célèbre correspond à : « ${target.signatureDetail} » ?`,
+      prompt: `Quel conte ou légende : « ${target.signatureDetail} » ?`,
       options: opts,
       correctIndex: 0,
       punchline: `${target.title} (${target.origin}) — ${target.moralOrHook}`,
     });
   }
 
-  // 5. Tales & Creatures hook -> Title (~500 questions)
+  // 5. Tales & Creatures hook -> Detail (~450 questions)
   const seenHook = new Set<string>();
   let cHook = 0;
   guard = 0;
-  while (cHook < 500 && guard < 25000) {
+  while (cHook < 450 && guard < 25000) {
     guard++;
     const tIdx = Math.floor(rng() * TALES_AND_CREATURES.length);
     const target = TALES_AND_CREATURES[tIdx];
@@ -804,18 +807,18 @@ export function generateMythesLegendesPackQuestions(): Question[] {
       subType: 'myth-tale-hook',
       theme: 'Chutes & Détails de contes',
       difficulty: 'moyen',
-      prompt: `Quel détail ou chute célèbre appartient à « ${target.title} » (${target.origin}) ?`,
+      prompt: `Quel détail ou chute concerne « ${target.title} » ?`,
       options: opts,
       correctIndex: 0,
-      punchline: `${target.title} : ${target.signatureDetail}.`,
+      punchline: `${target.title} (${target.origin}) : ${target.signatureDetail}.`,
     });
   }
 
-  // 6. True Myth & Legend facts (~550 questions)
+  // 6. True Myth & Legend facts (~500 questions)
   const seenTrue = new Set<string>();
   let cTrue = 0;
   guard = 0;
-  while (cTrue < 550 && guard < 25000) {
+  while (cTrue < 500 && guard < 25000) {
     guard++;
     const tIdx = Math.floor(rng() * MYTH_TRIVIA_FACTS.length);
     const others = pickDistinctIndices(rng, MYTH_TRIVIA_FACTS.length, 3, tIdx);
@@ -838,7 +841,7 @@ export function generateMythesLegendesPackQuestions(): Question[] {
       subType: 'myth-fact-true',
       theme: 'Mythes, Contes & Folklore',
       difficulty: target.difficulty,
-      prompt: 'Laquelle de ces 4 affirmations sur les mythes, légendes et contes est VRAIE ?',
+      prompt: 'Trois mythes inventés, un fait réel. Lequel est VRAI ?',
       options: opts,
       correctIndex: 0,
       punchline: target.explanation,
@@ -872,10 +875,10 @@ export function generateMythesLegendesPackQuestions(): Question[] {
       subType: 'myth-fact-intox',
       theme: 'Légendes · Vrai ou Intox ?',
       difficulty: 'difficile',
-      prompt: 'Parmi ces 4 affirmations sur les mythes et contes, laquelle est une PURE INTOX inventée ?',
+      prompt: 'Trois infos vraies sur les mythes, une idée reçue bidon. Repère l’INTOX !',
       options: opts,
       correctIndex: 0,
-      punchline: `Intox ! La vraie histoire : ${target.explanation}`,
+      punchline: `Intox ! ${target.explanation}`,
     });
   }
 

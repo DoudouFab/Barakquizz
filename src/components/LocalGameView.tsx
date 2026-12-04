@@ -680,6 +680,12 @@ export function LocalGameView({
               </div>
             </div>
 
+            <div className="flex items-center justify-center px-4 py-2 rounded-2xl bg-amber-400/15 border-2 border-amber-400/60">
+              <p className="font-display text-xl sm:text-3xl font-black uppercase tracking-wide text-amber-300 leading-tight text-center">
+                {activeCatMeta?.label ?? 'Question'}
+              </p>
+            </div>
+
             <div className="bg-slate-900 border border-slate-700/80 rounded-2xl p-5 sm:p-7">
               <h2
                 className="font-display text-xl sm:text-3xl font-extrabold text-white leading-snug"
@@ -747,9 +753,14 @@ export function LocalGameView({
         {phase === 'REVEAL' && currentQuestion && (
           <div className="flex-1 flex flex-col justify-between gap-5">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-4">
-              <p className="font-mono text-xs font-bold text-slate-400">
-                Question {qIndex + 1} / {questions.length}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-display text-lg sm:text-2xl font-black uppercase tracking-wide text-amber-300">
+                  {activeCatMeta?.label ?? 'Question'}
+                </p>
+                <p className="font-mono text-xs font-bold text-slate-400">
+                  Question {qIndex + 1} / {questions.length}
+                </p>
+              </div>
               <h2 className="font-display text-xl sm:text-3xl font-bold text-white">
                 {currentQuestion.prompt}
               </h2>

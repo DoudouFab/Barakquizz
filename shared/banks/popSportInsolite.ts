@@ -326,7 +326,7 @@ const INSOLITE_WTF_FACTS: Array<{
     punchline: 'Leur valve œsophagienne est si serrée que le reflux est impossible.',
   },
   {
-    prompt: 'En 1997, quel jeu vidéo japonais a failli être interdit de vente aux États-Unis… non, quel jouet électronique a fait pleurer des millions d’enfants ?',
+    prompt: 'Quel jouet électronique japonais des années 90 mourait si on oubliait de le nourrir ?',
     answer: 'Le Tamagotchi',
     wrongs: ['Le Rubik’s Cube', 'Le Furby', 'La Game Boy'],
     punchline: 'Si tu oubliais de le nourrir pendant les cours de maths, bip-bip, c’était le drame.',
@@ -350,8 +350,8 @@ const INSOLITE_WTF_FACTS: Array<{
     punchline: 'On enseignait déjà à Oxford dès 1096, plus de 300 ans avant la fondation de l’Empire aztèque (1428) !',
   },
   {
-    prompt: 'Quelle université existe donc depuis plus longtemps que… non, quel animal était déjà éteint quand Cléopâtre vivait, ou vivait en même temps que les pyramides ?',
-    answer: 'Les derniers mammouths laineux vivaient encore quand on bâtissait les pyramides d’Égypte !',
+    prompt: 'Quel animal préhistorique vivait encore alors qu’on bâtissait les pyramides d’Égypte ?',
+    answer: 'Les derniers mammouths laineux',
     wrongs: ['Les dinosaures T-Rex', 'Les dodos uniquement en Europe', 'Les tigres à dents de sabre au Moyen Âge'],
     punchline: 'Une petite population de mammouths survivait sur l’île Wrangel jusque vers -1700 av. J.-C. !',
   },

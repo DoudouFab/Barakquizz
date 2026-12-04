@@ -25,7 +25,6 @@ import { generateScienceFictionPackQuestions } from './banks/scienceFictionPack'
 import { generateMythesLegendesPackQuestions } from './banks/mythesLegendesPack';
 
 const EASY_SUBTYPES = new Set<string>([
-  'beauf-baraki-reflex',
   'beauf-crude-punchline',
   'beauf-septante-nonante',
   'beauf-real-belg',
@@ -55,24 +54,11 @@ const EASY_SUBTYPES = new Set<string>([
   'wtf-find-true',
   'noir-chute',
   'noir-citation',
-  'disney-villain',
-  'disney-sidekick',
-  'disney-hero',
-  'disney-song-film',
   'disney-lyrics',
-  'disney-quote-film',
-  'loi-be-rule',
-  'loi-be-true',
-  'sf-planet-feature',
-  'sf-film-universe',
-  'sf-film-hero',
-  'sf-space-true',
-  'myth-deity-role',
-  'myth-tale-find',
-  'myth-fact-true',
 ]);
 
 const MEDIUM_SUBTYPES = new Set<string>([
+  'beauf-baraki-reflex',
   'beauf-fake-belg',
   'beauf-meaning-set',
   'beer-abv-max',
@@ -98,23 +84,35 @@ const MEDIUM_SUBTYPES = new Set<string>([
   'faitdivers-find-false',
   'blague-pair',
   'blague-reverse',
-  'wtf-word-pair',
-  'wtf-mystery-reverse',
-  'wtf-mystery-pair',
+  'wtf-word-complete',
   'wtf-find-myth',
   'noir-reverse',
   'noir-pair',
   'noir-histoire',
+  'disney-villain',
+  'disney-sidekick',
+  'disney-hero',
+  'disney-song-film',
+  'disney-quote-film',
   'disney-chrono-first',
   'disney-setting',
   'disney-fact-true',
   'disney-quote-who',
+  'loi-be-rule',
+  'loi-be-true',
   'loi-be-reverse',
   'loi-be-pair',
   'loi-be-trap',
+  'sf-planet-feature',
+  'sf-film-universe',
+  'sf-film-hero',
+  'sf-space-true',
   'sf-planet-detail',
   'sf-film-concept',
   'sf-chrono-first',
+  'myth-deity-role',
+  'myth-tale-find',
+  'myth-fact-true',
   'myth-deity-attr',
   'myth-pair',
   'myth-tale-hook',
@@ -259,11 +257,8 @@ const SUBTYPE_THEME_MAP: Record<string, string> = {
   'blague-pair': 'Blagues à Papa · Qui va avec quoi ?',
   'blague-reverse': 'Blagues à Tonton · Retrouve la question !',
   'wtf-everyday': 'Mystères du quotidien',
-  'wtf-langue': 'Paradoxes de la langue française',
-  'wtf-word-match': 'Mots pièges & Paradoxes',
-  'wtf-word-pair': 'Mots & Ironies · Vrai duo ?',
-  'wtf-mystery-reverse': 'Questions WTF · Retrouve la question !',
-  'wtf-mystery-pair': 'Logique du quotidien · Qui va avec quoi ?',
+  'wtf-langue': 'Langue & Pièges WTF',
+  'wtf-word-complete': 'Paradoxes WTF à compléter',
   'wtf-find-true': 'Vrai WTF vs Idées reçues',
   'wtf-find-myth': 'Idées reçues · Piège WTF',
   'noir-chute': 'Humour noir & Répliques grinçantes',
@@ -578,9 +573,9 @@ export function selectQuestionsForGame(
 
   if (remainingCount > 0 && unseenPool.length > 0) {
     if (difficulty === 'mix') {
-      // Balanced rollercoaster across levels: ~35% facile, ~38% moyen, ~27% difficile
-      const easyQuota = Math.round(remainingCount * 0.35);
-      const mediumQuota = Math.round(remainingCount * 0.38);
+      // Spicy mix: ~12% facile, ~48% moyen, ~40% difficile (fewer softballs, more real traps!)
+      const easyQuota = Math.round(remainingCount * 0.12);
+      const mediumQuota = Math.round(remainingCount * 0.48);
       const hardQuota = Math.max(0, remainingCount - easyQuota - mediumQuota);
 
       const easyUnseen = unseenPool.filter((q) => q.difficulty === 'facile');

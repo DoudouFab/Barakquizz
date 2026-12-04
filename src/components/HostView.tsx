@@ -651,8 +651,13 @@ export function HostView({
                 </div>
               </div>
 
-              {/* Giant Question Centerpiece */}
-              <div className="flex-1 flex items-center justify-center">
+              {/* Giant Category Banner + Question Centerpiece */}
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 sm:gap-4">
+                <div className="inline-flex items-center justify-center px-6 py-2.5 rounded-2xl bg-amber-400/15 border-2 border-amber-400/70 shadow-lg">
+                  <span className="font-display text-2xl sm:text-4xl lg:text-[2.6rem] font-black uppercase tracking-wider text-amber-300 leading-none">
+                    {activeCatMeta?.label ?? 'Question privée'}
+                  </span>
+                </div>
                 <div className="w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-8 sm:p-12 text-center">
                   <h2
                     className="font-display text-3xl sm:text-5xl font-extrabold text-white leading-snug mx-auto max-w-5xl"
@@ -715,11 +720,16 @@ export function HostView({
             roomState.revealStats && (
               <div className="flex-1 flex flex-col justify-between gap-6 pt-2">
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-9">
-                  <p className="text-xs font-mono font-bold text-slate-400 mb-2 tabular-nums">
-                    Question {roomState.currentQuestionIndex + 1} sur{' '}
-                    {roomState.totalQuestions}
-                    {roomState.revealStats.isSubsidiary ? ' · Question Subsidiaire' : ''}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <p className="font-display text-xl sm:text-3xl font-black uppercase tracking-wide text-amber-300">
+                      {activeCatMeta?.label ?? 'Question privée'}
+                    </p>
+                    <p className="text-xs sm:text-sm font-mono font-bold text-slate-400 tabular-nums">
+                      Question {roomState.currentQuestionIndex + 1} sur{' '}
+                      {roomState.totalQuestions}
+                      {roomState.revealStats.isSubsidiary ? ' · Question Subsidiaire' : ''}
+                    </p>
+                  </div>
                   <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-snug">
                     {roomState.currentQuestion.prompt}
                   </h2>

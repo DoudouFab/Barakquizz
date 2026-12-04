@@ -496,7 +496,7 @@ export function PlayerView({
 
         {/* QUESTION ACTIVE — Ultra-large readable typography guaranteed to fit on ONE smartphone screen */}
         {roomState.phase === 'QUESTION_ACTIVE' && roomState.currentQuestion && (
-          <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 sm:gap-3 overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col justify-between gap-1.5 sm:gap-2.5 overflow-hidden">
             {/* Compact Top Timer & Progress */}
             <div className="shrink-0">
               <div className="flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-400 mb-1">
@@ -543,9 +543,16 @@ export function PlayerView({
               </div>
             </div>
 
+            {/* Distinct, High-Visibility Category Banner directly ABOVE the question */}
+            <div className="shrink-0 flex items-center justify-center px-3 py-1 sm:py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/60">
+              <p className="font-display text-base sm:text-xl font-black uppercase tracking-wide text-amber-300 leading-tight truncate">
+                {activeCatMeta?.label ?? 'Question privée'}
+              </p>
+            </div>
+
             {/* Huge High-Contrast Question Prompt */}
             {roomState.settings.showQuestionsOnPhones ? (
-              <div className="shrink-0 bg-slate-900/95 border border-slate-700/80 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-4 shadow-md">
+              <div className="shrink-0 bg-slate-900/95 border border-slate-700/80 rounded-2xl px-3.5 py-2 sm:px-5 sm:py-3.5 shadow-md">
                 <p
                   className={`font-display font-extrabold text-white tracking-tight ${promptSizeClass}`}
                   style={{ textWrap: 'balance' }}
@@ -761,6 +768,9 @@ export function PlayerView({
                       : 'bg-rose-950/50 border-rose-500/50'
                 }`}
               >
+                <p className="font-display text-base sm:text-xl font-black uppercase tracking-wide text-amber-300 mb-2">
+                  {activeCatMeta?.label ?? 'Question privée'}
+                </p>
                 <div className="flex justify-center mb-2">
                   {me?.lastAnswerCorrect === true ? (
                     <div className="w-12 h-12 rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center">

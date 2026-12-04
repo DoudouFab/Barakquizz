@@ -629,112 +629,43 @@ export function generateMassiveQuestions(): Question[] {
   }
 
   // ============================================================================
-  // 4. PHRASES DE BEAUF, BARAKI & BELGICISMES (~3,650 questions)
+  // 4. PHRASES DE BEAUF, BARAKI & COMPTOIR (~3,650 questions)
   // ============================================================================
   {
     const realBe = REAL_BELGIAN_WORDS;
     const nonBe = NON_BELGIAN_WORDS;
 
-    // 4a. Spot the authentic Belgian word (850)
-    const seenRealBe = new Set<string>();
-    let cRealBe = 0;
+    // 4a. Crude / raunchy Belgian beauf phrase completions (2,150)
+    const crudes = CRUDE_BEAUF_COMPLETIONS;
+    const seenCrude = new Set<string>();
+    let cCrude = 0;
     let guard = 0;
-    while (cRealBe < 850 && guard < 40000) {
+    while (cCrude < 2150 && guard < 70000) {
       guard++;
-      const w = realBe[Math.floor(rng() * realBe.length)];
-      const dIdx = pickDistinctIndices(rng, nonBe.length, 3);
-      const d = dIdx.map((i) => nonBe[i].replace(/\s*\([^)]*\)/g, '').trim());
-      const key = `${w.word}|${[...d].sort().join(',')}`;
-      if (seenRealBe.has(key)) continue;
-      seenRealBe.add(key);
-      cRealBe++;
+      const wIdx = Math.floor(rng() * crudes.length);
+      const w = crudes[wIdx];
+      const dIdx = pickDistinctIndices(rng, crudes.length, 3, wIdx);
+      const d = dIdx.map((i) => crudes[i].end);
+      const key = `${wIdx}|${[...d].sort().join(',')}`;
+      if (seenCrude.has(key)) continue;
+      seenCrude.add(key);
+      cCrude++;
       pushQ({
         category: 'beauf',
-        subType: 'beauf-real-belg',
-        prompt: 'Lequel de ces 4 mots ou expressions est un authentique belgicisme ?',
-        options: [w.word, d[0], d[1], d[2]],
+        subType: 'beauf-crude-punchline',
+        prompt: `Complète : « ${w.start}... »`,
+        options: [w.end, d[0], d[1], d[2]],
         correctIndex: 0,
-        punchline: `En Belgique, « ${w.word} » signifie : ${w.meaning}. Les trois autres sont québécois, suisses ou inventés !`,
+        punchline: w.punchline,
       });
     }
 
-    // 4b. Spot the fake/non-Belgian word (750)
-    const seenFakeBe = new Set<string>();
-    let cFakeBe = 0;
-    guard = 0;
-    while (cFakeBe < 750 && guard < 40000) {
-      guard++;
-      const fakeRaw = nonBe[Math.floor(rng() * nonBe.length)];
-      const fakeWord = fakeRaw.replace(/\s*\([^)]*\)/g, '').trim();
-      const dIdx = pickDistinctIndices(rng, realBe.length, 3);
-      const d = dIdx.map((i) => realBe[i].word);
-      const key = `${fakeWord}|${[...d].sort().join(',')}`;
-      if (seenFakeBe.has(key)) continue;
-      seenFakeBe.add(key);
-      cFakeBe++;
-      pushQ({
-        category: 'beauf',
-        subType: 'beauf-fake-belg',
-        prompt: 'Lequel de ces 4 mots n’est PAS un mot belge ?',
-        options: [fakeWord, d[0], d[1], d[2]],
-        correctIndex: 0,
-        punchline: `L’intrus est « ${fakeRaw} », alors que les trois autres se disent couramment en Belgique !`,
-      });
-    }
-
-    // 4c. Belgian expression meaning (700) & reverse (400)
-    const seenMeaning = new Set<string>();
-    let cMean = 0;
-    guard = 0;
-    while (cMean < 700 && guard < 35000) {
-      guard++;
-      const wIdx = Math.floor(rng() * realBe.length);
-      const w = realBe[wIdx];
-      const dIdx = pickDistinctIndices(rng, realBe.length, 3, wIdx);
-      const d = dIdx.map((i) => realBe[i].meaning);
-      const key = `${w.word}|${[...d].sort().join(',')}`;
-      if (seenMeaning.has(key)) continue;
-      seenMeaning.add(key);
-      cMean++;
-      pushQ({
-        category: 'beauf',
-        subType: 'beauf-meaning-set',
-        prompt: `En bon belge autour de la table, que signifie « ${w.word} » ?`,
-        options: [w.meaning, d[0], d[1], d[2]],
-        correctIndex: 0,
-        punchline: `« ${w.word} » = ${w.meaning}. Une base indispensable pour survivre au comptoir !`,
-      });
-    }
-
-    const seenRevMean = new Set<string>();
-    let cRevMean = 0;
-    guard = 0;
-    while (cRevMean < 400 && guard < 25000) {
-      guard++;
-      const wIdx = Math.floor(rng() * realBe.length);
-      const w = realBe[wIdx];
-      const dIdx = pickDistinctIndices(rng, realBe.length, 3, wIdx);
-      const d = dIdx.map((i) => realBe[i].word);
-      const key = `${w.meaning}|${[...d].sort().join(',')}`;
-      if (seenRevMean.has(key)) continue;
-      seenRevMean.add(key);
-      cRevMean++;
-      pushQ({
-        category: 'beauf',
-        subType: 'beauf-word-for-meaning',
-        prompt: `Quel mot ou expression belge utilise-t-on pour désigner « ${w.meaning} » ?`,
-        options: [w.word, d[0], d[1], d[2]],
-        correctIndex: 0,
-        punchline: `C’est bien « ${w.word} » !`,
-      });
-    }
-
-    // 4d. Baraki & kermesse situation reflexes (650)
+    // 4b. Baraki & kermesse situation completions (850)
     const barakis = BARAKI_SITUATIONS;
     const seenBaraki = new Set<string>();
     let cBaraki = 0;
     guard = 0;
-    while (cBaraki < 650 && guard < 30000) {
+    while (cBaraki < 850 && guard < 35000) {
       guard++;
       const wIdx = Math.floor(rng() * barakis.length);
       const w = barakis[wIdx];
@@ -747,18 +678,65 @@ export function generateMassiveQuestions(): Question[] {
       pushQ({
         category: 'beauf',
         subType: 'beauf-baraki-reflex',
-        prompt: `Code d’honneur belge : quel est le réflexe certifié quand ${w.situation} ?`,
+        prompt: `Quand ${w.situation}, réflexe certifié :`,
         options: [w.reflex, d[0], d[1], d[2]],
         correctIndex: 0,
         punchline: w.punchline,
       });
     }
 
-    // 4e. Belgian septante / nonante / quatre-vingts counter math (300)
+    // 4c. Belgian expression meaning (250)
+    const seenMeaning = new Set<string>();
+    let cMean = 0;
+    guard = 0;
+    while (cMean < 250 && guard < 15000) {
+      guard++;
+      const wIdx = Math.floor(rng() * realBe.length);
+      const w = realBe[wIdx];
+      const dIdx = pickDistinctIndices(rng, realBe.length, 3, wIdx);
+      const d = dIdx.map((i) => realBe[i].meaning);
+      const key = `${w.word}|${[...d].sort().join(',')}`;
+      if (seenMeaning.has(key)) continue;
+      seenMeaning.add(key);
+      cMean++;
+      pushQ({
+        category: 'beauf',
+        subType: 'beauf-meaning-set',
+        prompt: `En belge, que signifie « ${w.word} » ?`,
+        options: [w.meaning, d[0], d[1], d[2]],
+        correctIndex: 0,
+        punchline: `« ${w.word} » = ${w.meaning}.`,
+      });
+    }
+
+    // 4d. Spot the authentic Belgian word (200)
+    const seenRealBe = new Set<string>();
+    let cRealBe = 0;
+    guard = 0;
+    while (cRealBe < 200 && guard < 15000) {
+      guard++;
+      const w = realBe[Math.floor(rng() * realBe.length)];
+      const dIdx = pickDistinctIndices(rng, nonBe.length, 3);
+      const d = dIdx.map((i) => nonBe[i].replace(/\s*\([^)]*\)/g, '').trim());
+      const key = `${w.word}|${[...d].sort().join(',')}`;
+      if (seenRealBe.has(key)) continue;
+      seenRealBe.add(key);
+      cRealBe++;
+      pushQ({
+        category: 'beauf',
+        subType: 'beauf-real-belg',
+        prompt: 'Lequel est un authentique belgicisme ?',
+        options: [w.word, d[0], d[1], d[2]],
+        correctIndex: 0,
+        punchline: `« ${w.word} » = ${w.meaning}.`,
+      });
+    }
+
+    // 4e. Belgian septante / nonante / quatre-vingts counter math (200)
     const seenSept = new Set<string>();
     let cSept = 0;
     guard = 0;
-    while (cSept < 300 && guard < 15000) {
+    while (cSept < 200 && guard < 15000) {
       guard++;
       const use70 = cSept % 2 === 0;
       const base = use70 ? 70 : 90;
@@ -781,35 +759,10 @@ export function generateMassiveQuestions(): Question[] {
       pushQ({
         category: 'beauf',
         subType: 'beauf-septante-nonante',
-        prompt: `À la caisse de la friterie, tu commandes pour ${priceA} € et ton pote pour ${priceB} €. Comment la patronne t’annonce le total ?`,
+        prompt: `À la friterie belge (${priceA} € + ${priceB} €), la patronne t’annonce :`,
         options: [rightLabel, wrong1, wrong2, wrong3],
         correctIndex: 0,
-        punchline: `${priceA} + ${priceB} = ${target} €, soit « ${baseWord}-${unitWord} euros » en bon belge (jamais huitante qui est suisse !).`,
-      });
-    }
-
-    // 4f. Crude / raunchy Belgian beauf punchlines (700)
-    const crudes = CRUDE_BEAUF_COMPLETIONS;
-    const seenCrude = new Set<string>();
-    let cCrude = 0;
-    guard = 0;
-    while (cCrude < 700 && guard < 35000) {
-      guard++;
-      const wIdx = Math.floor(rng() * crudes.length);
-      const w = crudes[wIdx];
-      const dIdx = pickDistinctIndices(rng, crudes.length, 3, wIdx);
-      const d = dIdx.map((i) => crudes[i].end);
-      const key = `${wIdx}|${[...d].sort().join(',')}`;
-      if (seenCrude.has(key)) continue;
-      seenCrude.add(key);
-      cCrude++;
-      pushQ({
-        category: 'beauf',
-        subType: 'beauf-crude-punchline',
-        prompt: `Complétez cette phrase bien crue de comptoir : « ${w.start}... »`,
-        options: [w.end, d[0], d[1], d[2]],
-        correctIndex: 0,
-        punchline: w.punchline,
+        punchline: `${priceA} + ${priceB} = ${target} €, soit « ${baseWord}-${unitWord} euros ».`,
       });
     }
   }
@@ -1016,7 +969,7 @@ export function generateMassiveQuestions(): Question[] {
         prompt: 'Lequel de ces 4 clubs de football n’évolue PAS en Belgique ?',
         options: [w.name, d[0].name, d[1].name, d[2].name],
         correctIndex: 0,
-        punchline: `${w.name} est un club étranger, alors que les trois autres jouent en Belgique.`,
+        punchline: `${w.name} est un club étranger.`,
       });
     }
 
@@ -1214,7 +1167,7 @@ export function generateMassiveQuestions(): Question[] {
         prompt: 'Laquelle de ces 4 affirmations incroyables est totalement FAUSSE (une légende urbaine) ?',
         options: [w, d[0], d[1], d[2]],
         correctIndex: 0,
-        punchline: `Intox ! « ${w} » est un mythe tenace, alors que les trois autres faits sont authentiques.`,
+        punchline: `Intox ! « ${w} » est une légende urbaine tenace.`,
       });
     }
 
@@ -1276,86 +1229,14 @@ export function generateMassiveQuestions(): Question[] {
     const distinctWorks = Array.from(new Set(quotes.map((q) => q.work)));
     const distinctSpeakers = Array.from(new Set(quotes.map((q) => q.speaker)));
 
-    // 8a. Identify work from quote (900)
-    const seenQWork = new Set<string>();
-    let cQWork = 0;
-    let guard = 0;
-    while (cQWork < 900 && guard < 40000) {
-      guard++;
-      const target = quotes[Math.floor(rng() * quotes.length)];
-      const otherWorks = distinctWorks.filter((w) => w !== target.work);
-      const dIdx = pickDistinctIndices(rng, otherWorks.length, 3);
-      const d = dIdx.map((i) => otherWorks[i]);
-      const key = `${target.quote}|${[...d].sort().join(',')}`;
-      if (seenQWork.has(key)) continue;
-      seenQWork.add(key);
-      cQWork++;
-      pushQ({
-        category: 'replique_culte',
-        subType: 'replique-find-work',
-        prompt: `De quel film, série ou sketch culte vient la réplique : ${target.quote} ?`,
-        options: [target.work, d[0], d[1], d[2]],
-        correctIndex: 0,
-        punchline: target.punchline,
-      });
-    }
-
-    // 8b. Identify speaker from quote (800)
-    const seenQSpk = new Set<string>();
-    let cQSpk = 0;
-    guard = 0;
-    while (cQSpk < 800 && guard < 40000) {
-      guard++;
-      const target = quotes[Math.floor(rng() * quotes.length)];
-      const otherSpeakers = distinctSpeakers.filter((s) => s !== target.speaker);
-      const dIdx = pickDistinctIndices(rng, otherSpeakers.length, 3);
-      const d = dIdx.map((i) => otherSpeakers[i]);
-      const key = `${target.quote}|${[...d].sort().join(',')}`;
-      if (seenQSpk.has(key)) continue;
-      seenQSpk.add(key);
-      cQSpk++;
-      pushQ({
-        category: 'replique_culte',
-        subType: 'replique-find-speaker',
-        prompt: `Dans « ${target.work} », qui prononce la réplique : ${target.quote} ?`,
-        options: [target.speaker, d[0], d[1], d[2]],
-        correctIndex: 0,
-        punchline: target.punchline,
-      });
-    }
-
-    // 8c. Match quote to work (900)
-    const seenMatch = new Set<string>();
-    let cMatch = 0;
-    guard = 0;
-    while (cMatch < 900 && guard < 40000) {
-      guard++;
-      const target = quotes[Math.floor(rng() * quotes.length)];
-      const otherQuotes = quotes.filter((q) => q.work !== target.work);
-      const dIdx = pickDistinctIndices(rng, otherQuotes.length, 3);
-      const d = dIdx.map((i) => otherQuotes[i].quote);
-      const key = `${target.work}|${target.quote}|${[...d].sort().join(',')}`;
-      if (seenMatch.has(key)) continue;
-      seenMatch.add(key);
-      cMatch++;
-      pushQ({
-        category: 'replique_culte',
-        subType: 'replique-match-quote',
-        prompt: `Laquelle de ces 4 répliques cultes est tirée de « ${target.work} » ?`,
-        options: [target.quote, d[0], d[1], d[2]],
-        correctIndex: 0,
-        punchline: target.punchline,
-      });
-    }
-
-    // 8d. Complete cult quote (650)
+    // 8a. Complete cult quote / reply to cult dialogue (1,800)
     const completable = quotes.filter(
       (q) => Boolean(q.completionStart && q.completionEnd)
     );
     const seenComp = new Set<string>();
     let cComp = 0;
-    guard = 0;
-    while (cComp < 650 && guard < 35000) {
+    let guard = 0;
+    while (cComp < 1800 && guard < 60000) {
       guard++;
       const wIdx = Math.floor(rng() * completable.length);
       const w = completable[wIdx];
@@ -1368,43 +1249,82 @@ export function generateMassiveQuestions(): Question[] {
       pushQ({
         category: 'replique_culte',
         subType: 'replique-complete',
-        prompt: `Complétez cette réplique culte (${w.work}) : « ${w.completionStart}... »`,
+        prompt: `Complète (${w.work}) : « ${w.completionStart}... »`,
         options: [w.completionEnd!, d[0], d[1], d[2]],
         correctIndex: 0,
         punchline: w.punchline,
       });
     }
 
-    // 8e. Earliest cult work (450)
-    const workYearMap = new Map<string, number>();
-    for (const q of quotes) {
-      if (!workYearMap.has(q.work)) workYearMap.set(q.work, q.year);
-    }
-    const worksWithYear = Array.from(workYearMap.entries()).map(([work, year]) => ({
-      work,
-      year,
-    }));
-    const seenRepFirst = new Set<string>();
-    let cRepFirst = 0;
+    // 8b. Identify work from quote (750)
+    const seenQWork = new Set<string>();
+    let cQWork = 0;
     guard = 0;
-    while (cRepFirst < 450 && guard < 25000) {
+    while (cQWork < 750 && guard < 35000) {
       guard++;
-      const idx = pickDistinctIndices(rng, worksWithYear.length, 4);
-      const four = idx
-        .map((i) => worksWithYear[i])
-        .sort((a, b) => a.year - b.year);
-      if (new Set(four.map((w) => w.year)).size < 4) continue;
-      const key = four.map((w) => w.work).sort().join('|');
-      if (seenRepFirst.has(key)) continue;
-      seenRepFirst.add(key);
-      cRepFirst++;
+      const target = quotes[Math.floor(rng() * quotes.length)];
+      const otherWorks = distinctWorks.filter((w) => w !== target.work);
+      const dIdx = pickDistinctIndices(rng, otherWorks.length, 3);
+      const d = dIdx.map((i) => otherWorks[i]);
+      const key = `${target.quote}|${[...d].sort().join(',')}`;
+      if (seenQWork.has(key)) continue;
+      seenQWork.add(key);
+      cQWork++;
       pushQ({
         category: 'replique_culte',
-        subType: 'replique-chrono-first',
-        prompt: 'Parmi ces 4 films ou séries aux répliques cultes, lequel est sorti EN PREMIER ?',
-        options: [four[0].work, four[1].work, four[2].work, four[3].work],
+        subType: 'replique-find-work',
+        prompt: `De quelle œuvre vient : ${target.quote} ?`,
+        options: [target.work, d[0], d[1], d[2]],
         correctIndex: 0,
-        punchline: `${four[0].work} (${four[0].year}) précède ${four[1].work} (${four[1].year}).`,
+        punchline: target.punchline,
+      });
+    }
+
+    // 8c. Identify speaker from quote (650)
+    const seenQSpk = new Set<string>();
+    let cQSpk = 0;
+    guard = 0;
+    while (cQSpk < 650 && guard < 35000) {
+      guard++;
+      const target = quotes[Math.floor(rng() * quotes.length)];
+      const otherSpeakers = distinctSpeakers.filter((s) => s !== target.speaker);
+      const dIdx = pickDistinctIndices(rng, otherSpeakers.length, 3);
+      const d = dIdx.map((i) => otherSpeakers[i]);
+      const key = `${target.quote}|${[...d].sort().join(',')}`;
+      if (seenQSpk.has(key)) continue;
+      seenQSpk.add(key);
+      cQSpk++;
+      pushQ({
+        category: 'replique_culte',
+        subType: 'replique-find-speaker',
+        prompt: `Dans « ${target.work} », qui dit : ${target.quote} ?`,
+        options: [target.speaker, d[0], d[1], d[2]],
+        correctIndex: 0,
+        punchline: target.punchline,
+      });
+    }
+
+    // 8d. Match quote to work (500)
+    const seenMatch = new Set<string>();
+    let cMatch = 0;
+    guard = 0;
+    while (cMatch < 500 && guard < 35000) {
+      guard++;
+      const target = quotes[Math.floor(rng() * quotes.length)];
+      const otherQuotes = quotes.filter((q) => q.work !== target.work);
+      const dIdx = pickDistinctIndices(rng, otherQuotes.length, 3);
+      const d = dIdx.map((i) => otherQuotes[i].quote);
+      const key = `${target.work}|${target.quote}|${[...d].sort().join(',')}`;
+      if (seenMatch.has(key)) continue;
+      seenMatch.add(key);
+      cMatch++;
+      pushQ({
+        category: 'replique_culte',
+        subType: 'replique-match-quote',
+        prompt: `Laquelle vient de « ${target.work} » ?`,
+        options: [target.quote, d[0], d[1], d[2]],
+        correctIndex: 0,
+        punchline: target.punchline,
       });
     }
   }

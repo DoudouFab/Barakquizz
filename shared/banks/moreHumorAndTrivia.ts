@@ -128,7 +128,7 @@ const ANIMAL_RECORDS: Array<{
     cat: 'culture_g',
   },
   {
-    prompt: 'Quel oiseau est capable de voler à reculons (en arrière) ?',
+    prompt: 'Quel oiseau est capable de voler à reculons ?',
     answer: 'Le colibri',
     wrongs: ['Le martinet', 'L’hirondelle', 'Le faucon pèlerin'],
     punchline: 'Ses ailes battent jusqu’à 80 fois par seconde en formant un 8.',
@@ -156,7 +156,7 @@ const ANIMAL_RECORDS: Array<{
     cat: 'culture_g',
   },
   {
-    prompt: 'Quel animal possède le plus long cou du règne animal… mais exactement le même nombre de vertèbres cervicales que nous (7) ?',
+    prompt: 'Quel animal possède le plus long cou du règne animal, avec le même nombre de vertèbres cervicales que l’humain ?',
     answer: 'La girafe',
     wrongs: ['L’autruche', 'Le flamant rose', 'Le lama'],
     punchline: '7 vertèbres cervicales géantes (jusqu’à 25 cm chacune) !',
@@ -284,14 +284,14 @@ const EXTRA_SPORTS_GAMES: Array<{
   punchline: string;
 }> = [
   { prompt: 'Combien de joueurs composent une équipe de football sur le terrain (gardien compris) ?', answer: '11 joueurs', wrongs: ['10 joueurs', '12 joueurs', '9 joueurs'], punchline: '10 joueurs de champ + 1 gardien = 11 joueurs.' },
-  { prompt: 'Combien de minutes dure un match de football professionnel (hors arrêts de jeu et prolongations) ?', answer: '90 minutes (2 × 45 min)', wrongs: ['80 minutes', '100 minutes', '60 minutes'], punchline: 'Deux mi-temps de 45 minutes.' },
+  { prompt: 'Combien de minutes dure un match de football réglementaire ?', answer: '90 minutes (2 × 45 min)', wrongs: ['80 minutes', '100 minutes', '60 minutes'], punchline: 'Deux mi-temps de 45 minutes.' },
   { prompt: 'Au basket-ball, combien de temps dure un quart-temps en NBA ?', answer: '12 minutes', wrongs: ['10 minutes', '15 minutes', '8 minutes'], punchline: '12 minutes en NBA (contre 10 minutes en règles FIBA / JO).' },
   { prompt: 'Quel tournoi du Grand Chelem de tennis se joue sur gazon à Londres ?', answer: 'Wimbledon', wrongs: ['Roland-Garros', 'L’US Open', 'L’Open d’Australie'], punchline: 'Le plus ancien tournoi de tennis au monde, où tout le monde doit jouer en blanc !' },
-  { prompt: 'Dans le jeu de société « Les Loups-Garous de Thiercelieux », quel personnage sauve ou empoisonne un joueur la nuit ?', answer: 'La Sorcière', wrongs: ['La Voyante', 'Le Chasseur', 'Cupidon'], punchline: 'Elle dispose d’une potion de vie et d’une potion de mort.' },
-  { prompt: 'Dans le jeu de société « Time’s Up », que faut-il faire deviner aux autres joueurs ?', answer: 'Des personnalités ou personnages célèbres', wrongs: ['Des capitales du monde', 'Des calculs mentaux', 'Des marques de voitures'], punchline: 'En 3 manches : description libre, 1 seul mot, puis mime !' },
-  { prompt: 'Quel jeu vidéo met en scène un hérisson bleu ultra-rapide qui ramasse des anneaux dorés ?', answer: 'Sonic the Hedgehog', wrongs: ['Crash Bandicoot', 'Spyro le dragon', 'Rayman'], punchline: 'Mascotte historique de Sega depuis 1991 !' },
-  { prompt: 'Dans Pokémon, quel est le Pokémon n°25, compagnon électrique jaune d’Sacha ?', answer: 'Pikachu', wrongs: ['Salamèche', 'Bulbizarre', 'Évoli'], punchline: 'Pika-pi !' },
-  { prompt: 'Dans The Legend of Zelda, quel est le nom du héros en tunique verte (et non, ce n’est pas Zelda) ?', answer: 'Link', wrongs: ['Zelda', 'Ganon', 'Navi'], punchline: 'Zelda est le nom de la princesse ! Piège éternel des soirées.' },
+  { prompt: 'Dans « Les Loups-Garous de Thiercelieux », quel personnage sauve ou empoisonne un joueur la nuit ?', answer: 'La Sorcière', wrongs: ['La Voyante', 'Le Chasseur', 'Cupidon'], punchline: 'Elle dispose d’une potion de vie et d’une potion de mort.' },
+  { prompt: 'Dans le jeu « Time’s Up », que faut-il faire deviner aux autres joueurs ?', answer: 'Des personnalités ou personnages célèbres', wrongs: ['Des capitales du monde', 'Des calculs mentaux', 'Des marques de voitures'], punchline: 'En 3 manches : description libre, 1 seul mot, puis mime !' },
+  { prompt: 'Quel jeu vidéo met en scène un hérisson bleu qui ramasse des anneaux dorés ?', answer: 'Sonic the Hedgehog', wrongs: ['Crash Bandicoot', 'Spyro le dragon', 'Rayman'], punchline: 'Mascotte historique de Sega depuis 1991 !' },
+  { prompt: 'Dans Pokémon, quel Pokémon porte le n°25 dans le Pokédex ?', answer: 'Pikachu', wrongs: ['Salamèche', 'Bulbizarre', 'Évoli'], punchline: 'Pika-pi !' },
+  { prompt: 'Dans The Legend of Zelda, comment s’appelle le héros en tunique verte ?', answer: 'Link', wrongs: ['Zelda', 'Ganon', 'Navi'], punchline: 'Zelda est le nom de la princesse ! Piège éternel des soirées.' },
   { prompt: 'Au poker Texas Hold’em, quelle est la main la PLUS forte possible ?', answer: 'La quinte flush royale', wrongs: ['Le carré d’as', 'Le full aux as', 'La couleur à l’as'], punchline: '10, Valet, Dame, Roi, As de la même couleur !' },
   { prompt: 'Aux dés (421), quelle est la combinaison la plus forte du jeu ?', answer: '4 - 2 - 1', wrongs: ['6 - 6 - 6', '1 - 1 - 1', '4 - 5 - 6'], punchline: 'Le fameux 421 qui rapporte 10 jetons d’un coup au comptoir !' },
   { prompt: 'Quel pays a remporté la Coupe du monde de rugby 2023 en France ?', answer: 'L’Afrique du Sud', wrongs: ['La Nouvelle-Zélande', 'La France', 'L’Irlande'], punchline: 'Les Springboks ont battu les All Blacks 12-11 en finale au Stade de France.' },
@@ -316,7 +316,7 @@ export function generateMoreHumorAndTriviaQuestions(): Question[] {
     out.push({
       id: `gen-idiom-mean-${idx}`,
       category: idx % 2 === 0 ? 'beauf' : 'culture_g',
-      prompt: `Que signifie exactement l’expression française « ${item.expr} » ?`,
+      prompt: `Que signifie « ${item.expr} » ?`,
       options: [item.meaning, wrongMeanings[0], wrongMeanings[1], wrongMeanings[2]],
       correctIndex: 0,
       punchline: item.note,
@@ -330,7 +330,7 @@ export function generateMoreHumorAndTriviaQuestions(): Question[] {
     out.push({
       id: `gen-idiom-expr-${idx}`,
       category: idx % 2 === 0 ? 'culture_g' : 'beauf',
-      prompt: `Quelle expression populaire veut dire : « ${item.meaning} » ?`,
+      prompt: `Quelle expression signifie « ${item.meaning} » ?`,
       options: [item.expr, wrongExprs[0], wrongExprs[1], wrongExprs[2]],
       correctIndex: 0,
       punchline: `« ${item.expr.charAt(0).toUpperCase() + item.expr.slice(1)} » ! ${item.note}`,

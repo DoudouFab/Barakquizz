@@ -2,8 +2,11 @@ import type { Question } from '../types';
 
 /**
  * Catégorie « Blagues à Tonton & Blagues à Papa » :
- * Devinettes, blagues à chute, combles des métiers et « Monsieur & Madame » où il faut trouver la vraie chute !
- * Génère > 3 600 questions drôles et 100 % reproductibles.
+ * Uniquement des blagues où l’on attend la CHUTE en réponse :
+ * - Blagues à Papa & Tonton (setup -> chute)
+ * - Monsieur & Madame (setup -> prénom + nom)
+ * - Les Combles des Métiers (setup -> chute)
+ * Zéro blabla, zéro indice spoiler, > 3 600 questions uniques.
  */
 
 const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
@@ -19,7 +22,7 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'Un canari en salle d’attente',
     ],
     correctIndex: 0,
-    punchline: '« Jaune attend » = Jonathan ! Le monument absolu de l’humour paternel.',
+    punchline: '« Jaune attend » = Jonathan !',
   },
   {
     subType: 'blague-papa',
@@ -29,12 +32,11 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     options: [
       'Un petit pois dans un ascenseur !',
       'Un poireau sur un trampoline',
-      'Une grenouille dans un toboggan',
+      'Une grenouille sur un toboggan',
       'Un cornichon en montagne russe',
     ],
     correctIndex: 0,
-    punchline:
-      'Et qu’est-ce qui est vert et qui pousse au fond du jardin ? Un extraterrestre constipé !',
+    punchline: 'Un grand classique qui met tout le monde d’accord.',
   },
   {
     subType: 'blague-papa',
@@ -44,17 +46,17 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     options: [
       'Tagada !',
       'De la confiture secouée',
-      'Elle tient les rênes avec sa queue',
+      'Elle tient les rênes',
       'Du galop aromatisé',
     ],
     correctIndex: 0,
-    punchline: 'Tagada, tagada ! À crier bien fort autour de la table.',
+    punchline: 'Tagada, tagada !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Classiques)',
     difficulty: 'facile',
-    prompt: 'Quel est le fruit préféré des avocats au tribunal ?',
+    prompt: 'Quel est le fruit préféré des avocats ?',
     options: [
       'L’amande !',
       'La banane flambée',
@@ -62,23 +64,21 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'La framboise sauvage',
     ],
     correctIndex: 0,
-    punchline: 'L’amende bien salée à la sortie du contrôle routier !',
+    punchline: 'L’amende bien salée à la sortie du tribunal !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt:
-      'Quel est le point commun entre un clou et un boxeur qui se fait mettre K.O. ?',
+    difficulty: 'moyen',
+    prompt: 'Quel est le point commun entre un clou et un boxeur ?',
     options: [
       'Plus on tape dessus, plus ils s’enfoncent !',
       'Ils finissent tous les deux au tapis',
-      'Ils ont tous les deux une grosse tête en acier',
-      'Il faut un marteau pour les réveiller',
+      'Ils ont la tête dure',
+      'Il faut un marteau pour les calmer',
     ],
     correctIndex: 0,
-    punchline:
-      'Et avec un clou tordu, ça marche encore mieux avec un plus gros marteau !',
+    punchline: 'Plus on tape dessus, plus ça s’enfonce !',
   },
   {
     subType: 'blague-papa',
@@ -86,13 +86,13 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     difficulty: 'facile',
     prompt: 'Pourquoi les plongeurs se jettent-ils toujours en arrière du bateau ?',
     options: [
-      'Parce que s’ils se jetaient en avant, ils tomberaient dans le bateau !',
+      'Sinon ils tomberaient dans le bateau !',
       'Pour ne pas éclabousser le capitaine',
-      'Pour vérifier la profondeur avec les palmes',
-      'À cause du poids de la bouteille d’oxygène',
+      'Pour tester la profondeur des palmes',
+      'À cause du poids de la bouteille',
     ],
     correctIndex: 0,
-    punchline: 'Logique implacable validée par 100 % des Tontons à la Côte belge.',
+    punchline: 'Logique imparable validée par 100 % des Tontons.',
   },
   {
     subType: 'blague-papa',
@@ -100,28 +100,27 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     difficulty: 'facile',
     prompt: 'Que dit un zéro à un huit ?',
     options: [
-      '« Sympa ta nouvelle ceinture ! »',
+      '« Sympa ta ceinture ! »',
       '« T’as grossi du milieu toi ! »',
       '« On dirait un sablier cassé ! »',
-      '« Tu te prends pour l’infini ou quoi ? »',
+      '« Tu te prends pour l’infini ? »',
     ],
     correctIndex: 0,
-    punchline: 'Serrez bien la ceinture après la troisième tournée !',
+    punchline: 'Une ceinture bien serrée après le troisième verre !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Classiques)',
     difficulty: 'facile',
-    prompt:
-      'Que dit une maman tomate à son petit bébé tomate qui traîne derrière ?',
+    prompt: 'Que dit une maman tomate à son bébé tomate à la traîne ?',
     options: [
-      '« Ketchup ! » (Catch up !)',
-      '« Dépêche-toi avant la sauce bolognaise ! »',
-      '« Roule plus vite, tu vas rougir ! »',
+      '« Ketchup ! »',
+      '« Dépêche-toi avant la bolognaise ! »',
+      '« Roule plus vite ! »',
       '« Attention au couteau ! »',
     ],
     correctIndex: 0,
-    punchline: '« Dépêche-toi, Ketchup ! » — bilingue anglais-tonton depuis 1994.',
+    punchline: '« Catch up ! » → « Ketchup ! »',
   },
   {
     subType: 'blague-papa',
@@ -129,54 +128,52 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     difficulty: 'facile',
     prompt: 'Qu’est-ce qu’un squelette dans un placard ?',
     options: [
-      'Quelqu’un qui a gagné à cache-cache il y a 50 ans !',
-      'Un invité qui attend qu’on serve l’apéro',
+      'Un champion de cache-cache oublié depuis 50 ans !',
+      'Un invité qui attend l’apéro',
       'Le contrôleur des impôts en visite',
       'Un mannequin au régime sec',
     ],
     correctIndex: 0,
-    punchline: 'Champion du monde incontesté de cache-cache !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Pourquoi les flamants roses dorment-ils sur une seule patte ?',
-    options: [
-      'Parce que s’ils levaient les deux pattes, ils tomberaient !',
-      'Pour sécher leurs orteils au soleil',
-      'Parce que l’eau est trop froide pour deux pieds',
-      'Pour faire du yoga dans les marais',
-    ],
-    correctIndex: 0,
-    punchline:
-      'Essayez donc de lever les deux jambes en même temps après trois chopes !',
+    punchline: 'Personne n’a pensé à regarder dans le placard du couloir.',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Animaux)',
     difficulty: 'facile',
-    prompt:
-      'Que fait un crocodile qui rencontre une superbe femelle crocodile ?',
+    prompt: 'Pourquoi les flamants roses dorment-ils sur une seule patte ?',
+    options: [
+      'Parce que s’ils levaient les deux, ils tomberaient !',
+      'Pour sécher leurs orteils au soleil',
+      'Parce que l’eau est trop froide',
+      'Pour faire du yoga dans les marais',
+    ],
+    correctIndex: 0,
+    punchline: 'Essaie de lever les deux jambes en même temps pour voir !',
+  },
+  {
+    subType: 'blague-papa',
+    theme: 'Blagues à Papa (Animaux)',
+    difficulty: 'facile',
+    prompt: 'Que fait un crocodile qui croise une femelle ?',
     options: [
       'Il Lacoste !',
-      'Il ouvre grand le sac à main',
+      'Il sort le sac à main',
       'Il verse une larme de joie',
       'Il lui offre des bottes en cuir',
     ],
     correctIndex: 0,
-    punchline: '« Il l’accoste » — validé directement au polo à petit croco.',
+    punchline: '« Il l’accoste » — validé au polo à petit croco.',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Animaux)',
     difficulty: 'facile',
-    prompt: 'Comment s’appelle un chien qui n’a pas de pattes ?',
+    prompt: 'Comment appelle-t-on un chien sans pattes ?',
     options: [
       'On ne l’appelle pas, on va le chercher !',
-      'Un chien-sauces',
+      'Un chien-saucisse',
       'Un tapis qui aboie',
-      'Un basset version sport',
+      'Un basset modèle sport',
     ],
     correctIndex: 0,
     punchline: 'Cruel mais terriblement efficace autour d’un barbecue.',
@@ -189,33 +186,31 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     options: [
       '« Wouhouuu, doucement avec la vitesse ! »',
       '« À gauche au prochain rond-point ! »',
-      '« Tu mets le clignotant pour doubler ? »',
+      '« Mets ton clignotant pour doubler ! »',
       '« C’est cher le Uber ici ! »',
     ],
     correctIndex: 0,
-    punchline:
-      '« Youhouuu, attention aux radars ! » — vitesse de pointe : 0,3 km/h.',
+    punchline: 'Vitesse de pointe : 0,3 km/h !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Animaux)',
-    difficulty: 'facile',
+    difficulty: 'moyen',
     prompt: 'Quelle est la différence entre un pigeon ?',
     options: [
       'Il a les deux pattes pareilles, surtout la gauche !',
       'L’un vole plus haut que l’autre n’a d’ailes',
-      'Il roucoule uniquement quand il a mangé des frites',
-      'Le gris a deux plumes de plus que le blanc',
+      'Il roucoule uniquement devant les friteries',
+      'Le gris a deux plumes de plus',
     ],
     correctIndex: 0,
-    punchline:
-      'La blague absurde officielle qui laisse toujours quelqu’un bloqué pendant 10 secondes à réfléchir.',
+    punchline: 'L’absurde pur qui bloque toujours quelqu’un à table.',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Animaux)',
     difficulty: 'facile',
-    prompt: 'Que fait une vache quand elle a les yeux fermés ?',
+    prompt: 'Que fait une vache avec les yeux fermés ?',
     options: [
       'Du lait concentré !',
       'Du fromage blanc',
@@ -223,7 +218,7 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'De la crème fraîche allégée',
     ],
     correctIndex: 0,
-    punchline: 'Et si elle secoue très fort son pis ? Du milk-shake !',
+    punchline: 'Et si elle saute sur place ? Du milk-shake !',
   },
   {
     subType: 'blague-papa',
@@ -231,19 +226,18 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     difficulty: 'facile',
     prompt: 'Pourquoi les poissons vivent-ils dans l’eau salée ?',
     options: [
-      'Parce que dans l’eau poivrée, ils éternueraient !',
-      'Parce que les frites ne poussent pas sous la mer',
+      'Dans l’eau poivrée, ils éternueraient !',
+      'Les frites ne poussent pas sous la mer',
       'Pour se conserver jusqu’au vendredi',
-      'Parce qu’ils ont oublié le sel sur le rivage',
+      'Ils ont oublié le sel sur la plage',
     ],
     correctIndex: 0,
-    punchline:
-      'À sortir immédiatement devant une cassolette de poisson ou des moules-frites !',
+    punchline: 'Atchoum sous les vagues !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Jeux de mots)',
-    difficulty: 'moyen',
+    difficulty: 'facile',
     prompt: 'Comment appelle-t-on un boomerang qui ne revient pas ?',
     options: [
       'Un bâton !',
@@ -252,14 +246,13 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'Un frisbee cassé',
     ],
     correctIndex: 0,
-    punchline: 'Un simple bout de bois, tout simplement !',
+    punchline: 'Tout simplement un bout de bois.',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Jeux de mots)',
     difficulty: 'moyen',
-    prompt:
-      'Comment appelle-t-on un chat tombé dans un pot de peinture le jour de Noël ?',
+    prompt: 'Comment appelle-t-on un chat tombé dans un pot de peinture à Noël ?',
     options: [
       'Un chat-peint de Noël !',
       'Un matou guirlande',
@@ -267,13 +260,13 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'Un tigre de crèche',
     ],
     correctIndex: 0,
-    punchline: '« Un sapin de Noël » — Miaou de fin décembre garanti.',
+    punchline: 'Un sapin de Noël version moustaches !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Jeux de mots)',
     difficulty: 'facile',
-    prompt: 'Comment appelle-t-on un nain qui travaille à la poste ?',
+    prompt: 'Comment appelle-t-on un nain qui bosse à la poste ?',
     options: [
       'Un nain-posteur !',
       'Un timbre-express',
@@ -281,62 +274,59 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'Un petit facteur à roulettes',
     ],
     correctIndex: 0,
-    punchline: 'Et un nain qui porte une baguette ? Un pain nain !',
+    punchline: 'Et s’il porte une baguette ? Un pain nain !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Jeux de mots)',
-    difficulty: 'moyen',
-    prompt: 'Qu’est-ce qui est transparent et qui sent la carotte ?',
+    difficulty: 'facile',
+    prompt: 'Qu’est-ce qui est transparent et sent la carotte ?',
     options: [
       'Un pet de lapin !',
       'Une vitre de potager',
-      'De la soupe passée au filtre',
+      'De la soupe filtrée',
       'Un fantôme végétarien',
     ],
     correctIndex: 0,
-    punchline: 'Subtil, aérien, raffiné — 100 % certifié Tonton Roger.',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Tonton',
-    difficulty: 'facile',
-    prompt: 'Quel est le point commun entre un spermatozoïde et un avocat ?',
-    options: [
-      'Un seul sur plusieurs millions a une chance de devenir un être humain !',
-      'Ils nagent tous les deux en costume noir',
-      'Ils coûtent super cher à la sortie',
-      'On les retrouve souvent dans de mauvaises affaires',
-    ],
-    correctIndex: 0,
-    punchline:
-      'Spéciale blague à Tonton niveau ceinture noire de fin de repas !',
+    punchline: 'Léger, discret et 100 % Tonton Roger.',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Tonton',
     difficulty: 'moyen',
-    prompt:
-      'Quel est le point commun entre des hémorroïdes et un sapin de Noël ?',
+    prompt: 'Quel est le point commun entre un spermatozoïde et un avocat ?',
     options: [
-      'Ils piquent tous les deux dès qu’on s’assoit dessus !',
-      'On ne les sort qu’une fois par an pour la famille',
-      'Il faut des guirlandes pour oublier la douleur',
-      'On les met tous les deux dans le salon en décembre',
+      'Un seul sur des millions finit par devenir un être humain !',
+      'Ils nagent tous les deux en costume noir',
+      'Ils coûtent une fortune à la sortie',
+      'On les croise surtout dans de sales affaires',
     ],
     correctIndex: 0,
-    punchline:
-      'Aïe ! Humour de tonton au coin du feu garanti 0 % classe et 100 % apéro.',
+    punchline: 'Blague à Tonton niveau ceinture noire !',
+  },
+  {
+    subType: 'blague-papa',
+    theme: 'Blagues à Tonton',
+    difficulty: 'moyen',
+    prompt: 'Quel est le point commun entre des hémorroïdes et un sapin de Noël ?',
+    options: [
+      'Ils piquent tous les deux quand on s’assoit dessus !',
+      'On ne les sort qu’une fois par an',
+      'Il faut des guirlandes pour oublier',
+      'On les expose dans le salon en décembre',
+    ],
+    correctIndex: 0,
+    punchline: 'À éviter de tester en pyjama !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Jeux de mots)',
     difficulty: 'facile',
-    prompt: 'Que dit un citron qui fait un braquage de banque ?',
+    prompt: 'Que dit un citron qui braque une banque ?',
     options: [
       '« Plus un zeste ! »',
       '« Haut les pépins ! »',
-      '« Donnez-moi tout le jus ! »',
+      '« Donnez tout le jus ! »',
       '« On presse tout le monde au sol ! »',
     ],
     correctIndex: 0,
@@ -354,7 +344,7 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'Le ping-pong sans balle',
     ],
     correctIndex: 0,
-    punchline: 'Chuuut... le para-CHUT !',
+    punchline: 'Chuuut… le para-CHUT !',
   },
   {
     subType: 'blague-papa',
@@ -363,54 +353,12 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     prompt: 'Pourquoi les girafes ont-elles un si long cou ?',
     options: [
       'Parce qu’elles sentent des pieds !',
-      'Pour regarder la télé chez le voisin',
-      'Pour manger les nuages sucrés',
+      'Pour mater la télé du voisin',
+      'Pour brouter les nuages sucrés',
       'Parce qu’elles ont avalé une règle',
     ],
     correctIndex: 0,
-    punchline:
-      'Histoire de garder la tête bien loin de leurs propres chaussettes !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Jeux de mots)',
-    difficulty: 'facile',
-    prompt:
-      'Quel est le métier d’un homme qui s’appelle Paul et qui a très froid ?',
-    options: [
-      'Paul Nord !',
-      'Gardien de frigo',
-      'Testeur de glaçons',
-      'Vendeur de chaussettes en laine',
-    ],
-    correctIndex: 0,
-    punchline: 'Et son frère qui habite au sud ? Paul Sud !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Qu’est-ce qui a 4 pattes le matin, 2 à midi et 3 le soir ?',
-    options: [
-      'L’homme (bébé à 4 pattes, adulte debout, vieux avec une canne)',
-      'Un chien qui a mangé un tabouret',
-      'Une chaise cassée après l’apéro',
-      'Un baraki qui rentre de la kermesse',
-    ],
-    correctIndex: 0,
-    punchline:
-      'Le Sphinx version apéro — même Tonton Marcel connaît celle-là depuis la maternelle !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt:
-      'De quelle couleur devient un petit pois quand il retient sa respiration très longtemps ?',
-    options: ['Tout bleu !', 'Violet fluo', 'Jaune citron', 'Transparent'],
-    correctIndex: 0,
-    punchline:
-      'Tout bleu ! Et s’il continue sous l’eau, il devient petit pois-son rouge !',
+    punchline: 'Mieux vaut éloigner la truffe de ses propres chaussettes.',
   },
   {
     subType: 'blague-papa',
@@ -418,20 +366,19 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     difficulty: 'facile',
     prompt: 'Que fait une vache avec une calculatrice ?',
     options: [
-      'Elle fait des meuh-tiplications !',
+      'Des meuh-tiplications !',
       'Elle calcule le prix du beurre',
       'Elle vérifie sa date de péremption',
       'Elle divise le pré en quatre',
     ],
     correctIndex: 0,
-    punchline: 'Les vaches sont championnes en meuh-thématiques !',
+    punchline: 'Championne de meuh-thématiques !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Jeux de mots)',
     difficulty: 'facile',
-    prompt:
-      'Qu’est-ce qui est blanc, froid et qui tombe en hiver avec un bruit de « splatch » ?',
+    prompt: 'Qu’est-ce qui tombe en hiver avec un gros « splatch » ?',
     options: [
       'Une vache qui fait du ski !',
       'Un bonhomme de neige maladroit',
@@ -439,22 +386,7 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'Une boule de glace vanille',
     ],
     correctIndex: 0,
-    punchline:
-      'Surtout quand elle oublie ses bâtons de ski sur le télésiège !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Jeux de mots)',
-    difficulty: 'facile',
-    prompt: 'Que dit un mur à un autre mur ?',
-    options: [
-      '« On se retrouve au coin ! »',
-      '« T’as pas l’air dans ton assiette aujourd’hui ! »',
-      '« Arrête de me faire de l’ombre ! »',
-      '« Tu tiens encore la baraque ? »',
-    ],
-    correctIndex: 0,
-    punchline: 'Et depuis, ils ne se sont plus jamais lâchés d’une brique !',
+    punchline: 'Surtout quand elle oublie ses bâtons sur le télésiège.',
   },
   {
     subType: 'blague-papa',
@@ -463,102 +395,68 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     prompt: 'Pourquoi les poules n’ont-elles pas de seins ?',
     options: [
       'Parce que les coqs n’ont pas de mains !',
-      'Parce qu’elles pondent des œufs au lieu d’allaiter',
-      'Pour mieux courir dans le poulailler',
-      'Parce que leurs plumes cachent déjà tout',
+      'Parce qu’elles pondent des œufs',
+      'Pour courir plus vite dans la cour',
+      'Leurs plumes cachent déjà tout',
     ],
     correctIndex: 0,
-    punchline:
-      'La favorite numéro 1 de Tonton Gérard au dessert depuis 1987 !',
+    punchline: 'La favorite de Tonton Gérard depuis 1987 !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Tonton',
     difficulty: 'facile',
-    prompt:
-      'Quelle est la différence entre un thermomètre rectal et un thermomètre buccal ?',
+    prompt: 'Quelle différence entre un thermomètre rectal et buccal ?',
     options: [
       'Le goût !',
       'Deux degrés et demi d’écart',
       'La longueur du capuchon',
-      'La couleur de l’écran digital',
+      'La couleur de l’écran',
     ],
     correctIndex: 0,
-    punchline: 'Toujours bien nettoyer le bout avant de recommencer !',
+    punchline: 'Toujours bien nettoyer l’embout avant usage !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Tonton',
     difficulty: 'facile',
-    prompt: 'Quelle est la différence entre une bière et une belle-mère ?',
+    prompt: 'Quelle différence entre une bière et une belle-mère ?',
     options: [
-      'La bière, tu peux l’enfermer au frais dans la cave sans qu’elle râle !',
-      'La bière coûte moins cher aux fêtes de Noël',
-      'La bière a de la mousse blanche sur le dessus',
-      'La bière se boit toujours dans un grand verre',
+      'La bière, tu peux l’enfermer à la cave sans qu’elle râle !',
+      'La bière coûte moins cher à Noël',
+      'La bière mousse quand on la secoue',
+      'La bière se sert bien fraîche',
     ],
     correctIndex: 0,
-    punchline:
-      'À éviter de lire à voix haute si belle-maman est assise juste en face !',
+    punchline: 'À éviter si belle-maman est assise en face !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Comment appelle-t-on un ours qui n’a pas de dents ?',
+    difficulty: 'moyen',
+    prompt: 'Comment appelle-t-on un ours sans dents ?',
     options: [
-      'Un ours gummi (ours en gélatine) !',
+      'Un ours gummi !',
       'Un ours à la soupe',
       'Un grizzly sans souci',
-      'Un nounours de compagnie',
+      'Un nounours de vitrine',
     ],
     correctIndex: 0,
-    punchline: 'Tout mou, tout sucré dans le paquet d’Haribo !',
+    punchline: 'Tout mou dans le paquet de bonbons !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Classiques)',
     difficulty: 'facile',
-    prompt: 'Pourquoi les fantômes sont-ils de très mauvais menteurs ?',
-    options: [
-      'Parce qu’on voit directement à travers eux !',
-      'Parce qu’ils font « Bouh » quand ils stressent',
-      'Parce qu’ils oublient leurs draps blancs',
-      'Parce qu’ils ne parlent que la nuit',
-    ],
-    correctIndex: 0,
-    punchline: 'Transparents de la tête aux pieds !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt:
-      'Pourquoi les mathématiciens détestent-ils aller à la plage en été ?',
-    options: [
-      'Parce qu’ils ont déjà assez souffert avec les sinus et les cosinus !',
-      'Parce qu’il y a trop de grains de sable à compter',
-      'Parce qu’ils ne nagent qu’en angle droit',
-      'Parce que le soleil chauffe leurs calculatrices',
-    ],
-    correctIndex: 0,
-    punchline: 'Sinus, cosinus et coup de soleil — le combo fatal !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt:
-      'Que répond un canard qui entre dans une boulangerie pour demander du pain ?',
+    prompt: 'Que répond un canard en entrant dans une boulangerie ?',
     options: [
       '« Coin-coin ! »',
-      '« Une baguette bien cuite, merci ! »',
+      '« Une baguette bien cuite ! »',
       '« Vous prenez les tickets resto ? »',
-      '« Donnez-moi des miettes sans gluten ! »',
+      '« Des miettes sans gluten svp ! »',
     ],
     correctIndex: 0,
-    punchline:
-      'Évidemment qu’il dit « Coin-coin » — un canard ne parle pas français !',
+    punchline: 'Un canard ne parle pas français, évidemment !',
   },
   {
     subType: 'blague-papa',
@@ -568,18 +466,17 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     options: [
       'Un petit fien !',
       'Un couteau suisse pour chien',
-      'Un canard qui fait du sport',
-      'Un café avec du lait mousseux',
+      'Un canard sportif',
+      'Un café mousseux',
     ],
     correctIndex: 0,
-    punchline:
-      'Et qu’est-ce qu’un hibou dans une marmite ? Un hibou-bou !',
+    punchline: 'Et un hibou dans une marmite ? Un hibou-bou !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Qu’est-ce qu’un rat avec une queue très courte ?',
+    difficulty: 'moyen',
+    prompt: 'Qu’est-ce qu’un rat à queue très courte ?',
     options: [
       'Un raccourci !',
       'Un hamster déguisé',
@@ -587,7 +484,7 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
       'Un rat sans batterie',
     ],
     correctIndex: 0,
-    punchline: 'Un « rat-courci » ! Tout simplement génial.',
+    punchline: 'Un « rat-courci » !',
   },
   {
     subType: 'blague-papa',
@@ -595,14 +492,13 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     difficulty: 'facile',
     prompt: 'Que dit une imprimante qui tombe à l’eau ?',
     options: [
-      '« J’ai papier ! » (J’ai pas pied !)',
+      '« J’ai papier ! »',
       '« Cartouche vide ! »',
       '« Au secours, je coule en A4 ! »',
       '« Bourrage papier en cours ! »',
     ],
     correctIndex: 0,
-    punchline:
-      '« Au secours, j’ai papier ! » — 100 % blague de bureau du vendredi après-midi.',
+    punchline: '« J’ai pas pied ! »',
   },
   {
     subType: 'blague-papa',
@@ -610,13 +506,13 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     difficulty: 'facile',
     prompt: 'Quel est le pays le plus cool du monde ?',
     options: [
-      'Le Yémen (Yeah man !)',
+      'Le Yémen !',
       'La Belgique après 3 chopes',
       'Le Chili con carne',
       'La Norvège en hiver',
     ],
     correctIndex: 0,
-    punchline: 'Yeah man ! Le Yémen en lunettes de soleil !',
+    punchline: 'Yeah man ! Le Yémen en lunettes noires.',
   },
   {
     subType: 'blague-papa',
@@ -625,219 +521,96 @@ const CURATED_BLAGUES_DATA: Array<Omit<Question, 'id' | 'category'>> = [
     prompt: 'Quel est le dessert préféré des dinosaures ?',
     options: [
       'Le tiramisu-rex !',
-      'La mousse au chocolat jurassique',
+      'La mousse jurassique',
       'La tarte aux météorites',
       'Le crumble de cailloux',
     ],
     correctIndex: 0,
-    punchline:
-      'Attention à ses tout petits bras pour tenir la petite cuillère !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Que fait une ampoule quand elle rate son examen ?',
-    options: [
-      'Elle est grillée !',
-      'Elle brille par son absence',
-      'Elle change de watt de vie',
-      'Elle pète un plomb dans le couloir',
-    ],
-    correctIndex: 0,
-    punchline: 'Grillée direct à la première session de juin !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt:
-      'Pourquoi ne faut-il jamais raconter de secret dans un champ de maïs ?',
-    options: [
-      'Parce que les épis ont des oreilles… et les champs ont des yeux (des patates) !',
-      'Parce que le vent souffle jusqu’au village voisin',
-      'Parce que les corbeaux répètent tout à la ferme',
-      'Parce que le tracteur fait trop de bruit pour bien entendre',
-    ],
-    correctIndex: 0,
-    punchline:
-      'Les champs de patates ont des yeux et les épis écoutent tout !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Que fait un citron qui court très vite ?',
-    options: [
-      'Du jus pressé !',
-      'Une course de zeste !',
-      'Un sprint vitaminé',
-      'De la limonade express',
-    ],
-    correctIndex: 0,
-    punchline: 'Du jus bien pressé ! Toujours servir très frais.',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Comment fait une abeille pour s’enfuir discrètement ?',
-    options: [
-      'Elle s’envole en buzz-iness class !',
-      'Elle pique un sprint sur un scooter',
-      'Elle prend le miel-express',
-      'Elle met ses lunettes de soleil jaunes',
-    ],
-    correctIndex: 0,
-    punchline: 'En BUZZ-iness class ! Haha, celle-là pique un peu mais elle passe crème.',
+    punchline: 'Dur de tenir la cuillère avec ses tout petits bras.',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Tonton',
     difficulty: 'facile',
-    prompt:
-      'Un gars rentre dans un bar belge et crie : « Patron, une bière gratuite pour tout le monde, quand je bois tout le monde boit ! » — Que fait-il au moment de payer ?',
+    prompt: 'Un type crie au bar : « Quand je bois, tout le monde boit ! » Que dit-il à l’addition ?',
     options: [
-      'Il paye juste son verre et dit : « Quand je paye, tout le monde paye ! »',
-      'Il s’enfuit en courant par les toilettes',
-      'Il sort une carte Monopoly',
-      'Il dit que c’est son anniversaire demain',
+      '« Quand je paye, tout le monde paye ! »',
+      'Il file discrètement par les toilettes',
+      'Il sort un billet Monopoly',
+      'Il prétend fêter son anniversaire demain',
     ],
     correctIndex: 0,
-    punchline:
-      'La meilleure technique de comptoir pour lancer une tournée générale sans se ruiner !',
+    punchline: 'Technique certifiée pour lancer une tournée sans se ruiner.',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Tonton',
     difficulty: 'facile',
-    prompt:
-      '« Docteur, j’ai mal partout ! Quand je touche mon genou j’ai mal, quand je touche mon front j’ai mal, quand je touche mon ventre j’ai mal ! » — Quel est le diagnostic ?',
+    prompt: '« Docteur, j’ai mal partout dès que je touche mon genou, mon front ou mon ventre ! » Diagnostic ?',
     options: [
       '« Vous avez le doigt cassé ! »',
-      '« Vous avez trop mangé de frites hier soir ! »',
+      '« Trop de frites hier soir ! »',
       '« C’est l’âge, mon bon monsieur ! »',
       '« Arrêtez de vous toucher partout ! »',
     ],
     correctIndex: 0,
-    punchline: 'Simple, rapide, zéro ordonnance — 25 € la consultation svp !',
+    punchline: 'Zéro ordonnance, 25 € la consultation !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Tonton',
-    difficulty: 'facile',
-    prompt:
-      'Deux potes sortent du café à 2h du mat : « Regarde la lune ! — Mais non, c’est le soleil ! » Ils demandent à un passant qui répond :',
+    difficulty: 'moyen',
+    prompt: 'Deux potes bourrés se disputent si c’est la Lune ou le Soleil à 2h du mat. Un passant répond :',
     options: [
       '« Désolé les gars, je ne suis pas du quartier ! »',
       '« C’est un lampadaire en panne ! »',
-      '« Attendez qu’on allume les phares pour voir ! »',
-      '« Vous avez encore bu du peket vous deux ! »',
+      '« Attendez le lever du jour pour voir ! »',
+      '« Vous avez abusé du peket ! »',
     ],
     correctIndex: 0,
-    punchline:
-      '« Désolé, j’habite pas ici ! » — légendaire réplique de fin de guindaille.',
+    punchline: 'Réplique légendaire de fin de guindaille.',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Tonton',
     difficulty: 'facile',
-    prompt:
-      '« Chérie, j’ai gagné au Lotto ! Fais tes valises tout de suite ! » — « Oh génial, je prends des affaires d’été ou d’hiver ? » — Que répond le mari ?',
+    prompt: '« Chérie, j’ai gagné au Lotto, fais tes valises ! » — « Je prends été ou hiver ? »',
     options: [
       '« Prends tout, tu dégages ! »',
-      '« Prends un maillot, on part à Blankenberge ! »',
-      '« Prends rien, on rachète la friterie ! »',
-      '« Prends juste ton pyjama, c’est un ticket à 2 € ! »',
+      '« Prends ton maillot, direction Blankenberge ! »',
+      '« Rien du tout, on rachète la friterie ! »',
+      '« Juste ton pyjama, j’ai gagné 4 euros ! »',
     ],
     correctIndex: 0,
-    punchline: 'Le grand classique numéro 1 des blagues de Tonton au BBQ !',
+    punchline: 'Grand classique du barbecue depuis 1982 !',
   },
   {
     subType: 'blague-papa',
     theme: 'Blagues à Tonton',
-    difficulty: 'facile',
-    prompt:
-      'Tonton Marcel demande à sa femme : « Tu m’aimes uniquement parce que j’ai hérité d’une maison et d’un gros compte en banque ? » Que répond-elle ?',
+    difficulty: 'moyen',
+    prompt: '« Serveur, il y a une mouche qui nage dans ma bière ! »',
     options: [
-      '« Mais non mon chéri, je t’aimerais pareil quel que soit celui dont tu aurais hérité ! »',
+      '« Chut ! Sinon tout le monde va en réclamer une ! »',
+      '« Elle adore la trappiste brune ! »',
+      '« Je vais lui chercher une bouée ! »',
+      '« Supplément protéines offert par la maison ! »',
+    ],
+    correctIndex: 0,
+    punchline: 'Ou « Pas de souci, elle ne boira pas beaucoup ! »',
+  },
+  {
+    subType: 'blague-papa',
+    theme: 'Blagues à Tonton',
+    difficulty: 'moyen',
+    prompt: '« Tu m’aimes uniquement parce que j’ai hérité d’une villa et d’un gros compte ? »',
+    options: [
+      '« Mais non, je t’aimerais pareil quel que soit celui dont tu aurais hérité ! »',
       '« Oui, et aussi pour ta vieille Golf TDI ! »',
-      '« Seulement si tu fais les courses le samedi ! »',
-      '« Tais-toi et passe-moi la sauce andalouse ! »',
+      '« Uniquement le jour des courses ! »',
+      '« Tais-toi et passe la sauce andalouse ! »',
     ],
     correctIndex: 0,
-    punchline: 'L’amour vrai, pur et désintéressé !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Tonton',
-    difficulty: 'facile',
-    prompt:
-      '« Serveur, il y a une mouche qui nage dans ma bière ! » — Que répond le serveur belge ?',
-    options: [
-      '« Ne criez pas si fort, sinon tout le monde va en vouloir une ! »',
-      '« Elle adore la trappiste brune, Monsieur ! »',
-      '« Attendez, je vais lui apporter une bouée ! »',
-      '« C’est un supplément protéines offert par la maison ! »',
-    ],
-    correctIndex: 0,
-    punchline: 'Ou encore : « Pas de souci, elle ne boira pas beaucoup ! »',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Qu’est-ce qu’un yaourt dans une forêt ?',
-    options: [
-      'Un yaourt nature !',
-      'Une crème fraîche perdue',
-      'Un petit-suisse en randonnée',
-      'Un fromage blanc sauvage',
-    ],
-    correctIndex: 0,
-    punchline: '100 % bio et en pleine nature !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Que fait une fraise qui fait du vélo sans les mains ?',
-    options: [
-      'De la marmelade !',
-      'Du jus sans pulpe',
-      'Un tour de taille',
-      'Une compote de guidon',
-    ],
-    correctIndex: 0,
-    punchline: 'Attention aux nids-de-poule sur la piste cyclable !',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Que dit une noisette qui tombe à l’eau ?',
-    options: [
-      '« Au secours, je me noix ! »',
-      '« Passe-moi l’écureuil ! »',
-      '« J’ai coquille percée ! »',
-      '« C’est noisette ici ! »',
-    ],
-    correctIndex: 0,
-    punchline: '« Au secours, je me NOIX ! » — et personne pour lui tendre la branche.',
-  },
-  {
-    subType: 'blague-papa',
-    theme: 'Blagues à Papa (Classiques)',
-    difficulty: 'facile',
-    prompt: 'Quel est l’animal le plus heureux du monde ?',
-    options: [
-      'Le hibou, parce que sa femme est chouette !',
-      'Le canard, parce qu’il fait coin-coin dans son bain',
-      'Le cochon, parce qu’il fait la sieste toute la journée',
-      'Le chien, parce qu’il mange les croûtes de pizza',
-    ],
-    correctIndex: 0,
-    punchline: 'Sa femme est vraiment chouette !',
+    punchline: 'L’amour pur, vrai et désintéressé.',
   },
 ];
 
@@ -845,194 +618,212 @@ interface JokePairItem {
   setup: string;
   punchline: string;
   note: string;
+  difficulty?: 'facile' | 'moyen';
 }
 
 const JOKE_PAIRS_DATA: JokePairItem[] = [
   { setup: 'Qu’est-ce qui est jaune et qui attend ?', punchline: 'Jonathan !', note: '« Jaune attend » = Jonathan.' },
-  { setup: 'Qu’est-ce qui est vert, qui monte et qui descend ?', punchline: 'Un petit pois dans un ascenseur !', note: 'Le grand classique des petits pois.' },
+  { setup: 'Qu’est-ce qui est vert, qui monte et qui descend ?', punchline: 'Un petit pois dans un ascenseur !', note: 'Classique éternel.' },
   { setup: 'Que fait une fraise sur un cheval ?', punchline: 'Tagada !', note: 'La fraise Tagada au galop !' },
-  { setup: 'Quel est le fruit préféré des avocats ?', punchline: 'L’amande !', note: 'L’amende (ou l’amande) du tribunal.' },
-  { setup: 'Que dit un zéro à un huit ?', punchline: '« Sympa ta ceinture ! »', note: 'Le huit porte une jolie ceinture au milieu.' },
+  { setup: 'Quel est le fruit préféré des avocats ?', punchline: 'L’amande !', note: 'L’amende du tribunal.' },
+  { setup: 'Que dit un zéro à un huit ?', punchline: '« Sympa ta ceinture ! »', note: 'Bien serrée au milieu.' },
   { setup: 'Que dit une maman tomate à son bébé tomate ?', punchline: '« Ketchup ! »', note: 'Catch up / Ketchup !' },
   { setup: 'Que fait un crocodile qui croise une femelle ?', punchline: 'Il Lacoste !', note: 'Il l’accoste !' },
   { setup: 'Que fait une vache avec les yeux fermés ?', punchline: 'Du lait concentré !', note: '100 % concentration laitière.' },
-  { setup: 'Comment appelle-t-on un boomerang qui ne revient pas ?', punchline: 'Un bâton !', note: 'Tout simplement un bout de bois.' },
-  { setup: 'Comment appelle-t-on un chat tombé dans la peinture à Noël ?', punchline: 'Un chat-peint de Noël !', note: 'Un sapin de Noël moustachu.' },
+  { setup: 'Comment appelle-t-on un boomerang qui ne revient pas ?', punchline: 'Un bâton !', note: 'Juste un bout de bois.' },
+  { setup: 'Comment appelle-t-on un chat tombé dans la peinture à Noël ?', punchline: 'Un chat-peint de Noël !', note: 'Un sapin moustachu.' },
   { setup: 'Comment appelle-t-on un nain à la poste ?', punchline: 'Un nain-posteur !', note: 'L’imposteur du guichet.' },
   { setup: 'Qu’est-ce qui est transparent et sent la carotte ?', punchline: 'Un pet de lapin !', note: 'Léger et discret.' },
-  { setup: 'Que dit un citron qui braque une banque ?', punchline: '« Plus un zeste ! »', note: 'Haut les pépins, plus un zeste !' },
-  { setup: 'Quel est le sport le plus silencieux ?', punchline: 'Le para-chut !', note: 'Chuuut en pleine descente.' },
-  { setup: 'Pourquoi les girafes ont-elles un si long cou ?', punchline: 'Parce qu’elles sentent des pieds !', note: 'Mieux vaut éloigner la truffe.' },
-  { setup: 'Que fait une vache avec une calculatrice ?', punchline: 'Des meuh-tiplications !', note: 'Championne de calcul mental.' },
-  { setup: 'Qu’est-ce qui tombe blanc en hiver avec « splatch » ?', punchline: 'Une vache qui fait du ski !', note: 'Oubli des bâtons sur le télésiège.' },
+  { setup: 'Que dit un citron qui braque une banque ?', punchline: '« Plus un zeste ! »', note: 'Haut les pépins !' },
+  { setup: 'Quel est le sport le plus silencieux ?', punchline: 'Le para-chut !', note: 'Chuuut !', difficulty: 'moyen' },
+  { setup: 'Pourquoi les girafes ont-elles un si long cou ?', punchline: 'Parce qu’elles sentent des pieds !', note: 'Mieux vaut éloigner le nez.' },
+  { setup: 'Que fait une vache avec une calculatrice ?', punchline: 'Des meuh-tiplications !', note: 'Reine du calcul mental.' },
+  { setup: 'Qu’est-ce qui tombe blanc en hiver avec « splatch » ?', punchline: 'Une vache qui fait du ski !', note: 'Sans bâtons.' },
   { setup: 'Que dit un mur à un autre mur ?', punchline: '« On se retrouve au coin ! »', note: 'Rendez-vous à l’angle droit.' },
   { setup: 'Pourquoi les poules n’ont-elles pas de seins ?', punchline: 'Parce que les coqs n’ont pas de mains !', note: 'Validée par Tonton Gérard.' },
-  { setup: 'Quelle différence entre un thermomètre buccal et rectal ?', punchline: 'Le goût !', note: 'À ne surtout pas confondre.' },
-  { setup: 'Comment appelle-t-on un ours sans dents ?', punchline: 'Un ours gummi !', note: 'Tout mou en gélatine !' },
+  { setup: 'Quelle différence entre un thermomètre buccal et rectal ?', punchline: 'Le goût !', note: 'À ne jamais confondre.' },
+  { setup: 'Comment appelle-t-on un ours sans dents ?', punchline: 'Un ours gummi !', note: 'Tout mou en gélatine !', difficulty: 'moyen' },
   { setup: 'Qu’est-ce qu’un « canife » ?', punchline: 'Un petit fien !', note: 'Ouaf en miniature.' },
-  { setup: 'Qu’est-ce qu’un rat à queue très courte ?', punchline: 'Un raccourci !', note: 'Le rat-courci.' },
+  { setup: 'Qu’est-ce qu’un rat à queue très courte ?', punchline: 'Un raccourci !', note: 'Le rat-courci.', difficulty: 'moyen' },
   { setup: 'Que dit une imprimante qui tombe à l’eau ?', punchline: '« J’ai papier ! »', note: 'J’ai pas pied !' },
   { setup: 'Quel est le pays le plus cool du monde ?', punchline: 'Le Yémen !', note: 'Yeah man !' },
-  { setup: 'Quel est le dessert préféré des dinosaures ?', punchline: 'Le tiramisu-rex !', note: 'Attention aux petits bras.' },
-  { setup: 'Que fait une ampoule qui rate son examen ?', punchline: 'Elle est grillée !', note: 'Coupure de courant directe.' },
+  { setup: 'Quel est le dessert préféré des dinosaures ?', punchline: 'Le tiramisu-rex !', note: 'Gare aux petits bras.' },
+  { setup: 'Que fait une ampoule qui rate son examen ?', punchline: 'Elle est grillée !', note: 'Coupure directe.' },
   { setup: 'Que fait un citron qui court vite ?', punchline: 'Du jus pressé !', note: 'Toujours servi frais.' },
-  { setup: 'Qu’est-ce qu’un yaourt dans la forêt ?', punchline: 'Un yaourt nature !', note: 'Directement entre deux sapins.' },
-  { setup: 'Que dit une noisette qui tombe à l’eau ?', punchline: '« Au secours, je me noix ! »', note: 'Pas de bouée dans l’écale.' },
+  { setup: 'Qu’est-ce qu’un yaourt dans la forêt ?', punchline: 'Un yaourt nature !', note: 'Entre deux sapins.' },
+  { setup: 'Que dit une noisette qui tombe à l’eau ?', punchline: '« Au secours, je me noix ! »', note: 'Pas de bouée.' },
   { setup: 'Pourquoi le hibou est-il si heureux ?', punchline: 'Parce que sa femme est chouette !', note: 'Un couple au top.' },
-  { setup: 'Quel est le point commun entre une tomate et un train ?', punchline: 'Aucun, ils sont tous les deux rouges… non : c’est un fromage qui roule !', note: 'Laisse tomber, c’est du Tonton pur.' },
   { setup: 'Que fait une fraise sur une moto sans casque ?', punchline: 'De la marmelade !', note: 'Surtout au premier virage.' },
-  { setup: 'Qu’est-ce qu’un hibou dans une marmite ?', punchline: 'Un hibou-bou !', note: 'Ça chauffe dans le chaudron.' },
-  { setup: 'Quel est l’animal le plus à la mode ?', punchline: 'Le mouton… parce qu’il suit toujours !', note: 'Tendance laine d’hiver.' },
-  { setup: 'Que fait un poussin de 200 kilos ?', punchline: 'PIOUUUU !', note: 'En version basse baryton.' },
-  { setup: 'Qu’est-ce qu’une chauve-souris avec une perruque ?', punchline: 'Une souris !', note: 'Problème de calvitie réglé.' },
-  { setup: 'Qu’est-ce qu’un boomerang qui revient super vite ?', punchline: 'Une gifle dans la nuque !', note: 'Attention au retour de bâton.' },
-  { setup: 'Quel est le point commun entre un sapin et un curé ?', punchline: 'Les boules sont pour la déco !', note: 'Humour de fin de banquet de Noël.' },
+  { setup: 'Qu’est-ce qu’un hibou dans une marmite ?', punchline: 'Un hibou-bou !', note: 'Ça bout dans le chaudron.' },
+  { setup: 'Quel est l’animal le plus à la mode ?', punchline: 'Le mouton, parce qu’il suit toujours !', note: 'Tendance laine d’hiver.', difficulty: 'moyen' },
+  { setup: 'Que fait un poussin de 200 kilos ?', punchline: 'PIOUUUU !', note: 'Version basse baryton.' },
+  { setup: 'Qu’est-ce qu’une chauve-souris avec une perruque ?', punchline: 'Une souris !', note: 'Calvitie réglée.' },
+  { setup: 'Qu’est-ce qu’un boomerang qui revient super vite ?', punchline: 'Une gifle dans la nuque !', note: 'Attention au retour.' },
+  { setup: 'Quel est le point commun entre un sapin et un curé ?', punchline: 'Les boules sont pour la déco !', note: 'Spéciale repas de Noël.', difficulty: 'moyen' },
   { setup: 'Comment appelle-t-on un ascenseur en Chine ?', punchline: 'En appuyant sur le bouton !', note: 'Comme partout ailleurs fieu !' },
-  { setup: 'Qu’est-ce qui est petit, carré et jaune ?', punchline: 'Un petit cube de beurre !', note: 'Simple et sans piège.' },
-  { setup: 'Pourquoi les Belges mettent-ils parfois un pyjama pour aller en moto ?', punchline: 'Pour mieux prendre les virages couchés !', note: 'Grand classique du comptoir.' },
-  { setup: 'Qu’est-ce qui a deux bosses et qui est très froid ?', punchline: 'Un chameau au pôle Nord !', note: 'Pull en laine recommandé.' },
-  { setup: 'Que demande un footballeur chez le coiffeur ?', punchline: '« Faites-moi une coupe du monde ! »', note: 'Avec du gel fixé !' },
-  { setup: 'Que dit un oignon quand il se cogne ?', punchline: '« Aïe, ça pique les yeux ! »', note: 'Larmes automatiques.' },
-  { setup: 'Qu’est-ce qui court sans jambes et murmure sans bouche ?', punchline: 'Une rivière !', note: 'Version poétique entre deux blagues lourdes.' },
+  { setup: 'Qu’est-ce qui a deux bosses et grelotte ?', punchline: 'Un chameau au pôle Nord !', note: 'Pull en laine recommandé.' },
+  { setup: 'Que demande un footballeur chez le coiffeur ?', punchline: '« Faites-moi une coupe du monde ! »', note: 'Avec du gel !' },
   { setup: 'Quel est le poisson le plus drôle de l’océan ?', punchline: 'Le poisson-clown !', note: 'Némo valide.' },
-  { setup: 'Que fait une clé USB à la plage ?', punchline: 'Elle bronze sur son port !', note: 'Attention au sable dans le connecteur.' },
-  { setup: 'Qu’est-ce qu’un éléphant dans un magasin de porcelaine ?', punchline: 'Un client très coûteux !', note: 'Ticket de caisse salé.' },
+  { setup: 'Que fait une clé USB à la plage ?', punchline: 'Elle bronze sur son port !', note: 'Gare au sable.' },
   { setup: 'Comment appelle-t-on un chien magicien ?', punchline: 'Un labracadabrador !', note: 'Tour de baguette instantané.' },
-  { setup: 'Que dit un arbre quand il perd toutes ses feuilles en automne ?', punchline: '« Je suis tout nu devant les voisins ! »', note: 'Pudeur végétale.' },
-  { setup: 'Quel est le légume le plus courageux ?', punchline: 'Le poireau… il reste toujours droit dans ses bottes !', note: 'Même dans la soupe.' },
-  { setup: 'Qu’est-ce qui a des dents mais ne mord jamais ?', punchline: 'Un peigne !', note: 'Sauf quand il tire les nœuds.' },
+  { setup: 'Quel est le légume le plus courageux ?', punchline: 'Le poireau : toujours droit dans ses bottes !', note: 'Même dans la soupe.', difficulty: 'moyen' },
+  { setup: 'Qu’est-ce qui a des dents mais ne mord jamais ?', punchline: 'Un peigne !', note: 'Sauf dans les nœuds.' },
+  { setup: 'Qu’est-ce qui court mais ne marche jamais ?', punchline: 'Une rivière !', note: 'Toujours pressée.' },
+  { setup: 'Pourquoi les Belges vont parfois en pyjama à moto ?', punchline: 'Pour mieux prendre les virages couchés !', note: 'Classique de comptoir.', difficulty: 'moyen' },
+  { setup: 'Quel est le point commun entre un slip et un avocat ?', punchline: 'Ça protège des mauvaises affaires… ou ça soutient les bourses !', note: 'Niveau bar du coin.', difficulty: 'moyen' },
+  { setup: 'Que fait un Schtroumpf qui tombe ?', punchline: 'Il se fait un bleu !', note: 'Discret sous la peau.' },
+  { setup: 'Pourquoi un squelette n’ose jamais se battre ?', punchline: 'Il n’a pas les tripes !', note: 'Courage osseux.' },
+  { setup: 'Que fait une baleine qui a mauvaise humeur ?', punchline: 'Elle fait des vagues !', note: 'Caprice marin.' },
+  { setup: 'Comment reconnaît-on un motard joyeux ?', punchline: 'Aux moucherons collés sur ses dents !', note: 'Casque ouvert obligatoire.', difficulty: 'moyen' },
+  { setup: 'Pourquoi un livre de maths est-il toujours déprimé ?', punchline: 'Parce qu’il a plein de problèmes !', note: 'Pas de solution miracle.' },
+  { setup: 'Que dit une brique à une autre brique ?', punchline: '« Tu viens, on va faire le mur ! »', note: 'Évasion du chantier.', difficulty: 'moyen' },
+  { setup: 'Quel animal a le plus de dents ?', punchline: 'La petite souris !', note: 'Sous tous les oreillers.', difficulty: 'moyen' },
+  { setup: 'Comment appelle-t-on un crocodile qui mène l’enquête ?', punchline: 'Un investi-gator !', note: 'Dossier classé.', difficulty: 'moyen' },
+  { setup: 'Pourquoi les plombiers ne racontent jamais de secrets ?', punchline: 'Ils ont peur des fuites !', note: 'Discrétion tuyautée.' },
+  { setup: 'Que dit un café avant d’aller au lit ?', punchline: '« À demain matin, j’ai la pression ! »', note: 'Expresso serré.', difficulty: 'moyen' },
+  { setup: 'Qu’est-ce qui passe à travers une vitre sans la casser ?', punchline: 'La lumière !', note: 'Rapide et silencieuse.', difficulty: 'moyen' },
 ];
 
 interface MrMmeItem {
   surname: string;
   firstName: string;
   childLabel: string;
+  gender: 'M' | 'F' | 'PL';
   punMeaning: string;
 }
 
 const MR_MME_DATA: MrMmeItem[] = [
-  { surname: 'Honnête', firstName: 'Camille', childLabel: 'une fille', punMeaning: 'camionnette' },
-  { surname: 'Croche', firstName: 'Sarah', childLabel: 'une fille', punMeaning: 'ça raccroche' },
-  { surname: 'Terrieur', firstName: 'Alain & Alex', childLabel: 'deux fils', punMeaning: 'à l’intérieur / à l’extérieur' },
-  { surname: 'Covert', firstName: 'Harry', childLabel: 'un fils', punMeaning: 'haricot vert' },
-  { surname: 'Touille', firstName: 'Sacha', childLabel: 'un fils', punMeaning: 'ça chatouille' },
-  { surname: 'Gorithme', firstName: 'Al', childLabel: 'un fils', punMeaning: 'algorithme' },
-  { surname: 'Enfaillite', firstName: 'Mélusine', childLabel: 'une fille', punMeaning: 'mets l’usine en faillite' },
-  { surname: 'Clette', firstName: 'Lara', childLabel: 'une fille', punMeaning: 'la raclette' },
-  { surname: 'Zèle', firstName: 'Mademoi', childLabel: 'une fille', punMeaning: 'Mademoiselle' },
-  { surname: 'Nanas', firstName: 'Judas', childLabel: 'un fils', punMeaning: 'jus d’ananas' },
-  { surname: 'Ouille', firstName: 'Jacques', childLabel: 'un fils', punMeaning: 'Jacquouille' },
-  { surname: 'Égout', firstName: 'Sam', childLabel: 'un fils', punMeaning: 'ça me dégoûte' },
-  { surname: 'Kiri', firstName: 'Henri', childLabel: 'un fils', punMeaning: 'Hara-kiri' },
-  { surname: 'Delabrosse', firstName: 'Adam', childLabel: 'un fils', punMeaning: 'à dents de la brosse' },
-  { surname: 'Fraîche', firstName: 'Sara', childLabel: 'une fille', punMeaning: 'ça rafraîchit' },
-  { surname: 'Time', firstName: 'Justin', childLabel: 'un fils', punMeaning: 'just in time (pile à l’heure)' },
-  { surname: 'Ptitgoutte', firstName: 'Justin', childLabel: 'un fils', punMeaning: 'juste une petite goutte' },
-  { surname: 'Pelle', firstName: 'Sarah', childLabel: 'une fille', punMeaning: 'ça rappelle' },
-  { surname: 'Courci', firstName: 'Sarah', childLabel: 'une fille', punMeaning: 'ça raccourcit' },
-  { surname: 'Kette', firstName: 'Claire', childLabel: 'une fille', punMeaning: 'claquette' },
-  { surname: 'Versaire', firstName: 'Annie', childLabel: 'une fille', punMeaning: 'anniversaire' },
-  { surname: 'Mal', firstName: 'Annie', childLabel: 'une fille', punMeaning: 'animal' },
-  { surname: 'Di', firstName: 'Samson', childLabel: 'un fils', punMeaning: 'sans son dix / sans sursis' },
-  { surname: 'Ptitcoup', firstName: 'Boivin', childLabel: 'un fils', punMeaning: 'bois un petit coup' },
-  { surname: 'Chon', firstName: 'Capu', childLabel: 'une fille', punMeaning: 'capuchon' },
-  { surname: 'Kiroul', firstName: 'Pierre', childLabel: 'un fils', punMeaning: 'pierre qui roule' },
-  { surname: 'Coptère', firstName: 'Élie', childLabel: 'un fils', punMeaning: 'hélicoptère' },
-  { surname: 'Chaussette', firstName: 'Yvon', childLabel: 'un fils', punMeaning: 'ils vont sans chaussettes' },
-  { surname: 'Lair', firstName: 'Jean', childLabel: 'un fils', punMeaning: 'j’en ai l’air' },
-  { surname: 'Bricot', firstName: 'Judas', childLabel: 'un fils', punMeaning: 'jus d’abricot' },
-  { surname: 'Range', firstName: 'Judas', childLabel: 'un fils', punMeaning: 'jus d’orange' },
-  { surname: 'Poire', firstName: 'Judas', childLabel: 'un fils', punMeaning: 'jus de poire' },
-  { surname: 'Titefleur', firstName: 'Marguerite', childLabel: 'une fille', punMeaning: 'la fleur marguerite' },
-  { surname: 'Pique', firstName: 'Aude', childLabel: 'une fille', punMeaning: 'eau de pique' },
-  { surname: 'Javel', firstName: 'Aude', childLabel: 'une fille', punMeaning: 'eau de Javel' },
-  { surname: 'Cologne', firstName: 'Aude', childLabel: 'une fille', punMeaning: 'eau de Cologne' },
-  { surname: 'Toilette', firstName: 'Aude', childLabel: 'une fille', punMeaning: 'eau de toilette' },
-  { surname: 'Balle', firstName: 'Jean', childLabel: 'un fils', punMeaning: 'j’emballe' },
-  { surname: 'Bon', firstName: 'Jean', childLabel: 'un fils', punMeaning: 'jambon' },
-  { surname: 'Nym', firstName: 'Anne & Géro', childLabel: 'deux enfants', punMeaning: 'anonyme / géronimo' },
-  { surname: 'Flemme', firstName: 'Gérard', childLabel: 'un fils', punMeaning: 'j’ai la flemme' },
-  { surname: 'Menfin', firstName: 'Gérard', childLabel: 'un fils', punMeaning: 'Gaston Lagaffe — M’enfin !' },
-  { surname: 'Menvussa', firstName: 'Gérard', childLabel: 'un fils', punMeaning: 'j’ai rarement vu ça' },
-  { surname: 'Naifaim', firstName: 'Jean', childLabel: 'un fils', punMeaning: 'j’ai faim' },
-  { surname: 'Nai-marre', firstName: 'Jean', childLabel: 'un fils', punMeaning: 'j’en ai marre' },
-  { surname: 'Pignon', firstName: 'Cham', childLabel: 'un fils', punMeaning: 'champignon' },
-  { surname: 'Buteur', firstName: 'Jean', childLabel: 'un fils', punMeaning: 'j’en bute un' },
-  { surname: 'Rien', firstName: 'Jean-Sébastien', childLabel: 'un fils', punMeaning: 'j’en sais rien' },
-  { surname: 'Paille', firstName: 'Botte de', childLabel: 'une fille', punMeaning: 'botte de paille' },
-  { surname: 'Trou', firstName: 'Bouchon de', childLabel: 'un fils', punMeaning: 'bouche un trou' },
-  { surname: 'Chocolat', firstName: 'Tablette de', childLabel: 'une fille', punMeaning: 'tablette de chocolat' },
-  { surname: 'Zarella', firstName: 'Maud', childLabel: 'une fille', punMeaning: 'mozzarella' },
-  { surname: 'Ta', firstName: 'Cécile', childLabel: 'une fille', punMeaning: 'c’est si l’heure / Cecita' },
-  { surname: 'Vitesse', firstName: 'Amédée', childLabel: 'un fils', punMeaning: 'à toute vitesse' },
+  { surname: 'Honnête', firstName: 'Camille', childLabel: 'une fille', gender: 'F', punMeaning: 'camionnette' },
+  { surname: 'Croche', firstName: 'Sarah', childLabel: 'une fille', gender: 'F', punMeaning: 'ça raccroche' },
+  { surname: 'Terrieur', firstName: 'Alain & Alex', childLabel: 'deux fils', gender: 'PL', punMeaning: 'à l’intérieur / à l’extérieur' },
+  { surname: 'Covert', firstName: 'Harry', childLabel: 'un fils', gender: 'M', punMeaning: 'haricot vert' },
+  { surname: 'Touille', firstName: 'Sacha', childLabel: 'un fils', gender: 'M', punMeaning: 'ça chatouille' },
+  { surname: 'Gorithme', firstName: 'Al', childLabel: 'un fils', gender: 'M', punMeaning: 'algorithme' },
+  { surname: 'Enfaillite', firstName: 'Mélusine', childLabel: 'une fille', gender: 'F', punMeaning: 'mets l’usine en faillite' },
+  { surname: 'Clette', firstName: 'Lara', childLabel: 'une fille', gender: 'F', punMeaning: 'la raclette' },
+  { surname: 'Zèle', firstName: 'Mademoi', childLabel: 'une fille', gender: 'F', punMeaning: 'Mademoiselle' },
+  { surname: 'Nanas', firstName: 'Judas', childLabel: 'un fils', gender: 'M', punMeaning: 'jus d’ananas' },
+  { surname: 'Ouille', firstName: 'Jacques', childLabel: 'un fils', gender: 'M', punMeaning: 'Jacquouille' },
+  { surname: 'Égout', firstName: 'Sam', childLabel: 'un fils', gender: 'M', punMeaning: 'ça me dégoûte' },
+  { surname: 'Kiri', firstName: 'Henri', childLabel: 'un fils', gender: 'M', punMeaning: 'Hara-kiri' },
+  { surname: 'Delabrosse', firstName: 'Adam', childLabel: 'un fils', gender: 'M', punMeaning: 'à dents de la brosse' },
+  { surname: 'Fraîche', firstName: 'Sara', childLabel: 'une fille', gender: 'F', punMeaning: 'ça rafraîchit' },
+  { surname: 'Time', firstName: 'Justin', childLabel: 'un fils', gender: 'M', punMeaning: 'just in time (pile à l’heure)' },
+  { surname: 'Ptitgoutte', firstName: 'Justin', childLabel: 'un fils', gender: 'M', punMeaning: 'juste une petite goutte' },
+  { surname: 'Pelle', firstName: 'Sarah', childLabel: 'une fille', gender: 'F', punMeaning: 'ça rappelle' },
+  { surname: 'Courci', firstName: 'Sarah', childLabel: 'une fille', gender: 'F', punMeaning: 'ça raccourcit' },
+  { surname: 'Kette', firstName: 'Claire', childLabel: 'une fille', gender: 'F', punMeaning: 'claquette' },
+  { surname: 'Versaire', firstName: 'Annie', childLabel: 'une fille', gender: 'F', punMeaning: 'anniversaire' },
+  { surname: 'Mal', firstName: 'Annie', childLabel: 'une fille', gender: 'F', punMeaning: 'animal' },
+  { surname: 'Ptitcoup', firstName: 'Boivin', childLabel: 'un fils', gender: 'M', punMeaning: 'bois un petit coup' },
+  { surname: 'Chon', firstName: 'Capu', childLabel: 'une fille', gender: 'F', punMeaning: 'capuchon' },
+  { surname: 'Kiroul', firstName: 'Pierre', childLabel: 'un fils', gender: 'M', punMeaning: 'pierre qui roule' },
+  { surname: 'Coptère', firstName: 'Élie', childLabel: 'un fils', gender: 'M', punMeaning: 'hélicoptère' },
+  { surname: 'Chaussette', firstName: 'Yvon', childLabel: 'un fils', gender: 'M', punMeaning: 'ils vont sans chaussettes' },
+  { surname: 'Lair', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en ai l’air' },
+  { surname: 'Bricot', firstName: 'Judas', childLabel: 'un fils', gender: 'M', punMeaning: 'jus d’abricot' },
+  { surname: 'Range', firstName: 'Judas', childLabel: 'un fils', gender: 'M', punMeaning: 'jus d’orange' },
+  { surname: 'Poire', firstName: 'Judas', childLabel: 'un fils', gender: 'M', punMeaning: 'jus de poire' },
+  { surname: 'Titefleur', firstName: 'Marguerite', childLabel: 'une fille', gender: 'F', punMeaning: 'la fleur marguerite' },
+  { surname: 'Pique', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau de pique' },
+  { surname: 'Javel', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau de Javel' },
+  { surname: 'Cologne', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau de Cologne' },
+  { surname: 'Toilette', firstName: 'Aude', childLabel: 'une fille', gender: 'F', punMeaning: 'eau de toilette' },
+  { surname: 'Balle', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’emballe' },
+  { surname: 'Bon', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'jambon' },
+  { surname: 'Nym', firstName: 'Anne & Géro', childLabel: 'deux enfants', gender: 'PL', punMeaning: 'anonyme / géronimo' },
+  { surname: 'Flemme', firstName: 'Gérard', childLabel: 'un fils', gender: 'M', punMeaning: 'j’ai la flemme' },
+  { surname: 'Menfin', firstName: 'Gérard', childLabel: 'un fils', gender: 'M', punMeaning: 'Gaston Lagaffe — M’enfin !' },
+  { surname: 'Menvussa', firstName: 'Gérard', childLabel: 'un fils', gender: 'M', punMeaning: 'j’ai rarement vu ça' },
+  { surname: 'Naifaim', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’ai faim' },
+  { surname: 'Nai-marre', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en ai marre' },
+  { surname: 'Pignon', firstName: 'Cham', childLabel: 'un fils', gender: 'M', punMeaning: 'champignon' },
+  { surname: 'Buteur', firstName: 'Jean', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en bute un' },
+  { surname: 'Rien', firstName: 'Jean-Sébastien', childLabel: 'un fils', gender: 'M', punMeaning: 'j’en sais rien' },
+  { surname: 'Paille', firstName: 'Botte de', childLabel: 'une fille', gender: 'F', punMeaning: 'botte de paille' },
+  { surname: 'Trou', firstName: 'Bouchon de', childLabel: 'un fils', gender: 'M', punMeaning: 'bouche un trou' },
+  { surname: 'Chocolat', firstName: 'Tablette de', childLabel: 'une fille', gender: 'F', punMeaning: 'tablette de chocolat' },
+  { surname: 'Zarella', firstName: 'Maud', childLabel: 'une fille', gender: 'F', punMeaning: 'mozzarella' },
+  { surname: 'Vitesse', firstName: 'Amédée', childLabel: 'un fils', gender: 'M', punMeaning: 'à toute vitesse' },
+  { surname: 'Daccord', firstName: 'Thierry', childLabel: 'un fils', gender: 'M', punMeaning: 't’es d’accord / Thierry' },
+  { surname: 'Stache', firstName: 'Piste', childLabel: 'une fille', gender: 'F', punMeaning: 'pistache' },
+  { surname: 'Cul', firstName: 'Fanny', childLabel: 'une fille', gender: 'F', punMeaning: 'fanny au babyfoot / cul' },
+  { surname: 'Tine', firstName: 'Clément', childLabel: 'un fils', gender: 'M', punMeaning: 'clémentine' },
+  { surname: 'Masse', firstName: 'Thomas', childLabel: 'un fils', gender: 'M', punMeaning: 'tomate / Thomas' },
+  { surname: 'Gomme', firstName: 'Eva', childLabel: 'une fille', gender: 'F', punMeaning: 'et va gomme' },
+  { surname: 'Deuf', firstName: 'John', childLabel: 'un fils', gender: 'M', punMeaning: 'jaune d’œuf' },
+  { surname: 'Pute', firstName: 'Mégane', childLabel: 'une fille', gender: 'F', punMeaning: 'mégaphone / vanne de comptoir' },
+  { surname: 'Titebière', firstName: 'Sam', childLabel: 'un fils', gender: 'M', punMeaning: 'ça m’tite bière / p’tite bière' },
 ];
 
-const FAKE_MR_MME_NAMES: string[] = [
-  'Lucas Dupont',
-  'Emma Martin',
-  'Hugo Bernard',
-  'Léa Laurent',
-  'Thomas Lefèvre',
-  'Chloé Moreau',
-  'Nathan Leroy',
-  'Manon Simon',
-  'Enzo Garnier',
-  'Camille Mercier',
-  'Louis Lambert',
-  'Jade Chevalier',
-  'Arthur Bonnet',
-  'Inès François',
-  'Gabriel Girard',
-  'Lina Fontaine',
-  'Raphaël Rousseau',
-  'Zoé Blanc',
-  'Paul Guérin',
-  'Clara Vincent',
-  'Jules Perrin',
-  'Alice Faure',
-  'Adam Marchand',
-  'Mila Dufour',
+const DECOY_FIRSTNAMES_M = [
+  'Lucas', 'Hugo', 'Nathan', 'Enzo', 'Thomas', 'Louis', 'Arthur', 'Gabriel',
+  'Raphaël', 'Paul', 'Jules', 'Adam', 'Théo', 'Maxime', 'Clément', 'Bastien',
+  'Kévin', 'Dylan', 'Gérard', 'Jean', 'Justin', 'Harry', 'Sacha', 'Henri',
+  'Gaston', 'Patrick', 'Michel', 'Didier',
+];
+
+const DECOY_FIRSTNAMES_F = [
+  'Emma', 'Léa', 'Chloé', 'Manon', 'Jade', 'Inès', 'Lina', 'Zoé',
+  'Clara', 'Alice', 'Mila', 'Julie', 'Laura', 'Sophie', 'Marie', 'Camille',
+  'Sarah', 'Claire', 'Annie', 'Aude', 'Maud', 'Lara', 'Marguerite', 'Céline',
+];
+
+const DECOY_FIRSTNAMES_PL = [
+  'Lucas & Hugo', 'Emma & Léa', 'Paul & Jules', 'Théo & Enzo',
+  'Jean & Pierre', 'Claire & Sarah', 'Maxime & Bastien', 'Chloé & Manon',
+  'Harry & Sacha', 'Gérard & Didier', 'Kévin & Dylan', 'Tom & Jerry',
 ];
 
 interface CombleItem {
   job: string;
   punchline: string;
+  difficulty?: 'facile' | 'moyen';
 }
 
 const COMBLES_DATA: CombleItem[] = [
   { job: 'un électricien', punchline: 'Ne pas être au courant !' },
   { job: 'un jardinier', punchline: 'Raconter des salades !' },
   { job: 'un plombier', punchline: 'Avoir une fuite de mémoire !' },
-  { job: 'un serrurier', punchline: 'Rester coincé à la porte de chez soi !' },
+  { job: 'un serrurier', punchline: 'Rester coincé dehors sans ses clés !' },
   { job: 'un coiffeur', punchline: 'Se faire des cheveux blancs !' },
-  { job: 'un boulanger', punchline: 'Ne plus avoir un radis pour payer le pain !' },
-  { job: 'un boucher', punchline: 'Avoir une tête de lard et rester dans le pétrin !' },
+  { job: 'un boulanger', punchline: 'Ne plus avoir un radis pour payer le pain !', difficulty: 'moyen' },
+  { job: 'un boucher', punchline: 'Avoir une tête de lard et rester dans le pétrin !', difficulty: 'moyen' },
   { job: 'un horloger', punchline: 'Ne pas avoir une seconde à perdre !' },
   { job: 'un opticien', punchline: 'Ne rien voir venir à deux mètres !' },
   { job: 'un dentiste', punchline: 'Se casser une dent sur une carotte !' },
   { job: 'un menuisier', punchline: 'Avoir une gueule de bois et dormir comme une planche !' },
   { job: 'un facteur', punchline: 'Ne plus avoir d’adresse pour rentrer chez lui !' },
-  { job: 'un pilote d’avion', punchline: 'Avoir la tête dans les nuages et atterrir en retard !' },
-  { job: 'un professeur de maths', punchline: 'Ne plus pouvoir compter sur ses propres élèves !' },
-  { job: 'un pompier', punchline: 'Se faire mettre à la porte parce qu’il a mis le feu !' },
+  { job: 'un pilote d’avion', punchline: 'Avoir la tête dans les nuages !' },
+  { job: 'un prof de maths', punchline: 'Ne plus pouvoir compter sur ses élèves !' },
+  { job: 'un pompier', punchline: 'Se faire virer parce qu’il a mis le feu !', difficulty: 'moyen' },
   { job: 'un peintre', punchline: 'Se retrouver au pied du mur sans pinceau !' },
-  { job: 'un pêcheur', punchline: 'Noyer le poisson quand on lui pose une question !' },
+  { job: 'un pêcheur', punchline: 'Noyer le poisson quand on l’interroge !' },
   { job: 'un photographe', punchline: 'Développer une allergie au flash !' },
-  { job: 'un musicien', punchline: 'Se faire chanter par son patron toute la journée !' },
-  { job: 'un cuisinier', punchline: 'Faire un four dès le premier service !' },
-  { job: 'un chauffeur de bus', punchline: 'Ne pas connaître son chemin sans GPS !' },
+  { job: 'un musicien', punchline: 'Se faire chanter par son patron !', difficulty: 'moyen' },
+  { job: 'un cuisinier', punchline: 'Faire un four dès le premier service !', difficulty: 'moyen' },
+  { job: 'un chauffeur de bus', punchline: 'Perdre le fil de sa ligne sans GPS !', difficulty: 'moyen' },
   { job: 'un couturier', punchline: 'Avoir un fil à la patte et perdre ses boutons !' },
-  { job: 'un juge', punchline: 'Ne pas savoir trancher pour choisir son dessert !' },
+  { job: 'un juge', punchline: 'Ne pas savoir trancher son steak !', difficulty: 'moyen' },
   { job: 'un banquier', punchline: 'Ne présenter aucun intérêt !' },
-  { job: 'un garagiste', punchline: 'Tomber en panne sèche sur l’autoroute des vacances !' },
-  { job: 'un poissonnier', punchline: 'Faire la queue dès 6h du matin !' },
-  { job: 'un astronaute', punchline: 'Être complètement à côté de la plaque et dans la lune !' },
-  { job: 'un sportif', punchline: 'Manquer d’air après trois marches d’escalier !' },
-  { job: 'un agriculteur', punchline: 'Ramasser un râteau à chaque bal de village !' },
-  { job: 'un pharmacien', punchline: 'Être malade comme un chien sans sirop sous la main !' },
-  { job: 'un architecte', punchline: 'Bâtir des châteaux en Espagne sans permis !' },
-  { job: 'un comptable', punchline: 'Perdre le fil de ses comptes dès la deuxième bière !' },
+  { job: 'un garagiste', punchline: 'Tomber en panne sèche sur l’autoroute !' },
+  { job: 'un poissonnier', punchline: 'Faire la queue dès 6h du matin !', difficulty: 'moyen' },
+  { job: 'un astronaute', punchline: 'Être complètement dans la lune !' },
+  { job: 'un sportif', punchline: 'Manquer d’air après trois marches !' },
+  { job: 'un agriculteur', punchline: 'Ramasser un râteau au bal du village !', difficulty: 'moyen' },
+  { job: 'un pharmacien', punchline: 'Être malade comme un chien sans sirop !' },
+  { job: 'un architecte', punchline: 'Bâtir des châteaux en Espagne sans permis !', difficulty: 'moyen' },
+  { job: 'un comptable', punchline: 'Perdre le fil de ses comptes dès la 2e bière !' },
   { job: 'un magicien', punchline: 'Disparaître au moment où arrive l’addition !' },
+  { job: 'un chasseur', punchline: 'Rater l’apéro et rentrer bredouille !', difficulty: 'moyen' },
+  { job: 'un vitrier', punchline: 'Ne pas voir le coup venir !', difficulty: 'moyen' },
+  { job: 'un cordonnier', punchline: 'Prendre ses jambes à son cou pieds nus !', difficulty: 'moyen' },
+  { job: 'un imprimeur', punchline: 'Manquer de caractère devant son chef !', difficulty: 'moyen' },
+  { job: 'un déménageur', punchline: 'Se faire mettre à la porte sans carton !', difficulty: 'moyen' },
+  { job: 'un barman', punchline: 'Être complètement pompette avec de l’eau plate !', difficulty: 'moyen' },
+  { job: 'un chauffeur de taxi', punchline: 'Se faire mener en bateau par son client !', difficulty: 'moyen' },
+  { job: 'un détective', punchline: 'Perdre la trace de ses propres clés !', difficulty: 'moyen' },
+  { job: 'un boulanger-pâtissier', punchline: 'Mettre la main à la pâte… et recevoir un pain !', difficulty: 'moyen' },
 ];
 
 function createSeededRng(seed: number): () => number {
@@ -1053,7 +844,7 @@ function pickDistinctIndices(
 ): number[] {
   const chosen: number[] = [];
   let guard = 0;
-  while (chosen.length < count && guard < poolLength * 8) {
+  while (chosen.length < count && guard < poolLength * 12) {
     guard++;
     const idx = Math.floor(rng() * poolLength);
     if (idx !== forbiddenIndex && !chosen.includes(idx)) {
@@ -1067,7 +858,7 @@ export function generateBlaguesTontonQuestions(): Question[] {
   const out: Question[] = [];
   let seq = 1;
 
-  // 1. All curated direct Blagues à Papa & Tonton
+  // 1. Handcrafted curated Blagues à Papa & Tonton
   for (const item of CURATED_BLAGUES_DATA) {
     if (new Set(item.options).size !== 4) continue;
     out.push({
@@ -1077,208 +868,126 @@ export function generateBlaguesTontonQuestions(): Question[] {
     });
   }
 
-  // 2. Direct Combles questions (one clean question per job)
   const rng = createSeededRng(19860401);
-  for (let i = 0; i < COMBLES_DATA.length; i++) {
-    const item = COMBLES_DATA[i];
-    const distractors = pickDistinctIndices(rng, COMBLES_DATA.length, 3, i).map(
-      (idx) => COMBLES_DATA[idx].punchline
-    );
-    if (distractors.length < 3) continue;
-    const opts: [string, string, string, string] = [
-      item.punchline,
-      distractors[0],
-      distractors[1],
-      distractors[2],
-    ];
-    if (new Set(opts).size !== 4) continue;
-    out.push({
-      id: `tonton-comble-direct-${seq++}`,
-      category: 'blagues_tonton',
-      subType: 'blague-comble',
-      theme: 'Les Combles des Métiers',
-      difficulty: 'facile',
-      prompt: `Quel est le comble pour ${item.job} ?`,
-      options: opts,
-      correctIndex: 0,
-      punchline: `Le comble pour ${item.job} : ${item.punchline}`,
-    });
-  }
 
-  // 3. Monsieur & Madame matching (~950 distinct combinations)
-  const seenMrMatch = new Set<string>();
-  let cMrMatch = 0;
+  // 2. Direct Setup -> Chute jokes (~1,450 distinct questions)
+  const seenDirect = new Set<string>();
+  let cDirect = 0;
   let guard = 0;
-  while (cMrMatch < 950 && guard < 35000) {
-    guard++;
-    const tIdx = Math.floor(rng() * MR_MME_DATA.length);
-    const target = MR_MME_DATA[tIdx];
-    const othersIdx = pickDistinctIndices(rng, MR_MME_DATA.length, 3, tIdx);
-    if (othersIdx.length < 3) continue;
-    const key = `${tIdx}|${othersIdx.slice().sort().join(',')}`;
-    if (seenMrMatch.has(key)) continue;
-    const opts: [string, string, string, string] = [
-      `${target.firstName} ${target.surname}`,
-      `${MR_MME_DATA[othersIdx[0]].firstName} ${MR_MME_DATA[othersIdx[0]].surname}`,
-      `${MR_MME_DATA[othersIdx[1]].firstName} ${MR_MME_DATA[othersIdx[1]].surname}`,
-      `${MR_MME_DATA[othersIdx[2]].firstName} ${MR_MME_DATA[othersIdx[2]].surname}`,
-    ];
-    if (new Set(opts).size !== 4) continue;
-    seenMrMatch.add(key);
-    cMrMatch++;
-    out.push({
-      id: `tonton-mrmatch-${seq++}`,
-      category: 'blagues_tonton',
-      subType: 'blague-mrmme',
-      theme: 'Monsieur & Madame',
-      difficulty: 'facile',
-      prompt: `Quel enfant « Monsieur et Madame » cache vraiment le jeu de mots « ${target.punMeaning} » ?`,
-      options: opts,
-      correctIndex: 0,
-      punchline: `« ${target.firstName} ${target.surname} » -> ${target.punMeaning} !`,
-    });
-  }
-
-  // 4. Spot the real Monsieur & Madame pun among 3 normal names (~700 distinct combinations)
-  const seenMrTrue = new Set<string>();
-  let cMrTrue = 0;
-  guard = 0;
-  while (cMrTrue < 700 && guard < 25000) {
-    guard++;
-    const target = MR_MME_DATA[Math.floor(rng() * MR_MME_DATA.length)];
-    const dIdx = pickDistinctIndices(rng, FAKE_MR_MME_NAMES.length, 3);
-    if (dIdx.length < 3) continue;
-    const wLabel = `${target.firstName} ${target.surname}`;
-    const opts: [string, string, string, string] = [
-      wLabel,
-      FAKE_MR_MME_NAMES[dIdx[0]],
-      FAKE_MR_MME_NAMES[dIdx[1]],
-      FAKE_MR_MME_NAMES[dIdx[2]],
-    ];
-    if (new Set(opts).size !== 4) continue;
-    const key = `${wLabel}|${dIdx.slice().sort().join(',')}`;
-    if (seenMrTrue.has(key)) continue;
-    seenMrTrue.add(key);
-    cMrTrue++;
-    out.push({
-      id: `tonton-mrtrue-${seq++}`,
-      category: 'blagues_tonton',
-      subType: 'blague-mrmme',
-      theme: 'Monsieur & Madame',
-      difficulty: 'facile',
-      prompt:
-        'Lequel de ces 4 noms « Monsieur & Madame » forme un VRAI calembour connu ?',
-      options: opts,
-      correctIndex: 0,
-      punchline: `« ${wLabel} » -> ${target.punMeaning} !`,
-    });
-  }
-
-  // 5. Find the right job for a given Comble punchline (~700 distinct combinations)
-  const seenCombleJob = new Set<string>();
-  let cCombleJob = 0;
-  guard = 0;
-  while (cCombleJob < 700 && guard < 25000) {
-    guard++;
-    const tIdx = Math.floor(rng() * COMBLES_DATA.length);
-    const target = COMBLES_DATA[tIdx];
-    const others = pickDistinctIndices(rng, COMBLES_DATA.length, 3, tIdx);
-    if (others.length < 3) continue;
-    const opts: [string, string, string, string] = [
-      target.job.charAt(0).toUpperCase() + target.job.slice(1),
-      COMBLES_DATA[others[0]].job.charAt(0).toUpperCase() +
-        COMBLES_DATA[others[0]].job.slice(1),
-      COMBLES_DATA[others[1]].job.charAt(0).toUpperCase() +
-        COMBLES_DATA[others[1]].job.slice(1),
-      COMBLES_DATA[others[2]].job.charAt(0).toUpperCase() +
-        COMBLES_DATA[others[2]].job.slice(1),
-    ];
-    if (new Set(opts).size !== 4) continue;
-    const key = `${tIdx}|${others.slice().sort().join(',')}`;
-    if (seenCombleJob.has(key)) continue;
-    seenCombleJob.add(key);
-    cCombleJob++;
-    out.push({
-      id: `tonton-comblejob-${seq++}`,
-      category: 'blagues_tonton',
-      subType: 'blague-comble',
-      theme: 'Les Combles des Métiers',
-      difficulty: 'moyen',
-      prompt: `À quel métier correspond le célèbre comble : « ${target.punchline} » ?`,
-      options: opts,
-      correctIndex: 0,
-      punchline: `C’est bien ${target.job} : ${target.punchline}`,
-    });
-  }
-
-  // 6. Match the right Setup -> Punchline joke pair (les 3 autres mélangent deux blagues !) (~950 questions)
-  const seenPair = new Set<string>();
-  let cPair = 0;
-  guard = 0;
-  while (cPair < 950 && guard < 40000) {
-    guard++;
-    const idx = pickDistinctIndices(rng, JOKE_PAIRS_DATA.length, 4);
-    if (idx.length < 4) continue;
-    const key = idx.slice().sort().join(',');
-    if (seenPair.has(key)) continue;
-    const j0 = JOKE_PAIRS_DATA[idx[0]];
-    const j1 = JOKE_PAIRS_DATA[idx[1]];
-    const j2 = JOKE_PAIRS_DATA[idx[2]];
-    const j3 = JOKE_PAIRS_DATA[idx[3]];
-    const opts: [string, string, string, string] = [
-      `${j0.setup} → ${j0.punchline}`,
-      `${j1.setup} → ${j2.punchline}`,
-      `${j2.setup} → ${j3.punchline}`,
-      `${j3.setup} → ${j1.punchline}`,
-    ];
-    if (new Set(opts).size !== 4) continue;
-    seenPair.add(key);
-    cPair++;
-    out.push({
-      id: `tonton-pair-${seq++}`,
-      category: 'blagues_tonton',
-      subType: 'blague-pair',
-      theme: 'Blagues à Papa · Qui va avec quoi ?',
-      difficulty: 'moyen',
-      prompt:
-        'Quelle paire « Devinette → Chute » correspond à une VRAIE blague à Papa (les 3 autres mélangent deux blagues) ?',
-      options: opts,
-      correctIndex: 0,
-      punchline: `${j0.setup} → ${j0.punchline} (${j0.note})`,
-    });
-  }
-
-  // 7. Match which setup ends with a given funny punchline (~450 questions)
-  const seenReverse = new Set<string>();
-  let cRev = 0;
-  guard = 0;
-  while (cRev < 450 && guard < 25000) {
+  while (cDirect < 1450 && guard < 45000) {
     guard++;
     const tIdx = Math.floor(rng() * JOKE_PAIRS_DATA.length);
     const target = JOKE_PAIRS_DATA[tIdx];
     const others = pickDistinctIndices(rng, JOKE_PAIRS_DATA.length, 3, tIdx);
     if (others.length < 3) continue;
     const opts: [string, string, string, string] = [
-      target.setup,
-      JOKE_PAIRS_DATA[others[0]].setup,
-      JOKE_PAIRS_DATA[others[1]].setup,
-      JOKE_PAIRS_DATA[others[2]].setup,
+      target.punchline,
+      JOKE_PAIRS_DATA[others[0]].punchline,
+      JOKE_PAIRS_DATA[others[1]].punchline,
+      JOKE_PAIRS_DATA[others[2]].punchline,
     ];
     if (new Set(opts).size !== 4) continue;
     const key = `${tIdx}|${others.slice().sort().join(',')}`;
-    if (seenReverse.has(key)) continue;
-    seenReverse.add(key);
-    cRev++;
+    if (seenDirect.has(key)) continue;
+    seenDirect.add(key);
+    cDirect++;
     out.push({
-      id: `tonton-rev-${seq++}`,
+      id: `tonton-papa-${seq++}`,
       category: 'blagues_tonton',
-      subType: 'blague-reverse',
-      theme: 'Blagues à Tonton · Retrouve la question !',
-      difficulty: 'moyen',
-      prompt: `Quelle devinette de Tonton se termine par la chute : « ${target.punchline} » ?`,
+      subType: 'blague-papa',
+      theme: 'Blagues à Papa & Chutes',
+      difficulty: target.difficulty ?? (cDirect % 3 === 0 ? 'moyen' : 'facile'),
+      prompt: target.setup,
       options: opts,
       correctIndex: 0,
-      punchline: `${target.setup} → ${target.punchline}`,
+      punchline: `${target.punchline} — ${target.note}`,
+    });
+  }
+
+  // 3. Monsieur & Madame Setup -> Child Name Punchline (~1,200 questions)
+  const seenMr = new Set<string>();
+  let cMr = 0;
+  guard = 0;
+  while (cMr < 1200 && guard < 40000) {
+    guard++;
+    const tIdx = Math.floor(rng() * MR_MME_DATA.length);
+    const target = MR_MME_DATA[tIdx];
+    const pool =
+      target.gender === 'M'
+        ? DECOY_FIRSTNAMES_M
+        : target.gender === 'F'
+          ? DECOY_FIRSTNAMES_F
+          : DECOY_FIRSTNAMES_PL;
+    const cleanPool = pool.filter(
+      (f) => f.toLowerCase() !== target.firstName.toLowerCase()
+    );
+    const dIdx = pickDistinctIndices(rng, cleanPool.length, 3);
+    if (dIdx.length < 3) continue;
+
+    const correctName = `${target.firstName} ${target.surname}`;
+    const opts: [string, string, string, string] = [
+      correctName,
+      `${cleanPool[dIdx[0]]} ${target.surname}`,
+      `${cleanPool[dIdx[1]]} ${target.surname}`,
+      `${cleanPool[dIdx[2]]} ${target.surname}`,
+    ];
+    if (new Set(opts).size !== 4) continue;
+    const key = `${tIdx}|${dIdx.slice().sort().join(',')}`;
+    if (seenMr.has(key)) continue;
+    seenMr.add(key);
+    cMr++;
+
+    const pronounVerb =
+      target.gender === 'M'
+        ? 'Comment s’appelle-t-il ?'
+        : target.gender === 'F'
+          ? 'Comment s’appelle-t-elle ?'
+          : 'Comment s’appellent-ils ?';
+
+    out.push({
+      id: `tonton-mrmme-${seq++}`,
+      category: 'blagues_tonton',
+      subType: 'blague-mrmme',
+      theme: 'Monsieur & Madame',
+      difficulty: cMr % 2 === 0 ? 'moyen' : 'facile',
+      prompt: `M. et Mme ${target.surname} ont ${target.childLabel}. ${pronounVerb}`,
+      options: opts,
+      correctIndex: 0,
+      punchline: `« ${correctName} » → ${target.punMeaning} !`,
+    });
+  }
+
+  // 4. Direct Comble Setup -> Funny Punchline (~950 questions)
+  const seenComble = new Set<string>();
+  let cComble = 0;
+  guard = 0;
+  while (cComble < 950 && guard < 35000) {
+    guard++;
+    const tIdx = Math.floor(rng() * COMBLES_DATA.length);
+    const target = COMBLES_DATA[tIdx];
+    const others = pickDistinctIndices(rng, COMBLES_DATA.length, 3, tIdx);
+    if (others.length < 3) continue;
+    const opts: [string, string, string, string] = [
+      target.punchline,
+      COMBLES_DATA[others[0]].punchline,
+      COMBLES_DATA[others[1]].punchline,
+      COMBLES_DATA[others[2]].punchline,
+    ];
+    if (new Set(opts).size !== 4) continue;
+    const key = `${tIdx}|${others.slice().sort().join(',')}`;
+    if (seenComble.has(key)) continue;
+    seenComble.add(key);
+    cComble++;
+    out.push({
+      id: `tonton-comble-${seq++}`,
+      category: 'blagues_tonton',
+      subType: 'blague-comble',
+      theme: 'Les Combles des Métiers',
+      difficulty: target.difficulty ?? (cComble % 2 === 0 ? 'moyen' : 'facile'),
+      prompt: `Quel est le comble pour ${target.job} ?`,
+      options: opts,
+      correctIndex: 0,
+      punchline: `Le comble pour ${target.job} : ${target.punchline}`,
     });
   }
 
