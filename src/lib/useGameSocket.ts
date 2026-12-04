@@ -53,6 +53,8 @@ export function useGameSocket() {
   const manualExitRef = useRef(false);
 
   const [connected, setConnected] = useState(false);
+  const [serverUnreachable, setServerUnreachable] = useState(false);
+  const failedAttemptsRef = useRef(0);
   const [role, setRole] = useState<SessionRole>('none');
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [roomState, setRoomState] = useState<RoomPublicState | null>(null);
@@ -82,6 +84,8 @@ export function useGameSocket() {
     wsRef.current = ws;
 
     ws.onopen = () => {
+      failedAttemptsRef.current = 0;
+      setServerUnreachable(false);
       setConnected(true);
       setErrorMessage(null);
 
@@ -192,7 +196,14 @@ export function useGameSocket() {
     ws.onclose = () => {
       setConnected(false);
       wsRef.current = null;
-      if (!manualExitRef.current) {
+      failedAttemptsRef.current += 1;
+      const isStaticHost =
+        typeof window !== 'undefined' &&
+        window.location.hostname.endsWith('github.io');
+      if (isStaticHost || failedAttemptsRef.current >= 2) {
+        setServerUnreachable(true);
+      }
+      if (!manualExitRef.current && !isStaticHost) {
         reconnectTimerRef.current = window.setTimeout(() => {
           connect();
         }, 1200);
@@ -248,6 +259,7 @@ export function useGameSocket() {
 
   return {
     connected,
+    serverUnreachable,
     role,
     playerId,
     roomState,

@@ -28,6 +28,7 @@ import { QrScannerModal } from './QrScannerModal';
 interface LandingScreenProps {
   initialRoomCode?: string;
   connected: boolean;
+  serverUnreachable?: boolean;
   errorMessage: string | null;
   muted: boolean;
   onToggleMute: () => void;
@@ -49,10 +50,10 @@ const HUMOUR_CATEGORIES: CategoryId[] = [
 const SAVOIR_CATEGORIES: CategoryId[] = ['culture_g', 'faits_insolites', 'histoire_geo'];
 const POP_CATEGORIES: CategoryId[] = ['pop_culture', 'musique', 'sport_jeux', 'replique_culte'];
 
-const HERO_IMG_URL = '/src/assets/images/hero_barakquiz_wtf_1796375608115.jpg';
-const MODE_QUITTE_IMG_URL = '/src/assets/images/mode_quitte_double_1796375608103.jpg';
-const MODE_MORT_IMG_URL = '/src/assets/images/mode_mort_subite_1796375608795.jpg';
-const MODE_POT_IMG_URL = '/src/assets/images/mode_subsidiaire_pot_1796375608652.jpg';
+const HERO_IMG_URL = './src/assets/images/hero_barakquiz_wtf_1796375608115.jpg';
+const MODE_QUITTE_IMG_URL = './src/assets/images/mode_quitte_double_1796375608103.jpg';
+const MODE_MORT_IMG_URL = './src/assets/images/mode_mort_subite_1796375608795.jpg';
+const MODE_POT_IMG_URL = './src/assets/images/mode_subsidiaire_pot_1796375608652.jpg';
 
 const SCALE_PREVIEW_ROWS: Record<
   ScalePreviewScenario,
@@ -133,6 +134,7 @@ function KermesseBuntingDivider() {
 export function LandingScreen({
   initialRoomCode = '',
   connected,
+  serverUnreachable = false,
   errorMessage,
   muted,
   onToggleMute,
@@ -170,14 +172,22 @@ export function LandingScreen({
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/catalog')
+    fetch('./api/catalog')
       .then((res) => (res.ok ? (res.json() as Promise<CatalogSummary>) : null))
+      .then((data) => data ?? fetch('./catalog.json').then((r) => (r.ok ? (r.json() as Promise<CatalogSummary>) : null)))
       .then((data) => {
         if (!cancelled && data) {
           setCatalog(data);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        fetch('./catalog.json')
+          .then((r) => (r.ok ? (r.json() as Promise<CatalogSummary>) : null))
+          .then((data) => {
+            if (!cancelled && data) setCatalog(data);
+          })
+          .catch(() => {});
+      });
     return () => {
       cancelled = true;
     };
@@ -217,11 +227,11 @@ export function LandingScreen({
       <header className="border-b border-slate-800/80 bg-[#0B1120]/90 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 lg:gap-8">
           <a
-            href="/"
+            href="./"
             className="flex items-center gap-2.5 min-w-0 font-display text-base sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0"
           >
             <img
-              src="/src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+              src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
               alt="Oufti BarakQuiz"
               referrerPolicy="no-referrer"
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover border border-slate-700/80 shrink-0"
@@ -304,9 +314,25 @@ export function LandingScreen({
                     S’asseoir à une table
                   </h2>
                   <span className="text-xs text-slate-400">
-                    {connected ? 'Serveur en ligne' : 'Connexion en cours...'}
+                    {connected
+                      ? 'Serveur en ligne'
+                      : serverUnreachable
+                        ? 'Mode vitrine (sans serveur)'
+                        : 'Connexion en cours...'}
                   </span>
                 </div>
+
+                {!connected && serverUnreachable && (
+                  <div
+                    role="status"
+                    className="mb-4 px-4 py-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-xs leading-relaxed"
+                  >
+                    <strong>Serveur temps réel non détecté :</strong> sur GitHub Pages (hébergement
+                    statique), tu peux parcourir tout le catalogue de questions ci-dessous. Pour
+                    créer une table multijoueur en direct, ouvre l’URL d’application hébergée ou
+                    lance <code className="font-mono text-amber-100">npm start</code>.
+                  </div>
+                )}
 
                 {errorMessage && (
                   <div

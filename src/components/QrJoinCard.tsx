@@ -9,8 +9,8 @@ export function QrJoinCard({ roomCode }: { roomCode: string }) {
 
   const joinUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/?room=${roomCode}`
-      : `/?room=${roomCode}`;
+      ? `${window.location.origin}${window.location.pathname}?room=${roomCode}`
+      : `./?room=${roomCode}`;
 
   useEffect(() => {
     let active = true;

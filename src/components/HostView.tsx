@@ -148,7 +148,7 @@ export function HostView({
   useEffect(() => {
     if (roomState.phase !== 'LOBBY') return;
     let cancelled = false;
-    fetch('/api/catalog')
+    fetch('./api/catalog')
       .then((res) => (res.ok ? (res.json() as Promise<CatalogSummary>) : null))
       .then((data) => {
         if (!cancelled && data) {
@@ -382,7 +382,7 @@ export function HostView({
         <header className="w-full max-w-7xl mx-auto px-4 sm:px-10 pt-3 sm:pt-4 pb-1 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <img
-              src="/src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+              src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
               alt="Oufti BarakQuiz"
               referrerPolicy="no-referrer"
               className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-slate-700/80 shrink-0"
@@ -1235,7 +1235,7 @@ export function HostView({
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 sm:gap-6">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <img
-              src="/src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+              src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
               alt="Oufti BarakQuiz"
               referrerPolicy="no-referrer"
               className="w-8 h-8 rounded-xl object-cover border border-slate-700/80 shrink-0"

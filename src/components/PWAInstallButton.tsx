@@ -55,7 +55,7 @@ export function PWAInstallButton({
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <img
-                  src="/src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+                  src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
                   alt="Icône Oufti BarakQuiz"
                   referrerPolicy="no-referrer"
                   className="w-12 h-12 rounded-2xl object-cover border border-slate-700 shrink-0"

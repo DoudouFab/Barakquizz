@@ -29,6 +29,7 @@ export default function App() {
 
   const {
     connected,
+    serverUnreachable,
     role,
     playerId,
     roomState,
@@ -91,6 +92,7 @@ export default function App() {
       <LandingScreen
         initialRoomCode={initialRoomCode}
         connected={connected}
+        serverUnreachable={serverUnreachable}
         errorMessage={errorMessage}
         muted={muted}
         onToggleMute={handleToggleMute}
