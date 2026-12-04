@@ -13,4 +13,5 @@ fs.writeFileSync(
   JSON.stringify(summary),
   'utf8'
 );
+fs.writeFileSync(path.join(distDir, '.nojekyll'), '', 'utf8');
 console.log(`[ApéroQuiz] Static catalog.json emitted (${summary.totalCount} questions).`);
