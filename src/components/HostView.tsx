@@ -86,6 +86,7 @@ import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { ModeRulesModal } from './ModeRulesModal';
 import { PlayerAvatar } from './PlayerAvatar';
+import { PodiumReviewSection } from './PodiumReviewSection';
 import { PWAInstallButton } from './PWAInstallButton';
 import { QrJoinCard } from './QrJoinCard';
 import { FloatingReactions } from './Reactions';
@@ -472,6 +473,21 @@ export function HostView({
                 </div>
               )}
 
+              {roomState.specialRound === 'sudden_death' && (
+                <div className="mt-4 px-5 py-2.5 rounded-2xl bg-rose-500/15 border border-rose-400/60 text-rose-200 text-sm sm:text-base font-bold">
+                  Manche Mort Subite · Une erreur élimine ({activeSurvivors.length} survivants en lice)
+                </div>
+              )}
+
+              {roomState.specialRound === 'normal' &&
+                (roomState.settings.betModeEnabled ||
+                  roomState.settings.subsidiaryEnabled ||
+                  roomState.settings.suddenDeathEnabled) && (
+                  <div className="mt-4 px-4 py-1.5 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-300 text-xs sm:text-sm font-semibold">
+                    Manche classique · Règles de base
+                  </div>
+                )}
+
               <h1 className="font-display text-4xl sm:text-6xl font-extrabold text-white mt-4 max-w-3xl leading-tight">
                 {activeCatMeta?.label ?? 'Question spéciale de la table'}
               </h1>
@@ -488,10 +504,10 @@ export function HostView({
                 </p>
               )}
 
-              {roomState.settings.betModeEnabled && !roomState.isSubsidiary && (
+              {roomState.specialRound === 'bet' && (
                 <div className="mt-6 w-full max-w-xl bg-amber-400/10 border border-amber-400/50 rounded-2xl p-5 space-y-2">
                   <p className="font-display text-lg font-extrabold text-amber-300">
-                    Pari : Normal (x1) ou Quitte ou Double (x2) ?
+                    Manche Pari : Normal (x1) ou Quitte ou Double (x2) ?
                   </p>
                   <p className="text-xs sm:text-sm text-slate-300">
                     Mise sur ton téléphone avant le départ · {betLockedCount} /{' '}
@@ -549,7 +565,7 @@ export function HostView({
                   </div>
                 </div>
               ) : (
-                !roomState.settings.betModeEnabled && (
+                roomState.specialRound !== 'bet' && (
                   <p className="mt-4 text-slate-400 text-lg">À vos téléphones...</p>
                 )
               )}
@@ -580,6 +596,16 @@ export function HostView({
                         </span>
                       </>
                     )}
+                    {roomState.specialRound === 'bet' && (
+                      <>
+                        <span className="mx-2.5 text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-amber-300 font-bold">
+                          Quitte ou Double
+                        </span>
+                      </>
+                    )}
                     {roomState.isSubsidiary && (
                       <>
                         <span className="mx-2.5 text-slate-600" aria-hidden="true">
@@ -590,13 +616,13 @@ export function HostView({
                         </span>
                       </>
                     )}
-                    {roomState.settings.suddenDeathEnabled && (
+                    {roomState.specialRound === 'sudden_death' && (
                       <>
                         <span className="mx-2.5 text-slate-600" aria-hidden="true">
                           ·
                         </span>
-                        <span className="text-rose-300 font-semibold tabular-nums">
-                          {activeSurvivors.length} survivants
+                        <span className="text-rose-300 font-bold tabular-nums">
+                          Mort Subite · {activeSurvivors.length} survivants
                         </span>
                       </>
                     )}
@@ -765,7 +791,7 @@ export function HostView({
                     </div>
                   )}
 
-                  {roomState.settings.suddenDeathEnabled && (
+                  {roomState.revealStats.isSuddenDeath && (
                     <div className="mt-4 px-4 py-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-sm">
                       {roomState.revealStats.repechage ? (
                         <p className="text-amber-300 font-semibold">
@@ -1260,6 +1286,13 @@ export function HostView({
                   </button>
                 )}
               </div>
+
+              {roomState.podiumQuestions && roomState.podiumQuestions.length > 0 && (
+                <PodiumReviewSection
+                  questions={roomState.podiumQuestions}
+                  isHostView
+                />
+              )}
             </div>
           )}
         </main>
@@ -1774,13 +1807,18 @@ export function HostView({
                 {/* Special Game Modes */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-400">
-                      Modes spéciaux (cumulables)
-                    </span>
+                    <div>
+                      <span className="text-xs font-medium text-slate-400 block">
+                        Modes spéciaux (cumulables)
+                      </span>
+                      <span className="text-[11px] text-emerald-300/90">
+                        70 à 80 % des questions restent en règles de base (~20–30 % de manches spéciales)
+                      </span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setRulesModalOpen(true)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 hover:text-amber-300 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 hover:text-amber-300 cursor-pointer shrink-0"
                     >
                       <HelpCircle className="w-3.5 h-3.5" />
                       <span>Voir le détail</span>

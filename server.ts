@@ -12,6 +12,8 @@ import {
   type DifficultyFilter,
   type GamePhase,
   type Player,
+  type PlayerAnswerRecord,
+  type PodiumQuestionRecap,
   type Question,
   type ReadyMode,
   type RevealStats,
@@ -19,6 +21,7 @@ import {
   type RoomSettings,
   type ScoringMode,
   type ServerMessage,
+  type SpecialRoundType,
   type TeamId,
 } from './shared/types.ts';
 import {
@@ -26,6 +29,7 @@ import {
   inferQuestionTheme,
   selectQuestionsForGame,
 } from './shared/questionEngine.ts';
+import { buildSpecialRoundSchedule } from './shared/specialRounds.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -37,6 +41,7 @@ interface ServerPlayer extends Player {
   token: string;
   socket: WebSocket | null;
   answerTimestamp: number | null;
+  answerHistory: PlayerAnswerRecord[];
 }
 
 interface ServerRoom {
@@ -48,6 +53,7 @@ interface ServerRoom {
   players: Map<string, ServerPlayer>;
   customQuestions: Question[];
   gameQuestions: Question[];
+  specialSchedule: SpecialRoundType[];
   subsidiaryIndices: Set<number>;
   usedQuestionIds: Set<string>;
   currentQuestionIndex: number;
@@ -161,6 +167,40 @@ function syncRoomTeams(room: ServerRoom) {
   }
 }
 
+function getRoomSpecialRound(
+  room: ServerRoom,
+  index = room.currentQuestionIndex
+): SpecialRoundType {
+  if (index < 0 || index >= room.specialSchedule.length) {
+    return 'normal';
+  }
+  return room.specialSchedule[index];
+}
+
+function buildPodiumQuestions(room: ServerRoom): PodiumQuestionRecap[] {
+  const playedCount = Math.min(
+    room.gameQuestions.length,
+    Math.max(0, room.currentQuestionIndex + 1)
+  );
+  const recap: PodiumQuestionRecap[] = [];
+  for (let i = 0; i < playedCount; i++) {
+    const q = room.gameQuestions[i];
+    if (!q) continue;
+    recap.push({
+      index: i,
+      id: q.id,
+      category: q.category,
+      theme: q.theme ?? inferQuestionTheme(q),
+      prompt: q.prompt,
+      options: q.options,
+      correctIndex: q.correctIndex,
+      punchline: q.punchline,
+      specialRound: getRoomSpecialRound(room, i),
+    });
+  }
+  return recap;
+}
+
 function toPublicPlayers(
   room: ServerRoom,
   viewerPlayerId: string | null
@@ -171,6 +211,8 @@ function toPublicPlayers(
   const list = Array.from(room.players.values()).map((p) => {
     const isSelf = viewerPlayerId !== null && p.id === viewerPlayerId;
     const canSeeScore = !hideOtherScores || isSelf;
+    const includeHistory =
+      room.phase === 'PODIUM' && (isSelf || viewerPlayerId === null);
 
     return {
       id: p.id,
@@ -202,6 +244,7 @@ function toPublicPlayers(
           ? p.eliminatedOptionsCurrent
           : [],
       connected: p.connected,
+      ...(includeHistory ? { answerHistory: p.answerHistory } : {}),
     };
   });
 
@@ -233,14 +276,9 @@ function buildPublicState(
       ? room.gameQuestions[room.currentQuestionIndex]
       : null;
 
-  const isDoublePoints =
-    room.settings.doublePointsLastRound &&
-    room.gameQuestions.length > 1 &&
-    room.currentQuestionIndex === room.gameQuestions.length - 1;
-
-  const isSubsidiary =
-    room.currentQuestionIndex >= 0 &&
-    room.subsidiaryIndices.has(room.currentQuestionIndex);
+  const specialRound = getRoomSpecialRound(room);
+  const isDoublePoints = specialRound === 'double';
+  const isSubsidiary = specialRound === 'subsidiary';
 
   const hidePromptAndDifficulty = room.phase === 'QUESTION_INTRO';
 
@@ -253,6 +291,7 @@ function buildPublicState(
     customQuestions: room.customQuestions,
     currentQuestionIndex: room.currentQuestionIndex,
     totalQuestions: room.gameQuestions.length,
+    specialRound,
     isDoublePoints,
     isSubsidiary,
     currentQuestion: activeQuestion
@@ -276,6 +315,8 @@ function buildPublicState(
     phaseEndsAt: room.phaseEndsAt,
     autoAdvancePaused: room.autoAdvancePaused,
     revealStats: room.revealStats,
+    podiumQuestions:
+      room.phase === 'PODIUM' ? buildPodiumQuestions(room) : null,
     serverNow: Date.now(),
   };
 }
@@ -326,8 +367,8 @@ function maybeStartFromIntroIfAllReady(room: ServerRoom) {
     return;
   }
 
-  const isSubsidiary = room.subsidiaryIndices.has(room.currentQuestionIndex);
-  if (room.settings.betModeEnabled && !isSubsidiary) {
+  const specialRound = getRoomSpecialRound(room);
+  if (specialRound === 'bet') {
     if (connectedActive.every((p) => p.betLocked)) {
       clearRoomTimer(room);
       room.phaseTimer = setTimeout(() => {
@@ -345,9 +386,8 @@ function startQuestionIntro(room: ServerRoom) {
   room.autoAdvancePaused = false;
 
   const waitForReady = room.settings.readyMode === 'every_question';
-  const isSubsidiary = room.subsidiaryIndices.has(room.currentQuestionIndex);
-  const introDurationMs =
-    room.settings.betModeEnabled && !isSubsidiary ? 7000 : 2400;
+  const specialRound = getRoomSpecialRound(room);
+  const introDurationMs = specialRound === 'bet' ? 7000 : 2400;
 
   room.phaseEndsAt = waitForReady ? null : Date.now() + introDurationMs;
 
@@ -419,12 +459,11 @@ function revealQuestion(room: ServerRoom) {
       ? room.settings.timePerQuestion * 1000 + room.questionExtraMs
       : 60000;
   const startedAt = room.questionStartedAt ?? Date.now() - durationMs;
-  const isSubsidiary = room.subsidiaryIndices.has(room.currentQuestionIndex);
-  const isDoublePoints =
-    !isSubsidiary &&
-    room.settings.doublePointsLastRound &&
-    room.gameQuestions.length > 1 &&
-    room.currentQuestionIndex === room.gameQuestions.length - 1;
+  const specialRound = getRoomSpecialRound(room);
+  const isSubsidiary = specialRound === 'subsidiary';
+  const isDoublePoints = specialRound === 'double';
+  const isBetRound = specialRound === 'bet';
+  const isSuddenDeath = specialRound === 'sudden_death';
 
   const optionCounts: number[] = question.options.map(() => 0);
   for (const player of room.players.values()) {
@@ -524,8 +563,7 @@ function revealQuestion(room: ServerRoom) {
   } else {
     for (const player of activePlayers) {
       const rank = correctRankMap.get(player.id);
-      const betMultiplier =
-        room.settings.betModeEnabled && player.betDouble ? 2 : 1;
+      const betMultiplier = isBetRound && player.betDouble ? 2 : 1;
       const multiplier = (isDoublePoints ? 2 : 1) * betMultiplier;
 
       if (rank !== undefined) {
@@ -569,7 +607,7 @@ function revealQuestion(room: ServerRoom) {
         someoneFailed = true;
         player.streak = 0;
         let penalty = room.settings.scoringMode === 'apero_speed' ? -500 : 0;
-        if (room.settings.betModeEnabled && player.betDouble) {
+        if (isBetRound && player.betDouble) {
           penalty = room.settings.scoringMode === 'apero_speed' ? -1000 : -500;
         }
         if (player.activeShieldCurrent) {
@@ -582,7 +620,7 @@ function revealQuestion(room: ServerRoom) {
         someoneFailed = true;
         player.streak = 0;
         let penalty = 0;
-        if (room.settings.betModeEnabled && player.betDouble) {
+        if (isBetRound && player.betDouble) {
           penalty = room.settings.scoringMode === 'apero_speed' ? -1000 : -500;
         }
         if (player.activeShieldCurrent) {
@@ -595,10 +633,10 @@ function revealQuestion(room: ServerRoom) {
     }
   }
 
-  // Sudden Death elimination check (Bouclier protects for this round!)
+  // Sudden Death elimination check (only on scheduled Sudden Death rounds; Bouclier protects!)
   const eliminatedNames: string[] = [];
   let repechage = false;
-  if (room.settings.suddenDeathEnabled && activePlayers.length >= 2) {
+  if (isSuddenDeath && activePlayers.length >= 2) {
     const failedSurvivors = activePlayers.filter((p) => {
       if (p.activeShieldCurrent) return false;
       return isSubsidiary ? p.lastAnswerCorrect === false : p.lastAnswerCorrect !== true;
@@ -613,6 +651,25 @@ function revealQuestion(room: ServerRoom) {
         p.eliminatedAtQuestion = room.currentQuestionIndex;
         eliminatedNames.push(p.name);
       }
+    }
+  }
+
+  // Record each player's answer for the end-of-game Podium Q&A review
+  for (const player of room.players.values()) {
+    const record: PlayerAnswerRecord = {
+      questionIndex: room.currentQuestionIndex,
+      answerIndex: player.lastAnswerIndex,
+      correct: player.lastAnswerCorrect,
+      passed: player.passedSubsidiary,
+      pointsEarned: player.lastPointsEarned,
+    };
+    const existingIdx = player.answerHistory.findIndex(
+      (r) => r.questionIndex === room.currentQuestionIndex
+    );
+    if (existingIdx >= 0) {
+      player.answerHistory[existingIdx] = record;
+    } else {
+      player.answerHistory.push(record);
     }
   }
 
@@ -632,6 +689,7 @@ function revealQuestion(room: ServerRoom) {
     lastCorrectPlayerName,
     partyGage,
     isSubsidiary,
+    isSuddenDeath,
     subsidiaryPot,
     subsidiaryWinnersCount,
     subsidiaryBaseShare,
@@ -805,6 +863,7 @@ async function bootstrap() {
             players: new Map(),
             customQuestions: [],
             gameQuestions: [],
+            specialSchedule: [],
             subsidiaryIndices: new Set(),
             usedQuestionIds: new Set(),
             currentQuestionIndex: -1,
@@ -901,6 +960,7 @@ async function bootstrap() {
             connected: true,
             socket: ws,
             answerTimestamp: null,
+            answerHistory: [],
           };
 
           room.players.set(playerId, player);
@@ -1077,8 +1137,7 @@ async function bootstrap() {
           if (meta.role !== 'player' || !meta.roomCode || !meta.playerId) return;
           const room = rooms.get(meta.roomCode);
           if (!room || room.phase !== 'QUESTION_INTRO') return;
-          if (!room.settings.betModeEnabled) return;
-          if (room.subsidiaryIndices.has(room.currentQuestionIndex)) return;
+          if (getRoomSpecialRound(room) !== 'bet') return;
           const player = room.players.get(meta.playerId);
           if (!player || player.eliminated) return;
           player.betDouble = Boolean(msg.double);
@@ -1267,14 +1326,13 @@ async function bootstrap() {
             }
           }
 
-          // Mark periodic Subsidiary questions (~every 4th round starting Q4, or middle round for short games)
-          const subIndices = new Set<number>();
-          if (room.settings.subsidiaryEnabled && picked.length >= 4) {
-            for (let i = 3; i < picked.length; i += 4) {
-              subIndices.add(i);
-            }
-          }
-          room.subsidiaryIndices = subIndices;
+          const schedule = buildSpecialRoundSchedule(picked.length, room.settings);
+          room.specialSchedule = schedule;
+          room.subsidiaryIndices = new Set(
+            schedule
+              .map((mode, idx) => (mode === 'subsidiary' ? idx : -1))
+              .filter((idx) => idx >= 0)
+          );
 
           for (const p of room.players.values()) {
             p.score = 0;
@@ -1293,6 +1351,7 @@ async function bootstrap() {
             p.activeShieldCurrent = false;
             p.eliminatedOptionsCurrent = [];
             p.answerTimestamp = null;
+            p.answerHistory = [];
           }
 
           room.gameQuestions = picked;
@@ -1392,6 +1451,7 @@ async function bootstrap() {
           room.phase = 'LOBBY';
           room.currentQuestionIndex = -1;
           room.gameQuestions = [];
+          room.specialSchedule = [];
           room.subsidiaryIndices = new Set();
           room.revealStats = null;
           room.questionStartedAt = null;
@@ -1417,6 +1477,7 @@ async function bootstrap() {
             p.activeShieldCurrent = false;
             p.eliminatedOptionsCurrent = [];
             p.answerTimestamp = null;
+            p.answerHistory = [];
           }
 
           broadcastRoomState(room);

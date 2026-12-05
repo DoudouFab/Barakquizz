@@ -71,6 +71,33 @@ export type GamePhase =
 
 export type ScoringMode = 'apero_speed' | 'classic';
 
+export type SpecialRoundType =
+  | 'normal'
+  | 'bet'
+  | 'subsidiary'
+  | 'sudden_death'
+  | 'double';
+
+export interface PlayerAnswerRecord {
+  questionIndex: number;
+  answerIndex: number | null;
+  correct: boolean | null;
+  passed: boolean;
+  pointsEarned: number;
+}
+
+export interface PodiumQuestionRecap {
+  index: number;
+  id: string;
+  category: CategoryId;
+  theme: string;
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+  punchline: string;
+  specialRound: SpecialRoundType;
+}
+
 export type TeamId = 'diables' | 'frites' | 'trappistes' | 'barakis';
 
 export interface TeamMeta {
@@ -163,6 +190,7 @@ export interface Player {
   activeShieldCurrent: boolean;
   eliminatedOptionsCurrent: number[];
   connected: boolean;
+  answerHistory?: PlayerAnswerRecord[];
 }
 
 export interface ReactionEvent {
@@ -183,6 +211,7 @@ export interface RevealStats {
   lastCorrectPlayerName: string | null;
   partyGage: string | null;
   isSubsidiary: boolean;
+  isSuddenDeath?: boolean;
   subsidiaryPot: number;
   subsidiaryWinnersCount: number;
   subsidiaryBaseShare: number;
@@ -202,6 +231,7 @@ export interface RoomPublicState {
   customQuestions: Question[];
   currentQuestionIndex: number;
   totalQuestions: number;
+  specialRound: SpecialRoundType;
   isDoublePoints: boolean;
   isSubsidiary: boolean;
   currentQuestion: PublicQuestion | null;
@@ -210,6 +240,7 @@ export interface RoomPublicState {
   phaseEndsAt: number | null;
   autoAdvancePaused: boolean;
   revealStats: RevealStats | null;
+  podiumQuestions?: PodiumQuestionRecap[] | null;
   serverNow: number;
 }
 

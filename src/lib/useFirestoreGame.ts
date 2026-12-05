@@ -21,6 +21,8 @@ import {
   type DifficultyFilter,
   type GamePhase,
   type Player,
+  type PlayerAnswerRecord,
+  type PodiumQuestionRecap,
   type PublicQuestion,
   type Question,
   type ReactionEvent,
@@ -29,8 +31,10 @@ import {
   type RoomPublicState,
   type RoomSettings,
   type ScoringMode,
+  type SpecialRoundType,
   type TeamId,
 } from '../../shared/types';
+import { buildSpecialRoundSchedule } from '../../shared/specialRounds';
 import {
   auth,
   BLUEPRINT_LIMITS,
@@ -55,6 +59,7 @@ interface FirestorePlayerRecord extends Player {
   answerAtMs: number | null;
   joker5050RequestedQuestion: number | null;
   jokerShieldRequestedQuestion: number | null;
+  answerHistory?: PlayerAnswerRecord[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -69,6 +74,7 @@ interface FirestoreRoomDoc {
   customQuestions: Question[];
   currentQuestionIndex: number;
   totalQuestions: number;
+  specialRound: SpecialRoundType;
   isDoublePoints: boolean;
   isSubsidiary: boolean;
   currentQuestion: PublicQuestion | null;
@@ -77,6 +83,7 @@ interface FirestoreRoomDoc {
   phaseEndsAt: number | null;
   autoAdvancePaused: boolean;
   revealStats: RevealStats | null;
+  podiumQuestions?: PodiumQuestionRecap[] | null;
   standings: Player[];
   hostNow: number;
 }
@@ -261,6 +268,31 @@ function buildPublicStandings(
   return list.sort((a, b) => b.score - a.score);
 }
 
+function buildPodiumQuestionsList(
+  questions: Question[],
+  schedule: SpecialRoundType[],
+  lastPlayedIndex: number
+): PodiumQuestionRecap[] {
+  const playedCount = Math.min(questions.length, Math.max(0, lastPlayedIndex + 1));
+  const out: PodiumQuestionRecap[] = [];
+  for (let i = 0; i < playedCount; i++) {
+    const q = questions[i];
+    if (!q) continue;
+    out.push({
+      index: i,
+      id: q.id,
+      category: q.category,
+      theme: q.theme || 'Thème Apéro',
+      prompt: q.prompt,
+      options: [q.options[0], q.options[1], q.options[2], q.options[3]],
+      correctIndex: q.correctIndex,
+      punchline: q.punchline,
+      specialRound: schedule[i] ?? 'normal',
+    });
+  }
+  return out;
+}
+
 function toRoomPublicState(
   room: FirestoreRoomDoc,
   playersForViewer: Player[]
@@ -274,6 +306,7 @@ function toRoomPublicState(
     customQuestions: room.customQuestions,
     currentQuestionIndex: room.currentQuestionIndex,
     totalQuestions: room.totalQuestions,
+    specialRound: room.specialRound ?? 'normal',
     isDoublePoints: room.isDoublePoints,
     isSubsidiary: room.isSubsidiary,
     currentQuestion: room.currentQuestion,
@@ -282,6 +315,7 @@ function toRoomPublicState(
     phaseEndsAt: room.phaseEndsAt,
     autoAdvancePaused: room.autoAdvancePaused,
     revealStats: room.revealStats,
+    podiumQuestions: room.phase === 'PODIUM' ? (room.podiumQuestions ?? null) : null,
     serverNow: room.hostNow || Date.now(),
   };
 }
@@ -303,6 +337,7 @@ export function useFirestoreGame() {
   const roomDocRef = useRef<FirestoreRoomDoc | null>(null);
   const hostPlayersRef = useRef<FirestorePlayerRecord[]>([]);
   const gameQuestionsRef = useRef<Question[]>([]);
+  const specialScheduleRef = useRef<SpecialRoundType[]>([]);
   const subsidiaryIndicesRef = useRef<Set<number>>(new Set());
   const usedQuestionIdsRef = useRef<Set<string>>(new Set());
   const recentHistoryRef = useRef<string[]>([]);
@@ -359,8 +394,10 @@ export function useFirestoreGame() {
             const secret = secretSnap.data() as {
               gameQuestions?: Question[];
               subsidiaryIndices?: number[];
+              specialSchedule?: SpecialRoundType[];
             };
             gameQuestionsRef.current = secret.gameQuestions ?? [];
+            specialScheduleRef.current = secret.specialSchedule ?? [];
             subsidiaryIndicesRef.current = new Set(secret.subsidiaryIndices ?? []);
           }
           if (!cancelled) {
@@ -438,18 +475,15 @@ export function useFirestoreGame() {
       questionIndex: number,
       settings: RoomSettings,
       gameQuestions: Question[],
-      subIndices: Set<number>,
+      schedule: SpecialRoundType[],
       players: FirestorePlayerRecord[]
     ) => {
       clearHostTimer();
       const waitForReady = settings.readyMode === 'every_question';
-      const isSubsidiary = subIndices.has(questionIndex);
-      const isDoublePoints =
-        !isSubsidiary &&
-        settings.doublePointsLastRound &&
-        gameQuestions.length > 1 &&
-        questionIndex === gameQuestions.length - 1;
-      const introDurationMs = settings.betModeEnabled && !isSubsidiary ? 7000 : 2400;
+      const specialRound: SpecialRoundType = schedule[questionIndex] ?? 'normal';
+      const isSubsidiary = specialRound === 'subsidiary';
+      const isDoublePoints = specialRound === 'double';
+      const introDurationMs = specialRound === 'bet' ? 7000 : 2400;
       const phaseEndsAt = waitForReady ? null : Date.now() + introDurationMs;
       const question = gameQuestions[questionIndex] ?? null;
       const publicQ = sanitizePublicQuestion(question, isSubsidiary, true);
@@ -498,6 +532,7 @@ export function useFirestoreGame() {
         phase: 'QUESTION_INTRO',
         currentQuestionIndex: questionIndex,
         totalQuestions: gameQuestions.length,
+        specialRound,
         isDoublePoints,
         isSubsidiary,
         currentQuestion: publicQ,
@@ -506,6 +541,7 @@ export function useFirestoreGame() {
         phaseEndsAt,
         autoAdvancePaused: false,
         revealStats: null,
+        podiumQuestions: null,
         standings,
         hostNow: Date.now(),
         updatedAt: serverTimestamp(),
@@ -537,12 +573,10 @@ export function useFirestoreGame() {
     const startedAt = Date.now();
     const phaseEndsAt = durationMs > 0 ? startedAt + durationMs : null;
     const q = gameQuestionsRef.current[room.currentQuestionIndex] ?? null;
-    const isSubsidiary = subsidiaryIndicesRef.current.has(room.currentQuestionIndex);
-    const isDoublePoints =
-      !isSubsidiary &&
-      room.settings.doublePointsLastRound &&
-      gameQuestionsRef.current.length > 1 &&
-      room.currentQuestionIndex === gameQuestionsRef.current.length - 1;
+    const specialRound: SpecialRoundType =
+      specialScheduleRef.current[room.currentQuestionIndex] ?? 'normal';
+    const isSubsidiary = specialRound === 'subsidiary';
+    const isDoublePoints = specialRound === 'double';
     const standings = buildPublicStandings(
       hostPlayersRef.current,
       room.settings,
@@ -554,6 +588,7 @@ export function useFirestoreGame() {
       phase: 'QUESTION_ACTIVE',
       currentQuestionIndex: room.currentQuestionIndex,
       totalQuestions: gameQuestionsRef.current.length,
+      specialRound,
       isDoublePoints,
       isSubsidiary,
       currentQuestion: sanitizePublicQuestion(q, isSubsidiary, false),
@@ -562,6 +597,7 @@ export function useFirestoreGame() {
       phaseEndsAt,
       autoAdvancePaused: false,
       revealStats: null,
+      podiumQuestions: null,
       standings,
     });
 
@@ -606,12 +642,12 @@ export function useFirestoreGame() {
           ? room.settings.timePerQuestion * 1000 + questionExtraMsRef.current
           : 60000;
       const startedAt = room.questionStartedAt ?? Date.now() - durationMs;
-      const isSubsidiary = subsidiaryIndicesRef.current.has(room.currentQuestionIndex);
-      const isDoublePoints =
-        !isSubsidiary &&
-        room.settings.doublePointsLastRound &&
-        gameQuestionsRef.current.length > 1 &&
-        room.currentQuestionIndex === gameQuestionsRef.current.length - 1;
+      const specialRound: SpecialRoundType =
+        specialScheduleRef.current[room.currentQuestionIndex] ?? 'normal';
+      const isSubsidiary = specialRound === 'subsidiary';
+      const isDoublePoints = specialRound === 'double';
+      const isBetRound = specialRound === 'bet';
+      const isSuddenDeath = specialRound === 'sudden_death';
 
       const optionCounts: number[] = question.options.map(() => 0);
       for (const player of players) {
@@ -701,8 +737,7 @@ export function useFirestoreGame() {
       } else {
         for (const player of activePlayers) {
           const rank = correctRankMap.get(player.id);
-          const betMultiplier =
-            room.settings.betModeEnabled && player.betDouble ? 2 : 1;
+          const betMultiplier = isBetRound && player.betDouble ? 2 : 1;
           const multiplier = (isDoublePoints ? 2 : 1) * betMultiplier;
 
           if (rank !== undefined) {
@@ -739,7 +774,7 @@ export function useFirestoreGame() {
             someoneFailed = true;
             player.streak = 0;
             let penalty = room.settings.scoringMode === 'apero_speed' ? -500 : 0;
-            if (room.settings.betModeEnabled && player.betDouble) {
+            if (isBetRound && player.betDouble) {
               penalty = room.settings.scoringMode === 'apero_speed' ? -1000 : -500;
             }
             if (player.activeShieldCurrent) penalty = 0;
@@ -750,7 +785,7 @@ export function useFirestoreGame() {
             someoneFailed = true;
             player.streak = 0;
             let penalty = 0;
-            if (room.settings.betModeEnabled && player.betDouble) {
+            if (isBetRound && player.betDouble) {
               penalty = room.settings.scoringMode === 'apero_speed' ? -1000 : -500;
             }
             if (player.activeShieldCurrent) penalty = 0;
@@ -763,7 +798,7 @@ export function useFirestoreGame() {
 
       const eliminatedNames: string[] = [];
       let repechage = false;
-      if (room.settings.suddenDeathEnabled && activePlayers.length >= 2) {
+      if (isSuddenDeath && activePlayers.length >= 2) {
         const failedSurvivors = activePlayers.filter((p) => {
           if (p.activeShieldCurrent) return false;
           return isSubsidiary ? p.lastAnswerCorrect === false : p.lastAnswerCorrect !== true;
@@ -780,6 +815,28 @@ export function useFirestoreGame() {
         }
       }
 
+      for (const player of players) {
+        const record: PlayerAnswerRecord = {
+          questionIndex: room.currentQuestionIndex,
+          answerIndex: player.lastAnswerIndex,
+          correct: player.lastAnswerCorrect,
+          passed: player.passedSubsidiary,
+          pointsEarned: player.lastPointsEarned,
+        };
+        const prevHist = Array.isArray(player.answerHistory)
+          ? [...player.answerHistory]
+          : [];
+        const existingIdx = prevHist.findIndex(
+          (r) => r.questionIndex === room.currentQuestionIndex
+        );
+        if (existingIdx >= 0) {
+          prevHist[existingIdx] = record;
+        } else {
+          prevHist.push(record);
+        }
+        player.answerHistory = prevHist.slice(0, 100);
+      }
+
       const partyGage =
         room.settings.partyGagesEnabled && someoneFailed
           ? APERO_GAGES[room.currentQuestionIndex % APERO_GAGES.length]
@@ -794,6 +851,7 @@ export function useFirestoreGame() {
         lastCorrectPlayerName,
         partyGage,
         isSubsidiary,
+        isSuddenDeath,
         subsidiaryPot,
         subsidiaryWinnersCount,
         subsidiaryBaseShare,
@@ -818,6 +876,7 @@ export function useFirestoreGame() {
           passedSubsidiary: p.passedSubsidiary,
           eliminated: p.eliminated,
           eliminatedAtQuestion: p.eliminatedAtQuestion,
+          answerHistory: p.answerHistory ?? [],
           updatedAt: serverTimestamp(),
         });
       }
@@ -826,6 +885,7 @@ export function useFirestoreGame() {
         phase: 'QUESTION_REVEAL',
         currentQuestionIndex: room.currentQuestionIndex,
         totalQuestions: gameQuestionsRef.current.length,
+        specialRound,
         isDoublePoints,
         isSubsidiary,
         currentQuestion: room.currentQuestion,
@@ -834,6 +894,7 @@ export function useFirestoreGame() {
         phaseEndsAt,
         autoAdvancePaused: false,
         revealStats,
+        podiumQuestions: null,
         standings,
         hostNow: Date.now(),
         updatedAt: serverTimestamp(),
@@ -876,10 +937,16 @@ export function useFirestoreGame() {
       if (isLastQuestion || suddenDeathFinished) {
         const standings = buildPublicStandings(hostPlayersRef.current, room.settings, 'PODIUM');
         lastStandingsJsonRef.current = JSON.stringify(standings);
+        const podiumQuestions = buildPodiumQuestionsList(
+          gameQuestionsRef.current,
+          specialScheduleRef.current,
+          room.currentQuestionIndex
+        );
         await updateRoomFields(room.roomCode, {
           phase: 'PODIUM',
           currentQuestionIndex: room.currentQuestionIndex,
           totalQuestions: gameQuestionsRef.current.length,
+          specialRound: room.specialRound ?? 'normal',
           isDoublePoints: room.isDoublePoints,
           isSubsidiary: room.isSubsidiary,
           currentQuestion: room.currentQuestion,
@@ -888,6 +955,7 @@ export function useFirestoreGame() {
           phaseEndsAt: null,
           autoAdvancePaused: false,
           revealStats: room.revealStats,
+          podiumQuestions,
           standings,
         });
       } else if (room.settings.showIntermediateLeaderboard) {
@@ -901,6 +969,7 @@ export function useFirestoreGame() {
           phase: 'LEADERBOARD',
           currentQuestionIndex: room.currentQuestionIndex,
           totalQuestions: gameQuestionsRef.current.length,
+          specialRound: room.specialRound ?? 'normal',
           isDoublePoints: room.isDoublePoints,
           isSubsidiary: room.isSubsidiary,
           currentQuestion: room.currentQuestion,
@@ -909,6 +978,7 @@ export function useFirestoreGame() {
           phaseEndsAt: null,
           autoAdvancePaused: false,
           revealStats: room.revealStats,
+          podiumQuestions: null,
           standings,
         });
       } else {
@@ -917,7 +987,7 @@ export function useFirestoreGame() {
           room.currentQuestionIndex + 1,
           room.settings,
           gameQuestionsRef.current,
-          subsidiaryIndicesRef.current,
+          specialScheduleRef.current,
           hostPlayersRef.current
         );
       }
@@ -931,16 +1001,22 @@ export function useFirestoreGame() {
           room.currentQuestionIndex + 1,
           room.settings,
           gameQuestionsRef.current,
-          subsidiaryIndicesRef.current,
+          specialScheduleRef.current,
           hostPlayersRef.current
         );
       } else {
         const standings = buildPublicStandings(hostPlayersRef.current, room.settings, 'PODIUM');
         lastStandingsJsonRef.current = JSON.stringify(standings);
+        const podiumQuestions = buildPodiumQuestionsList(
+          gameQuestionsRef.current,
+          specialScheduleRef.current,
+          room.currentQuestionIndex
+        );
         await updateRoomFields(room.roomCode, {
           phase: 'PODIUM',
           currentQuestionIndex: room.currentQuestionIndex,
           totalQuestions: gameQuestionsRef.current.length,
+          specialRound: room.specialRound ?? 'normal',
           isDoublePoints: room.isDoublePoints,
           isSubsidiary: room.isSubsidiary,
           currentQuestion: room.currentQuestion,
@@ -949,6 +1025,7 @@ export function useFirestoreGame() {
           phaseEndsAt: null,
           autoAdvancePaused: false,
           revealStats: room.revealStats,
+          podiumQuestions,
           standings,
         });
       }
@@ -1092,7 +1169,8 @@ export function useFirestoreGame() {
           if (room.phase === 'QUESTION_INTRO') {
             const connectedActive = list.filter((p) => p.connected && !p.eliminated);
             if (connectedActive.length > 0) {
-              const isSub = subsidiaryIndicesRef.current.has(room.currentQuestionIndex);
+              const specialRound: SpecialRoundType =
+                specialScheduleRef.current[room.currentQuestionIndex] ?? 'normal';
               if (
                 room.settings.readyMode === 'every_question' &&
                 connectedActive.every((p) => p.ready)
@@ -1103,8 +1181,7 @@ export function useFirestoreGame() {
                 }, 350);
               } else if (
                 room.settings.readyMode !== 'every_question' &&
-                room.settings.betModeEnabled &&
-                !isSub &&
+                specialRound === 'bet' &&
                 connectedActive.every((p) => p.betLocked)
               ) {
                 clearHostTimer();
@@ -1234,6 +1311,9 @@ export function useFirestoreGame() {
           eliminatedOptionsCurrent:
             room.phase === 'QUESTION_ACTIVE' ? me.eliminatedOptionsCurrent : [],
           connected: me.connected,
+          ...(room.phase === 'PODIUM'
+            ? { answerHistory: me.answerHistory ?? [] }
+            : {}),
         };
         const idx = mergedStandings.findIndex((p) => p.id === me.id);
         if (idx >= 0) {
@@ -1335,6 +1415,7 @@ export function useFirestoreGame() {
       customQuestions: [],
       currentQuestionIndex: -1,
       totalQuestions: 0,
+      specialRound: 'normal' as SpecialRoundType,
       isDoublePoints: false,
       isSubsidiary: false,
       currentQuestion: null,
@@ -1343,6 +1424,7 @@ export function useFirestoreGame() {
       phaseEndsAt: null,
       autoAdvancePaused: false,
       revealStats: null,
+      podiumQuestions: null,
       standings: [],
       hostNow: Date.now(),
       createdAt: serverTimestamp(),
@@ -1356,6 +1438,7 @@ export function useFirestoreGame() {
     }
 
     gameQuestionsRef.current = [];
+    specialScheduleRef.current = [];
     subsidiaryIndicesRef.current = new Set();
     hostPlayersRef.current = [];
     lastStandingsJsonRef.current = '[]';
@@ -1447,6 +1530,7 @@ export function useFirestoreGame() {
           eliminatedOptionsCurrent: [],
           joker5050RequestedQuestion: null,
           jokerShieldRequestedQuestion: null,
+          answerHistory: [],
           connected: true,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1673,13 +1757,17 @@ export function useFirestoreGame() {
             }
 
             const sanitizedQuestions = picked.map(sanitizeQuestionForFirestore);
-            const subSet = new Set<number>();
-            if (room.settings.subsidiaryEnabled && sanitizedQuestions.length >= 4) {
-              for (let i = 3; i < sanitizedQuestions.length; i += 4) {
-                subSet.add(i);
-              }
-            }
+            const schedule = buildSpecialRoundSchedule(
+              sanitizedQuestions.length,
+              room.settings
+            );
+            const subSet = new Set<number>(
+              schedule
+                .map((mode, idx) => (mode === 'subsidiary' ? idx : -1))
+                .filter((idx) => idx >= 0)
+            );
             gameQuestionsRef.current = sanitizedQuestions;
+            specialScheduleRef.current = schedule;
             subsidiaryIndicesRef.current = subSet;
 
             const secretRef = doc(db, 'rooms', code, 'hostSecrets', 'state');
@@ -1690,6 +1778,7 @@ export function useFirestoreGame() {
                 await updateDoc(secretRef, {
                   gameQuestions: sanitizedQuestions,
                   subsidiaryIndices: Array.from(subSet),
+                  specialSchedule: schedule,
                   updatedAt: serverTimestamp(),
                 });
               } else {
@@ -1698,6 +1787,7 @@ export function useFirestoreGame() {
                   hostUid: user.uid,
                   gameQuestions: sanitizedQuestions,
                   subsidiaryIndices: Array.from(subSet),
+                  specialSchedule: schedule,
                   updatedAt: serverTimestamp(),
                 });
               }
@@ -1727,6 +1817,7 @@ export function useFirestoreGame() {
               eliminatedOptionsCurrent: [],
               joker5050RequestedQuestion: null,
               jokerShieldRequestedQuestion: null,
+              answerHistory: [],
             }));
 
             for (const p of resetPlayers) {
@@ -1749,6 +1840,7 @@ export function useFirestoreGame() {
                 eliminatedOptionsCurrent: [],
                 joker5050RequestedQuestion: null,
                 jokerShieldRequestedQuestion: null,
+                answerHistory: [],
                 updatedAt: serverTimestamp(),
               });
             }
@@ -1763,7 +1855,7 @@ export function useFirestoreGame() {
               0,
               room.settings,
               sanitizedQuestions,
-              subSet,
+              schedule,
               resetPlayers
             );
             return;
@@ -1796,6 +1888,7 @@ export function useFirestoreGame() {
               phase: room.phase,
               currentQuestionIndex: room.currentQuestionIndex,
               totalQuestions: room.totalQuestions,
+              specialRound: room.specialRound ?? 'normal',
               isDoublePoints: room.isDoublePoints,
               isSubsidiary: room.isSubsidiary,
               currentQuestion: room.currentQuestion,
@@ -1804,6 +1897,7 @@ export function useFirestoreGame() {
               phaseEndsAt: nextEnd,
               autoAdvancePaused: room.autoAdvancePaused,
               revealStats: room.revealStats,
+              podiumQuestions: null,
               standings: room.standings,
             });
             return;
@@ -1817,6 +1911,7 @@ export function useFirestoreGame() {
               phase: room.phase,
               currentQuestionIndex: room.currentQuestionIndex,
               totalQuestions: room.totalQuestions,
+              specialRound: room.specialRound ?? 'normal',
               isDoublePoints: room.isDoublePoints,
               isSubsidiary: room.isSubsidiary,
               currentQuestion: room.currentQuestion,
@@ -1825,6 +1920,7 @@ export function useFirestoreGame() {
               phaseEndsAt: nextEndsAt,
               autoAdvancePaused: nextPaused,
               revealStats: room.revealStats,
+              podiumQuestions: null,
               standings: room.standings,
             });
             return;
@@ -1833,6 +1929,7 @@ export function useFirestoreGame() {
           case 'restart_game': {
             clearHostTimer();
             gameQuestionsRef.current = [];
+            specialScheduleRef.current = [];
             subsidiaryIndicesRef.current = new Set();
             questionExtraMsRef.current = 0;
 
@@ -1858,6 +1955,7 @@ export function useFirestoreGame() {
               eliminatedOptionsCurrent: [],
               joker5050RequestedQuestion: null,
               jokerShieldRequestedQuestion: null,
+              answerHistory: [],
             }));
 
             for (const p of resetPlayers) {
@@ -1881,6 +1979,7 @@ export function useFirestoreGame() {
                 eliminatedOptionsCurrent: [],
                 joker5050RequestedQuestion: null,
                 jokerShieldRequestedQuestion: null,
+                answerHistory: [],
                 updatedAt: serverTimestamp(),
               });
             }
@@ -1891,6 +1990,7 @@ export function useFirestoreGame() {
               phase: 'LOBBY',
               currentQuestionIndex: -1,
               totalQuestions: 0,
+              specialRound: 'normal',
               isDoublePoints: false,
               isSubsidiary: false,
               currentQuestion: null,
@@ -1899,6 +1999,7 @@ export function useFirestoreGame() {
               phaseEndsAt: null,
               autoAdvancePaused: false,
               revealStats: null,
+              podiumQuestions: null,
               standings,
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
@@ -1961,7 +2062,7 @@ export function useFirestoreGame() {
           }
 
           case 'place_bet': {
-            if (room.phase !== 'QUESTION_INTRO' || !room.settings.betModeEnabled || room.isSubsidiary) {
+            if (room.phase !== 'QUESTION_INTRO' || room.specialRound !== 'bet') {
               return;
             }
             if (me?.eliminated) return;
@@ -2137,6 +2238,7 @@ function buildPublicStandingsForHostView(
     activeShieldCurrent: false,
     eliminatedOptionsCurrent: [],
     connected: p.connected,
+    ...(phase === 'PODIUM' ? { answerHistory: p.answerHistory ?? [] } : {}),
   }));
 
   if (hideOtherScores) return list;

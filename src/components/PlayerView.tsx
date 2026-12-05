@@ -23,6 +23,7 @@ import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { ModeRulesModal } from './ModeRulesModal';
 import { PlayerAvatar } from './PlayerAvatar';
+import { PodiumReviewSection } from './PodiumReviewSection';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReactionBar } from './Reactions';
 
@@ -397,10 +398,16 @@ export function PlayerView({
               </div>
             )}
 
+            {roomState.specialRound === 'sudden_death' && (
+              <div className="px-3.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-400/50 text-rose-200 text-xs sm:text-sm font-bold">
+                Manche Mort Subite · Une erreur élimine !
+              </div>
+            )}
+
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
               {me?.eliminated
                 ? 'Tu es en mode spectateur'
-                : roomState.settings.betModeEnabled && !roomState.isSubsidiary
+                : roomState.specialRound === 'bet'
                   ? 'Place ton pari !'
                   : roomState.settings.readyMode === 'every_question'
                     ? 'Tout le monde est prêt ?'
@@ -428,9 +435,7 @@ export function PlayerView({
               </p>
             )}
 
-            {roomState.settings.betModeEnabled &&
-              !roomState.isSubsidiary &&
-              !me?.eliminated && (
+            {roomState.specialRound === 'bet' && !me?.eliminated && (
                 <div className="w-full max-w-sm space-y-2 mt-1">
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
@@ -505,7 +510,8 @@ export function PlayerView({
                 <span className="font-mono font-bold text-amber-400 tabular-nums truncate">
                   Q{roomState.currentQuestionIndex + 1}/{roomState.totalQuestions}
                   {roomState.isSubsidiary ? ' · Subsidiaire' : ''}
-                  {me?.betDouble ? ' · x2' : ''}
+                  {roomState.specialRound === 'sudden_death' ? ' · Mort Subite' : ''}
+                  {roomState.specialRound === 'bet' && me?.betDouble ? ' · x2' : ''}
                 </span>
                 {roomState.questionDurationMs <= 0 ? (
                   <span className="font-mono text-sm sm:text-base font-extrabold text-emerald-400 inline-flex items-center gap-1 shrink-0">
@@ -1008,6 +1014,15 @@ export function PlayerView({
                 ))}
               </div>
             </div>
+
+            {roomState.phase === 'PODIUM' &&
+              roomState.podiumQuestions &&
+              roomState.podiumQuestions.length > 0 && (
+                <PodiumReviewSection
+                  questions={roomState.podiumQuestions}
+                  answerHistory={me?.answerHistory}
+                />
+              )}
 
             <ReactionBar onSend={(text) => onSend({ type: 'send_reaction', text })} />
           </div>

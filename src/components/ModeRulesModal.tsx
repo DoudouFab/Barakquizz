@@ -125,7 +125,8 @@ export function ModeRulesModal({ open, onClose }: ModeRulesModalProps) {
               3. Mode Pari : Quitte ou Double
             </h3>
             <p className="text-xs sm:text-sm text-slate-300">
-              Avant chaque question normale, l’écran affiche uniquement la{' '}
+              Sur certaines manches spéciales (20 à 30 % de la partie, afin de laisser 70 à 80 %
+              des questions en règles de base), l’écran affiche uniquement la{' '}
               <strong className="text-white">catégorie</strong> et le{' '}
               <strong className="text-white">thème</strong> — jamais le niveau de difficulté ni
               l’intitulé de la question. Chaque joueur choisit sur son téléphone :{' '}
@@ -144,9 +145,10 @@ export function ModeRulesModal({ open, onClose }: ModeRulesModalProps) {
               4. Mode Mort Subite (Dernier survivant)
             </h3>
             <p className="text-xs sm:text-sm text-slate-300">
-              Chaque mauvaise réponse (ou temps dépassé) élimine immédiatement le joueur, qui passe
-              en spectateur jusqu’à la fin. Dès qu’il ne reste plus qu’un seul survivant, la partie
-              s’arrête et le couronne champion !
+              Lors des manches Mort Subite (réparties sur 20 à 30 % de la partie), chaque mauvaise
+              réponse (ou temps dépassé) élimine immédiatement le joueur, qui passe en spectateur
+              jusqu’à la fin. Dès qu’il ne reste plus qu’un seul survivant, la partie s’arrête et le
+              couronne champion !
             </p>
             <p className="text-xs text-slate-400">
               Règle anti-blocage : si tous les survivants encore en jeu ratent la même question,
@@ -160,7 +162,8 @@ export function ModeRulesModal({ open, onClose }: ModeRulesModalProps) {
               5. Questions Subsidiaires (Pot à partager)
             </h3>
             <p className="text-xs sm:text-sm text-slate-300">
-              Certaines questions de la partie deviennent des manches spéciales à pot commun :
+              Certaines questions de la partie (dans la limite de 20 à 30 % de manches spéciales
+              cumulées) deviennent des manches à pot commun :
             </p>
             <ul className="space-y-1 text-xs sm:text-sm text-slate-300 pl-1">
               <li>

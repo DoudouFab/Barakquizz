@@ -135,6 +135,7 @@ service cloud.firestore {
           'customQuestions',
           'currentQuestionIndex',
           'totalQuestions',
+          'specialRound',
           'isDoublePoints',
           'isSubsidiary',
           'questionDurationMs',
@@ -154,6 +155,7 @@ service cloud.firestore {
           'customQuestions',
           'currentQuestionIndex',
           'totalQuestions',
+          'specialRound',
           'isDoublePoints',
           'isSubsidiary',
           'currentQuestion',
@@ -162,6 +164,7 @@ service cloud.firestore {
           'phaseEndsAt',
           'autoAdvancePaused',
           'revealStats',
+          'podiumQuestions',
           'standings',
           'hostNow',
           'createdAt',
@@ -195,6 +198,9 @@ service cloud.firestore {
         && data.totalQuestions is int
         && data.totalQuestions >= 0
         && data.totalQuestions <= 100
+        && data.specialRound is string
+        && data.specialRound.size() <= 20
+        && data.specialRound in ['normal', 'bet', 'subsidiary', 'sudden_death', 'double']
         && data.isDoublePoints is bool
         && data.isSubsidiary is bool
         && (!('currentQuestion' in data) || data.currentQuestion == null || (data.currentQuestion is map && !('correctIndex' in data.currentQuestion)))
@@ -205,6 +211,7 @@ service cloud.firestore {
         && (!('phaseEndsAt' in data) || data.phaseEndsAt == null || data.phaseEndsAt is number)
         && data.autoAdvancePaused is bool
         && (!('revealStats' in data) || data.revealStats == null || data.revealStats is map)
+        && (!('podiumQuestions' in data) || data.podiumQuestions == null || (data.phase == 'PODIUM' && data.podiumQuestions is list && data.podiumQuestions.size() <= 100 && (data.podiumQuestions.size() == 0 || data.podiumQuestions[0] is map)))
         && data.standings is list
         && data.standings.size() <= 24
         && (data.standings.size() == 0 || data.standings[0] is map)
@@ -214,8 +221,8 @@ service cloud.firestore {
     }
 
     function isValidHostSecret(data, roomCode) {
-      return data.keys().hasAll(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'updatedAt'])
-        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'updatedAt'])
+      return data.keys().hasAll(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'updatedAt'])
         && data.roomCode == roomCode
         && isValidRoomCode(data.roomCode)
         && isValidId(data.hostUid)
@@ -225,6 +232,9 @@ service cloud.firestore {
         && data.subsidiaryIndices is list
         && data.subsidiaryIndices.size() <= 50
         && (data.subsidiaryIndices.size() == 0 || data.subsidiaryIndices[0] is int)
+        && data.specialSchedule is list
+        && data.specialSchedule.size() <= 100
+        && (data.specialSchedule.size() == 0 || data.specialSchedule[0] is string)
         && data.updatedAt is timestamp;
     }
 
@@ -278,6 +288,7 @@ service cloud.firestore {
           'eliminatedOptionsCurrent',
           'joker5050RequestedQuestion',
           'jokerShieldRequestedQuestion',
+          'answerHistory',
           'connected',
           'createdAt',
           'updatedAt'
@@ -319,6 +330,7 @@ service cloud.firestore {
         && (data.eliminatedOptionsCurrent.size() == 0 || data.eliminatedOptionsCurrent[0] is int)
         && (!('joker5050RequestedQuestion' in data) || data.joker5050RequestedQuestion == null || (data.joker5050RequestedQuestion is int && data.joker5050RequestedQuestion >= 0 && data.joker5050RequestedQuestion <= 100))
         && (!('jokerShieldRequestedQuestion' in data) || data.jokerShieldRequestedQuestion == null || (data.jokerShieldRequestedQuestion is int && data.jokerShieldRequestedQuestion >= 0 && data.jokerShieldRequestedQuestion <= 100))
+        && (!('answerHistory' in data) || data.answerHistory == null || (data.answerHistory is list && data.answerHistory.size() <= 100 && (data.answerHistory.size() == 0 || data.answerHistory[0] is map)))
         && data.connected is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -408,6 +420,7 @@ service cloud.firestore {
             'phase',
             'currentQuestionIndex',
             'totalQuestions',
+            'specialRound',
             'isDoublePoints',
             'isSubsidiary',
             'currentQuestion',
@@ -416,6 +429,7 @@ service cloud.firestore {
             'phaseEndsAt',
             'autoAdvancePaused',
             'revealStats',
+            'podiumQuestions',
             'standings',
             'hostNow',
             'updatedAt'
@@ -459,6 +473,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'gameQuestions',
             'subsidiaryIndices',
+            'specialSchedule',
             'updatedAt'
           ]);
 
@@ -530,6 +545,7 @@ service cloud.firestore {
                 'eliminatedOptionsCurrent',
                 'joker5050RequestedQuestion',
                 'jokerShieldRequestedQuestion',
+                'answerHistory',
                 'connected',
                 'updatedAt'
               ])

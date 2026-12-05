@@ -23,10 +23,13 @@ import {
   CATEGORIES_META,
   type CategoryId,
   type DifficultyFilter,
+  type PlayerAnswerRecord,
+  type PodiumQuestionRecap,
   type Question,
 } from '../../shared/types';
 import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
+import { PodiumReviewSection } from './PodiumReviewSection';
 
 interface LocalPlayer {
   id: string;
@@ -40,6 +43,7 @@ interface LocalPlayer {
   lastAnswerCorrect: boolean | null;
   lastPoints: number;
   answerTimeMs: number | null;
+  answerHistory: PlayerAnswerRecord[];
 }
 
 interface LocalGameViewProps {
@@ -72,6 +76,7 @@ export function LocalGameView({
       lastAnswerCorrect: null,
       lastPoints: 0,
       answerTimeMs: null,
+      answerHistory: [],
     },
   ]);
   const [newPlayerName, setNewPlayerName] = useState('');
@@ -91,6 +96,7 @@ export function LocalGameView({
   const [remainingSec, setRemainingSec] = useState(20);
   const [progressPct, setProgressPct] = useState(100);
   const [extraSec, setExtraSec] = useState(0);
+  const [reviewPlayerId, setReviewPlayerId] = useState<string>('p1');
   const turnStartRef = useRef<number>(Date.now());
   const usedIdsRef = useRef<Set<string>>(new Set());
 
@@ -125,6 +131,7 @@ export function LocalGameView({
         lastAnswerCorrect: null,
         lastPoints: 0,
         answerTimeMs: null,
+        answerHistory: [],
       },
     ]);
     setNewPlayerName('');
@@ -165,6 +172,7 @@ export function LocalGameView({
           lastAnswerCorrect: null,
           lastPoints: 0,
           answerTimeMs: null,
+          answerHistory: [],
         }))
       );
 
@@ -277,6 +285,14 @@ export function LocalGameView({
       soundEngine.playWrong();
     }
 
+    const newRecord: PlayerAnswerRecord = {
+      questionIndex: qIndex,
+      answerIndex: choiceIdx,
+      correct: choiceIdx === null ? null : isCorrect,
+      passed: false,
+      pointsEarned: delta,
+    };
+
     const updatedPlayers = players.map((p, idx) =>
       idx === turnPlayerIdx
         ? {
@@ -287,6 +303,7 @@ export function LocalGameView({
             lastAnswerCorrect: choiceIdx === null ? null : isCorrect,
             lastPoints: delta,
             answerTimeMs: elapsedMs,
+            answerHistory: [...p.answerHistory, newRecord],
           }
         : p
     );
@@ -304,6 +321,9 @@ export function LocalGameView({
     if (qIndex + 1 >= questions.length) {
       soundEngine.playWinner();
       confetti({ particleCount: 110, spread: 85, origin: { y: 0.6 } });
+      setReviewPlayerId((prev) =>
+        players.some((p) => p.id === prev) ? prev : players[0]?.id ?? 'p1'
+      );
       setPhase('PODIUM');
       return;
     }
@@ -903,6 +923,49 @@ export function LocalGameView({
                 Retour à l’accueil
               </button>
             </div>
+
+            {questions.length > 0 && (
+              <div className="w-full max-w-2xl space-y-2.5">
+                {players.length > 1 && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {players.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setReviewPlayerId(p.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer ${
+                          reviewPlayerId === p.id
+                            ? 'bg-amber-400 text-slate-950 border-amber-300'
+                            : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <span>{p.avatar}</span>
+                        <span>{p.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <PodiumReviewSection
+                  questions={questions.map(
+                    (q, idx): PodiumQuestionRecap => ({
+                      index: idx,
+                      id: q.id,
+                      category: q.category,
+                      theme: q.theme ?? 'Culture Apéro',
+                      prompt: q.prompt,
+                      options: q.options,
+                      correctIndex: q.correctIndex,
+                      punchline: q.punchline,
+                      specialRound: 'normal',
+                    })
+                  )}
+                  answerHistory={
+                    (players.find((p) => p.id === reviewPlayerId) ?? players[0])
+                      ?.answerHistory
+                  }
+                />
+              </div>
+            )}
           </div>
         )}
       </main>

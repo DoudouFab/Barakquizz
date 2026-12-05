@@ -63,6 +63,17 @@
           "type": "boolean",
           "description": "Whether the current question is a subsidiary pot round"
         },
+        "specialRound": {
+          "type": "string",
+          "description": "Active special-rule mode for the current round",
+          "enum": [
+            "normal",
+            "bet",
+            "subsidiary",
+            "sudden_death",
+            "double"
+          ]
+        },
         "currentQuestion": {
           "type": "object",
           "description": "Public question payload without correctIndex (null in lobby)"
@@ -86,6 +97,10 @@
         "revealStats": {
           "type": "object",
           "description": "Reveal summary published after QUESTION_ACTIVE ends"
+        },
+        "podiumQuestions": {
+          "type": "array",
+          "description": "Played questions recap with correct answers published strictly on PODIUM (max 100)"
         },
         "standings": {
           "type": "array",
@@ -116,6 +131,7 @@
         "customQuestions",
         "currentQuestionIndex",
         "totalQuestions",
+        "specialRound",
         "isDoublePoints",
         "isSubsidiary",
         "questionDurationMs",
@@ -151,6 +167,10 @@
           "type": "array",
           "description": "Indices of subsidiary rounds (max 50)"
         },
+        "specialSchedule": {
+          "type": "array",
+          "description": "Per-round special mode schedule (max 100)"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
@@ -161,6 +181,7 @@
         "hostUid",
         "gameQuestions",
         "subsidiaryIndices",
+        "specialSchedule",
         "updatedAt"
       ]
     },
@@ -257,6 +278,10 @@
         },
         "jokerShieldRequestedQuestion": {
           "type": "integer"
+        },
+        "answerHistory": {
+          "type": "array",
+          "description": "Host-recorded history of the player's answers per round (max 100)"
         },
         "connected": {
           "type": "boolean"
