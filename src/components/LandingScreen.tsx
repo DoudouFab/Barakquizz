@@ -274,7 +274,7 @@ export function LandingScreen({
                 Choisis ton jeu et connecte la table
               </h1>
               <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Une seule table partagée pour les 4 jeux — tout se pilote depuis l’écran central.
+                Une seule table partagée pour les 5 jeux — tout se pilote depuis l’écran central.
               </p>
             </div>
             <button
@@ -696,12 +696,12 @@ export function LandingScreen({
           </div>
         </section>
 
-        {/* 3. CONCISE OVERVIEW OF ALL 4 GAMES AROUND THE TABLE */}
+        {/* 3. CONCISE OVERVIEW OF ALL 5 GAMES AROUND THE TABLE */}
         <section id="jeux" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white">
-                Les 4 jeux disponibles autour de la table
+                Les 5 jeux disponibles autour de la table
               </h2>
               <p className="text-xs sm:text-sm text-slate-400">
                 Change de jeu entre deux parties sans jamais déconnecter les joueurs.
@@ -709,7 +709,7 @@ export function LandingScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             {PARTY_GAMES_META.map((g) => {
               const isSelected = g.id === selectedGame;
               return (
@@ -775,14 +775,14 @@ export function LandingScreen({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
           <span>
             <strong className="text-slate-200 font-semibold">Oufti BarakQuiz by Doudou</strong>{' '}
-            · 4 jeux apéro multijoueurs autour de la même table
+            · 5 jeux apéro multijoueurs autour de la même table
           </span>
           <button
             type="button"
             onClick={() => openRulesFor(selectedGame)}
             className="hover:text-white transition-colors cursor-pointer"
           >
-            Règles officielles des 4 jeux
+            Règles officielles des 5 jeux
           </button>
         </div>
       </footer>

@@ -22,6 +22,9 @@ import {
   type CodenamesPublicState,
   type DifficultyFilter,
   type GamePhase,
+  type LgDayVoteBreakdownEntry,
+  type LgWolfProposal,
+  type LgWolfSignal,
   type LoupGarouPublicState,
   type LoupGarouRoleId,
   type LoupGarouStage,
@@ -35,6 +38,9 @@ import {
   type PodiumQuestionRecap,
   type PublicQuestion,
   type Question,
+  type QuiSuisJePublicState,
+  type QuiSuisJeRevealEntry,
+  type QuiSuisJeVisibleOther,
   type ReactionEvent,
   type ReadyMode,
   type RevealStats,
@@ -52,6 +58,7 @@ import {
   generateCodenamesBoard,
   LOUP_GAROU_ROLES_META,
   MOUTON_PROMPTS,
+  shuffleQuiSuisJeDeck,
 } from '../../shared/partyData';
 import { buildSpecialRoundSchedule } from '../../shared/specialRounds';
 import {
@@ -77,11 +84,19 @@ interface FirestoreLgSecrets {
   witchHealAvailable: boolean;
   witchPoisonAvailable: boolean;
   wolfVotes: Record<string, string>;
+  wolfProposals: Record<string, { targetId: string | null; signal: LgWolfSignal | null }>;
+  dayVotes: Record<string, string | 'skip'>;
   pendingVictimId: string | null;
   witchSaved: boolean;
   poisonTargetId: string | null;
   peekInfoByPlayer: Record<string, string>;
   afterHunterStage: 'DAWN' | 'NIGHT';
+}
+
+interface FirestoreQsSecrets {
+  assignments: Record<string, { character: string; category: string }>;
+  foundWordsByPlayer: Record<string, string[]>;
+  deck: Array<{ name: string; category: string }>;
 }
 
 interface FirestorePlayerRecord extends Player {
@@ -108,6 +123,16 @@ interface FirestorePlayerRecord extends Player {
   lgNightTarget2Id?: string | null;
   lgWitchAction?: 'save' | 'poison' | 'skip' | null;
   lgActionNonce?: number | null;
+  lgWolfDraftTargetId?: string | null;
+  lgWolfSignal?: LgWolfSignal | null;
+  lgWolfProposeNonce?: number | null;
+  lgWolfProposals?: LgWolfProposal[] | null;
+  lgWolfConsensus?: { targetId: string | null; targetName: string | null; aligned: boolean } | null;
+  lgMyDayVoteTargetId?: string | 'skip' | null;
+  qsVisibleOthers?: QuiSuisJeVisibleOther[] | null;
+  qsFoundWords?: string[] | null;
+  qsActionType?: 'next_turn' | null;
+  qsActionNonce?: number | null;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -353,6 +378,7 @@ function lgFindNextStageFs(
     fromStage === 'ROLE_REVEAL' ||
     fromStage === 'DAWN' ||
     fromStage === 'DAY_VOTE' ||
+    fromStage === 'DAY_VOTE_REVEAL' ||
     fromStage === 'HUNTER_SHOT'
       ? 0
       : order.indexOf(fromStage) + 1;
@@ -502,6 +528,53 @@ function lgMaybeAdvanceNightFs(
   return false;
 }
 
+function lgBuildWolfConcertationFs(
+  lg: LoupGarouPublicState,
+  secrets: FirestoreLgSecrets
+): {
+  proposals: LgWolfProposal[];
+  consensus: { targetId: string | null; targetName: string | null; aligned: boolean };
+} {
+  const aliveWolves = lg.players.filter((p) => p.alive && secrets.roles[p.id] === 'loup');
+  const proposals: LgWolfProposal[] = aliveWolves.map((w) => {
+    const lockedTarget = secrets.wolfVotes[w.id] ?? null;
+    const prop = secrets.wolfProposals?.[w.id];
+    const targetId = lockedTarget ?? prop?.targetId ?? null;
+    const targetName = targetId ? lg.players.find((x) => x.id === targetId)?.name ?? null : null;
+    return {
+      wolfId: w.id,
+      wolfName: w.name,
+      wolfAvatar: w.avatar,
+      targetId,
+      targetName,
+      signal: lockedTarget ? 'target' : (prop?.signal ?? null),
+      locked: Boolean(lockedTarget),
+    };
+  });
+  const chosenIds = proposals
+    .map((p) => p.targetId)
+    .filter((id): id is string => Boolean(id));
+  if (chosenIds.length === 0) {
+    return { proposals, consensus: { targetId: null, targetName: null, aligned: false } };
+  }
+  const tally = new Map<string, number>();
+  chosenIds.forEach((id) => tally.set(id, (tally.get(id) ?? 0) + 1));
+  const top = Array.from(tally.entries()).sort((a, b) => b[1] - a[1])[0];
+  const aligned =
+    aliveWolves.length > 0 &&
+    chosenIds.length === aliveWolves.length &&
+    new Set(chosenIds).size === 1;
+  const consensusId = top?.[0] ?? null;
+  return {
+    proposals,
+    consensus: {
+      targetId: consensusId,
+      targetName: consensusId ? lg.players.find((x) => x.id === consensusId)?.name ?? null : null,
+      aligned,
+    },
+  };
+}
+
 function lgBeginNightFs(
   lg: LoupGarouPublicState,
   secrets: FirestoreLgSecrets,
@@ -511,13 +584,20 @@ function lgBeginNightFs(
     lg.nightNumber += 1;
   }
   secrets.wolfVotes = {};
+  secrets.wolfProposals = {};
+  secrets.dayVotes = {};
   secrets.pendingVictimId = null;
   secrets.witchSaved = false;
   secrets.poisonTargetId = null;
   lg.dawnEvents = [];
   lg.dayVoteResult = null;
+  lg.dayVoteRound = 1;
+  lg.dayVoteRunoffIds = null;
+  lg.dayVoteBreakdown = null;
+  lg.dayVoteSummary = null;
   lg.players.forEach((p) => {
     p.nightActionDone = false;
+    p.hasVotedDay = false;
     p.dayVoteTargetId = null;
   });
 
@@ -709,8 +789,11 @@ export function useFirestoreGame() {
   const moutonBlackSheepIdRef = useRef<string | null>(null);
   const cnColorsRef = useRef<CodenamesCardColor[]>([]);
   const lgSecretsRef = useRef<FirestoreLgSecrets | null>(null);
+  const qsSecretsRef = useRef<FirestoreQsSecrets | null>(null);
   const processedCnNonceRef = useRef<Map<string, number>>(new Map());
   const processedLgNonceRef = useRef<Map<string, number>>(new Map());
+  const processedLgWolfProposeNonceRef = useRef<Map<string, number>>(new Map());
+  const processedQsNonceRef = useRef<Map<string, number>>(new Map());
   const prevSpyByTeamRef = useRef<{ red: string | null; blue: string | null }>({
     red: null,
     blue: null,
@@ -766,11 +849,19 @@ export function useFirestoreGame() {
               subsidiaryIndices?: number[];
               specialSchedule?: SpecialRoundType[];
               lgSecrets?: FirestoreLgSecrets | null;
+              qsSecrets?: FirestoreQsSecrets | null;
             };
             gameQuestionsRef.current = secret.gameQuestions ?? [];
             specialScheduleRef.current = secret.specialSchedule ?? [];
             subsidiaryIndicesRef.current = new Set(secret.subsidiaryIndices ?? []);
-            lgSecretsRef.current = secret.lgSecrets ?? null;
+            lgSecretsRef.current = secret.lgSecrets
+              ? {
+                  ...secret.lgSecrets,
+                  wolfProposals: secret.lgSecrets.wolfProposals ?? {},
+                  dayVotes: secret.lgSecrets.dayVotes ?? {},
+                }
+              : null;
+            qsSecretsRef.current = secret.qsSecrets ?? null;
           }
           if (data.activeGame === 'codenames') {
             const keySnap = await getDoc(
@@ -1428,6 +1519,8 @@ export function useFirestoreGame() {
               witchHealAvailable: Boolean(secrets.witchHealAvailable),
               witchPoisonAvailable: Boolean(secrets.witchPoisonAvailable),
               wolfVotes: { ...secrets.wolfVotes },
+              wolfProposals: { ...(secrets.wolfProposals ?? {}) },
+              dayVotes: { ...(secrets.dayVotes ?? {}) },
               pendingVictimId: secrets.pendingVictimId ?? null,
               witchSaved: Boolean(secrets.witchSaved),
               poisonTargetId: secrets.poisonTargetId ?? null,
@@ -1458,6 +1551,66 @@ export function useFirestoreGame() {
     },
     []
   );
+
+  // Host helper: persist Qui Suis-Je secret assignments & remaining deck safely to hostSecrets/state
+  const syncQsSecretsDoc = useCallback(
+    async (roomCode: string, hostUid: string, secrets: FirestoreQsSecrets | null) => {
+      const secretRef = doc(db, 'rooms', roomCode, 'hostSecrets', 'state');
+      const secretPath = `rooms/${roomCode}/hostSecrets/state`;
+      try {
+        const cleanSecrets: FirestoreQsSecrets | null = secrets
+          ? {
+              assignments: { ...secrets.assignments },
+              foundWordsByPlayer: Object.fromEntries(
+                Object.entries(secrets.foundWordsByPlayer).map(([k, v]) => [k, [...v]])
+              ),
+              deck: secrets.deck.map((c) => ({ name: c.name, category: c.category })),
+            }
+          : null;
+        const snap = await getDoc(secretRef);
+        if (snap.exists()) {
+          await updateDoc(secretRef, {
+            qsSecrets: cleanSecrets,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(secretRef, {
+            roomCode,
+            hostUid,
+            gameQuestions: gameQuestionsRef.current,
+            subsidiaryIndices: Array.from(subsidiaryIndicesRef.current),
+            specialSchedule: specialScheduleRef.current,
+            qsSecrets: cleanSecrets,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, secretPath);
+      }
+    },
+    []
+  );
+
+  // Host helper: build per-player Qui Suis-Je visible others list (strictly excluding player's own character)
+  const buildQsVisibleOthersForPlayer = (
+    viewerId: string,
+    qsPlayers: QuiSuisJePublicState['players'],
+    qsSecrets: FirestoreQsSecrets
+  ): QuiSuisJeVisibleOther[] => {
+    return qsPlayers
+      .filter((p) => p.id !== viewerId)
+      .map((p) => {
+        const card = qsSecrets.assignments[p.id];
+        return {
+          playerId: p.id,
+          playerName: p.name,
+          playerAvatar: p.avatar,
+          character: card?.character ?? 'Mystère',
+          category: card?.category ?? 'Bonus',
+          score: p.score,
+        };
+      });
+  };
 
   // Host helper: start/reset a Code Name 5x5 board
   const startCodenamesBoardFs = useCallback(
@@ -1833,6 +1986,8 @@ export function useFirestoreGame() {
             // Collect nonces synchronously before queueing async work so rapid updates don't double-fire
             const pendingCn: FirestorePlayerRecord[] = [];
             const pendingLg: FirestorePlayerRecord[] = [];
+            const pendingLgWolfPropose: FirestorePlayerRecord[] = [];
+            const pendingQs: FirestorePlayerRecord[] = [];
             if (room.partyState.game === 'codenames') {
               for (const p of list) {
                 const nonce = p.cnActionNonce ?? 0;
@@ -1849,6 +2004,21 @@ export function useFirestoreGame() {
                 if (nonce > seen) {
                   processedLgNonceRef.current.set(p.id, nonce);
                   pendingLg.push({ ...p });
+                }
+                const propNonce = p.lgWolfProposeNonce ?? 0;
+                const propSeen = processedLgWolfProposeNonceRef.current.get(p.id) ?? 0;
+                if (propNonce > propSeen) {
+                  processedLgWolfProposeNonceRef.current.set(p.id, propNonce);
+                  pendingLgWolfPropose.push({ ...p });
+                }
+              }
+            } else if (room.partyState.game === 'qui_suis_je') {
+              for (const p of list) {
+                const qNonce = p.qsActionNonce ?? 0;
+                const qSeen = processedQsNonceRef.current.get(p.id) ?? 0;
+                if (qNonce > qSeen && p.qsActionType === 'next_turn') {
+                  processedQsNonceRef.current.set(p.id, qNonce);
+                  pendingQs.push({ ...p });
                 }
               }
             }
@@ -2096,13 +2266,22 @@ export function useFirestoreGame() {
                     doc(db, 'rooms', activeRoomCode, 'hostSecrets', 'state')
                   );
                   if (secSnap.exists()) {
-                    lgSecretsRef.current =
+                    const loaded =
                       (secSnap.data() as { lgSecrets?: FirestoreLgSecrets | null })
                         .lgSecrets ?? null;
+                    lgSecretsRef.current = loaded
+                      ? {
+                          ...loaded,
+                          wolfProposals: loaded.wolfProposals ?? {},
+                          dayVotes: loaded.dayVotes ?? {},
+                        }
+                      : null;
                   }
                 }
                 const secrets = lgSecretsRef.current;
                 if (secrets) {
+                  secrets.wolfProposals = secrets.wolfProposals ?? {};
+                  secrets.dayVotes = secrets.dayVotes ?? {};
                   const lg: LoupGarouPublicState = {
                     ...curRoom.partyState.loupGarou,
                     players: curRoom.partyState.loupGarou.players.map((p) => ({ ...p })),
@@ -2111,6 +2290,7 @@ export function useFirestoreGame() {
                   const prevStage = lg.stage;
                   let lgChanged = false;
                   let secretsDirty = false;
+                  let wolfConcertationDirty = false;
                   const playerUpdates = new Map<string, Record<string, unknown>>();
                   const queuePlayerPatch = (pid: string, patch: Record<string, unknown>) => {
                     playerUpdates.set(pid, {
@@ -2128,6 +2308,46 @@ export function useFirestoreGame() {
                         lgP.roleAcked = true;
                         lgChanged = true;
                       }
+                    }
+                  }
+
+                  // Silent wolf concertation proposals during NIGHT_LOUPS
+                  if (lg.stage === 'NIGHT_LOUPS' && pendingLgWolfPropose.length > 0) {
+                    const allowedSignals: LgWolfSignal[] = [
+                      'target',
+                      'ok',
+                      'risky',
+                      'switch',
+                    ];
+                    for (const actor of pendingLgWolfPropose) {
+                      const lgActor = lg.players.find((x) => x.id === actor.id);
+                      const myRole = secrets.roles[actor.id];
+                      if (
+                        !lgActor ||
+                        !lgActor.alive ||
+                        myRole !== 'loup' ||
+                        lgActor.nightActionDone
+                      ) {
+                        continue;
+                      }
+                      const rawTarget = actor.lgWolfDraftTargetId ?? null;
+                      if (
+                        rawTarget !== null &&
+                        !lg.players.some((x) => x.id === rawTarget && x.alive)
+                      ) {
+                        continue;
+                      }
+                      const rawSig = actor.lgWolfSignal;
+                      const signal: LgWolfSignal =
+                        rawSig && allowedSignals.includes(rawSig)
+                          ? rawSig
+                          : secrets.wolfProposals[actor.id]?.signal ?? 'target';
+                      secrets.wolfProposals[actor.id] = {
+                        targetId: rawTarget,
+                        signal,
+                      };
+                      wolfConcertationDirty = true;
+                      secretsDirty = true;
                     }
                   }
 
@@ -2201,6 +2421,11 @@ export function useFirestoreGame() {
                         );
                         if (target) {
                           secrets.wolfVotes[actor.id] = target.id;
+                          secrets.wolfProposals[actor.id] = {
+                            targetId: target.id,
+                            signal: 'target',
+                          };
+                          wolfConcertationDirty = true;
                           lgActor.nightActionDone = true;
                           const aliveWolves = lg.players.filter(
                             (x) => x.alive && secrets.roles[x.id] === 'loup'
@@ -2266,11 +2491,19 @@ export function useFirestoreGame() {
                       lgActor.alive &&
                       actor.lgNightTargetId
                     ) {
-                      if (
-                        actor.lgNightTargetId === 'skip' ||
-                        lg.players.some((x) => x.id === actor.lgNightTargetId && x.alive)
-                      ) {
-                        lgActor.dayVoteTargetId = actor.lgNightTargetId;
+                      const targetId = actor.lgNightTargetId;
+                      const isAllowedTarget =
+                        targetId === 'skip' ||
+                        (lg.players.some((x) => x.id === targetId && x.alive) &&
+                          (!lg.dayVoteRunoffIds ||
+                            lg.dayVoteRunoffIds.length === 0 ||
+                            lg.dayVoteRunoffIds.includes(targetId)));
+                      if (isAllowedTarget) {
+                        secrets.dayVotes[actor.id] = targetId;
+                        lgActor.hasVotedDay = true;
+                        lgActor.dayVoteTargetId = null; // Mask vote publicly until reveal
+                        queuePlayerPatch(actor.id, { lgMyDayVoteTargetId: targetId });
+                        secretsDirty = true;
                         lgChanged = true;
                       }
                     } else if (
@@ -2305,6 +2538,30 @@ export function useFirestoreGame() {
                         }
                         lgChanged = true;
                         secretsDirty = true;
+                      }
+                    }
+                  }
+
+                  // Push private wolf concertation updates strictly to wolf players
+                  if (lg.stage === 'NIGHT_LOUPS' && wolfConcertationDirty) {
+                    const concertation = lgBuildWolfConcertationFs(lg, secrets);
+                    for (const p of lg.players) {
+                      if (secrets.roles[p.id] === 'loup') {
+                        queuePlayerPatch(p.id, {
+                          lgWolfProposals: concertation.proposals,
+                          lgWolfConsensus: concertation.consensus,
+                        });
+                      }
+                    }
+                  } else if (prevStage === 'NIGHT_LOUPS' && lg.stage !== 'NIGHT_LOUPS') {
+                    for (const p of lg.players) {
+                      if (secrets.roles[p.id] === 'loup') {
+                        queuePlayerPatch(p.id, {
+                          lgWolfProposals: [],
+                          lgWolfConsensus: null,
+                          lgWolfDraftTargetId: null,
+                          lgWolfSignal: null,
+                        });
                       }
                     }
                   }
@@ -2365,6 +2622,55 @@ export function useFirestoreGame() {
                       standings,
                     });
                   }
+                }
+              }
+
+              // --- QUI SUIS-JE PLAYER TURN PASS ---
+              if (curRoom.partyState.game === 'qui_suis_je' && pendingQs.length > 0) {
+                const qs: QuiSuisJePublicState = {
+                  ...curRoom.partyState.quiSuisJe,
+                  turnOrder: [...curRoom.partyState.quiSuisJe.turnOrder],
+                  players: curRoom.partyState.quiSuisJe.players.map((p) => ({ ...p })),
+                  foundHistory: [...curRoom.partyState.quiSuisJe.foundHistory],
+                  winnerIds: [...curRoom.partyState.quiSuisJe.winnerIds],
+                };
+                let qsChanged = false;
+                if (qs.stage === 'PLAYING' && qs.turnOrder.length > 0) {
+                  for (const actor of pendingQs) {
+                    if (actor.id !== qs.activePlayerId) continue;
+                    const curIdx = qs.activePlayerId
+                      ? qs.turnOrder.indexOf(qs.activePlayerId)
+                      : -1;
+                    const nextIdx =
+                      curIdx >= 0 ? (curIdx + 1) % qs.turnOrder.length : 0;
+                    if (nextIdx === 0) {
+                      qs.roundNumber += 1;
+                    }
+                    qs.activePlayerId = qs.turnOrder[nextIdx] ?? null;
+                    const nextPlayer = qs.players.find((p) => p.id === qs.activePlayerId);
+                    qs.lastEvent = nextPlayer
+                      ? `🎙️ C’est au tour de ${nextPlayer.name} de poser une question !`
+                      : qs.lastEvent;
+                    qsChanged = true;
+                  }
+                }
+                if (qsChanged) {
+                  const nextParty: PartyPublicState = {
+                    game: 'qui_suis_je',
+                    quiSuisJe: qs,
+                  };
+                  const standings = buildPublicStandings(
+                    hostPlayersRef.current,
+                    curRoom.settings,
+                    'PARTY_ACTIVE',
+                    nextParty
+                  );
+                  lastStandingsJsonRef.current = JSON.stringify(standings);
+                  roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
+                  await updateRoomFields(activeRoomCode, {
+                    partyState: nextParty,
+                    standings,
+                  });
                 }
               }
             }).catch(() => {});
@@ -2533,6 +2839,16 @@ export function useFirestoreGame() {
             lgLoverName: me?.lgLoverName ?? null,
             lgWitchVictimName: me?.lgWitchVictimName ?? null,
             lgMyNightDone: lgPlayer?.nightActionDone ?? false,
+            lgWolfProposals:
+              me?.lgSecretRole === 'loup' ? (me?.lgWolfProposals ?? []) : [],
+            lgWolfConsensus:
+              me?.lgSecretRole === 'loup' ? (me?.lgWolfConsensus ?? null) : null,
+            lgMyDayVoteTargetId: me?.lgMyDayVoteTargetId ?? null,
+          };
+        } else if (room.partyState.game === 'qui_suis_je') {
+          partyPrivate = {
+            quiSuisJeOthers: me?.qsVisibleOthers ?? [],
+            quiSuisJeMyFoundWords: me?.qsFoundWords ?? [],
           };
         }
       }
@@ -2664,7 +2980,10 @@ export function useFirestoreGame() {
       }
 
       const initialGame: PartyGameId =
-        game === 'mouton' || game === 'codenames' || game === 'loup_garou'
+        game === 'mouton' ||
+        game === 'codenames' ||
+        game === 'loup_garou' ||
+        game === 'qui_suis_je'
           ? game
           : 'quiz';
       const initialSettings = defaultSettings();
@@ -2713,8 +3032,11 @@ export function useFirestoreGame() {
       moutonBlackSheepIdRef.current = null;
       cnColorsRef.current = [];
       lgSecretsRef.current = null;
+      qsSecretsRef.current = null;
       processedCnNonceRef.current = new Map();
       processedLgNonceRef.current = new Map();
+      processedLgWolfProposeNonceRef.current = new Map();
+      processedQsNonceRef.current = new Map();
       prevSpyByTeamRef.current = { red: null, blue: null };
 
       saveFsSession({ role: 'host', roomCode: code });
@@ -2809,6 +3131,16 @@ export function useFirestoreGame() {
           answerHistory: [],
           partyTeam: null,
           partyRole: null,
+          lgWolfDraftTargetId: null,
+          lgWolfSignal: null,
+          lgWolfProposeNonce: 0,
+          lgWolfProposals: [],
+          lgWolfConsensus: null,
+          lgMyDayVoteTargetId: null,
+          qsVisibleOthers: [],
+          qsFoundWords: [],
+          qsActionType: null,
+          qsActionNonce: 0,
           connected: true,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -2848,6 +3180,7 @@ export function useFirestoreGame() {
     playerJoinedOnceRef.current = false;
     cnSpyColorsRef.current = null;
     lgSecretsRef.current = null;
+    qsSecretsRef.current = null;
     cnColorsRef.current = [];
     moutonAnswersRef.current = new Map();
     moutonBlackSheepIdRef.current = null;
@@ -2889,6 +3222,7 @@ export function useFirestoreGame() {
               'mouton',
               'codenames',
               'loup_garou',
+              'qui_suis_je',
             ];
             if (!validGames.includes(msg.game)) return;
             clearHostTimer();
@@ -2900,6 +3234,7 @@ export function useFirestoreGame() {
             moutonBlackSheepIdRef.current = null;
             cnColorsRef.current = [];
             lgSecretsRef.current = null;
+            qsSecretsRef.current = null;
 
             const resetPlayers: FirestorePlayerRecord[] = hostPlayersRef.current.map((p) => ({
               ...p,
@@ -2965,6 +3300,14 @@ export function useFirestoreGame() {
                 lgNightTargetId: null,
                 lgNightTarget2Id: null,
                 lgWitchAction: null,
+                lgWolfDraftTargetId: null,
+                lgWolfSignal: null,
+                lgWolfProposals: [],
+                lgWolfConsensus: null,
+                lgMyDayVoteTargetId: null,
+                qsVisibleOthers: [],
+                qsFoundWords: [],
+                qsActionType: null,
                 updatedAt: serverTimestamp(),
               });
             }
@@ -3248,6 +3591,8 @@ export function useFirestoreGame() {
                 witchHealAvailable: enabledRoles.sorciere,
                 witchPoisonAvailable: enabledRoles.sorciere,
                 wolfVotes: {},
+                wolfProposals: {},
+                dayVotes: {},
                 pendingVictimId: null,
                 witchSaved: false,
                 poisonTargetId: null,
@@ -3256,6 +3601,7 @@ export function useFirestoreGame() {
               };
               lgSecretsRef.current = secrets;
               processedLgNonceRef.current = new Map();
+              processedLgWolfProposeNonceRef.current = new Map();
 
               const lgState: LoupGarouPublicState = {
                 stage: 'ROLE_REVEAL',
@@ -3269,11 +3615,16 @@ export function useFirestoreGame() {
                   revealedRole: null,
                   roleAcked: false,
                   nightActionDone: false,
+                  hasVotedDay: false,
                   dayVoteTargetId: null,
                 })),
                 enabledRoles,
                 dawnEvents: [],
                 dayVoteResult: null,
+                dayVoteRound: 1,
+                dayVoteRunoffIds: null,
+                dayVoteBreakdown: null,
+                dayVoteSummary: null,
                 pendingHunterId: null,
                 witchHealAvailable: enabledRoles.sorciere,
                 witchPoisonAvailable: enabledRoles.sorciere,
@@ -3311,6 +3662,11 @@ export function useFirestoreGame() {
                   lgNightTargetId: null,
                   lgNightTarget2Id: null,
                   lgWitchAction: null,
+                  lgWolfDraftTargetId: null,
+                  lgWolfSignal: null,
+                  lgWolfProposals: [],
+                  lgWolfConsensus: null,
+                  lgMyDayVoteTargetId: null,
                 };
               });
               hostPlayersRef.current = resetPlayers;
@@ -3329,6 +3685,12 @@ export function useFirestoreGame() {
                   lgNightTarget2Id: null,
                   lgWitchAction: null,
                   lgActionNonce: 0,
+                  lgWolfDraftTargetId: null,
+                  lgWolfSignal: null,
+                  lgWolfProposeNonce: 0,
+                  lgWolfProposals: [],
+                  lgWolfConsensus: null,
+                  lgMyDayVoteTargetId: null,
                   updatedAt: serverTimestamp(),
                 });
               }
@@ -3351,6 +3713,129 @@ export function useFirestoreGame() {
               roomDocRef.current = {
                 ...room,
                 activeGame: 'loup_garou',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+              };
+              try {
+                await batch.commit();
+              } catch (err) {
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+              }
+              return;
+            }
+
+            // --- START QUI SUIS-JE ? ---
+            if (activeGame === 'qui_suis_je') {
+              if (players.length < 2) {
+                setErrorMessage('Il faut au moins 2 joueurs pour lancer Qui Suis-Je !');
+                return;
+              }
+              clearHostTimer();
+              setErrorMessage(null);
+              const targetScore = Math.max(
+                3,
+                Math.min(15, Math.round(msg.options?.qsTargetScore ?? 5))
+              );
+              const deck = shuffleQuiSuisJeDeck();
+              const assignments: Record<string, { character: string; category: string }> = {};
+              const foundWordsByPlayer: Record<string, string[]> = {};
+              for (const p of players) {
+                const card = deck.pop() ?? {
+                  name: 'Jean-Claude Van Damme',
+                  category: 'Belgique',
+                };
+                assignments[p.id] = { character: card.name, category: card.category };
+                foundWordsByPlayer[p.id] = [];
+              }
+              const turnOrder = players.map((p) => p.id);
+              for (let i = turnOrder.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [turnOrder[i], turnOrder[j]] = [turnOrder[j], turnOrder[i]];
+              }
+              const qsSecrets: FirestoreQsSecrets = {
+                assignments,
+                foundWordsByPlayer,
+                deck,
+              };
+              qsSecretsRef.current = qsSecrets;
+              processedQsNonceRef.current = new Map();
+
+              const qsSummaries = players.map((p) => ({
+                id: p.id,
+                name: p.name,
+                avatar: p.avatar,
+                score: 0,
+                foundCount: 0,
+              }));
+              const qsState: QuiSuisJePublicState = {
+                stage: 'PLAYING',
+                roundNumber: 1,
+                targetScore,
+                turnOrder,
+                activePlayerId: turnOrder[0] ?? null,
+                players: qsSummaries,
+                foundHistory: [],
+                lastEvent:
+                  '🎭 Partie lancée ! Chacun voit les personnages des autres… sauf le sien.',
+                winnerIds: [],
+              };
+              const partyState: PartyPublicState = {
+                game: 'qui_suis_je',
+                quiSuisJe: qsState,
+              };
+
+              await syncQsSecretsDoc(code, user.uid, qsSecrets);
+
+              const batch = writeBatch(db);
+              const resetPlayers = players.map((p) => {
+                const qsVisibleOthers = buildQsVisibleOthersForPlayer(
+                  p.id,
+                  qsSummaries,
+                  qsSecrets
+                );
+                return {
+                  ...p,
+                  score: 0,
+                  ready: false,
+                  qsVisibleOthers,
+                  qsFoundWords: [],
+                  qsActionType: null,
+                  qsActionNonce: 0,
+                };
+              });
+              hostPlayersRef.current = resetPlayers;
+
+              for (const p of resetPlayers) {
+                batch.update(doc(db, 'rooms', code, 'players', p.id), {
+                  score: 0,
+                  ready: false,
+                  qsVisibleOthers: p.qsVisibleOthers,
+                  qsFoundWords: [],
+                  qsActionType: null,
+                  qsActionNonce: 0,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+
+              const standings = buildPublicStandings(
+                resetPlayers,
+                room.settings,
+                'PARTY_ACTIVE',
+                partyState
+              );
+              lastStandingsJsonRef.current = JSON.stringify(standings);
+              batch.update(doc(db, 'rooms', code), {
+                activeGame: 'qui_suis_je',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              });
+              roomDocRef.current = {
+                ...room,
+                activeGame: 'qui_suis_je',
                 phase: 'PARTY_ACTIVE',
                 partyState,
                 standings,
@@ -3577,6 +4062,7 @@ export function useFirestoreGame() {
             moutonBlackSheepIdRef.current = null;
             cnColorsRef.current = [];
             lgSecretsRef.current = null;
+            qsSecretsRef.current = null;
 
             const batch = writeBatch(db);
             const resetPlayers: FirestorePlayerRecord[] = hostPlayersRef.current.map((p) => ({
@@ -3635,6 +4121,14 @@ export function useFirestoreGame() {
                 lgNightTargetId: null,
                 lgNightTarget2Id: null,
                 lgWitchAction: null,
+                lgWolfDraftTargetId: null,
+                lgWolfSignal: null,
+                lgWolfProposals: [],
+                lgWolfConsensus: null,
+                lgMyDayVoteTargetId: null,
+                qsVisibleOthers: [],
+                qsFoundWords: [],
+                qsActionType: null,
                 updatedAt: serverTimestamp(),
               });
             }
@@ -4120,6 +4614,19 @@ export function useFirestoreGame() {
             lgSecretsRef.current = secrets;
             await syncLgSecretsDoc(code, user.uid, secrets);
 
+            const pBatch = writeBatch(db);
+            for (const p of lg.players) {
+              pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
+                lgWolfProposals: [],
+                lgWolfConsensus: null,
+                lgWolfDraftTargetId: null,
+                lgWolfSignal: null,
+                lgMyDayVoteTargetId: null,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            await pBatch.commit().catch(() => {});
+
             const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
             const standings = buildPublicStandings(
               hostPlayersRef.current,
@@ -4148,6 +4655,7 @@ export function useFirestoreGame() {
             ) {
               return;
             }
+            const prevStage = lg.stage;
             const secrets = lgSecretsRef.current;
             if (lg.stage === 'NIGHT_CUPIDON' && !secrets.lovers) {
               const alive = lg.players.filter((p) => p.alive);
@@ -4186,6 +4694,22 @@ export function useFirestoreGame() {
               lgResolveNightToDawnFs(lg, secrets);
             } else {
               lgAdvanceToStageOrDawnFs(lg, secrets, lg.stage);
+            }
+
+            if (prevStage === 'NIGHT_LOUPS' && lg.stage !== 'NIGHT_LOUPS') {
+              const wBatch = writeBatch(db);
+              for (const p of lg.players) {
+                if (secrets.roles[p.id] === 'loup') {
+                  wBatch.update(doc(db, 'rooms', code, 'players', p.id), {
+                    lgWolfProposals: [],
+                    lgWolfConsensus: null,
+                    lgWolfDraftTargetId: null,
+                    lgWolfSignal: null,
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              }
+              await wBatch.commit().catch(() => {});
             }
 
             const witchEntry = Object.entries(secrets.roles).find(
@@ -4229,13 +4753,35 @@ export function useFirestoreGame() {
           }
 
           case 'lg_advance_dawn': {
-            if (room.partyState?.game !== 'loup_garou') return;
+            if (room.partyState?.game !== 'loup_garou' || !lgSecretsRef.current) return;
             const lg = room.partyState.loupGarou;
             if (lg.stage !== 'DAWN') return;
+            const secrets = lgSecretsRef.current;
+            secrets.dayVotes = {};
+            lgSecretsRef.current = secrets;
+            await syncLgSecretsDoc(code, user.uid, secrets);
+
+            const pBatch = writeBatch(db);
+            for (const p of lg.players) {
+              pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
+                lgMyDayVoteTargetId: null,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            await pBatch.commit().catch(() => {});
+
             const nextLg: LoupGarouPublicState = {
               ...lg,
-              players: lg.players.map((p) => ({ ...p, dayVoteTargetId: null })),
+              players: lg.players.map((p) => ({
+                ...p,
+                hasVotedDay: false,
+                dayVoteTargetId: null,
+              })),
               dayVoteResult: null,
+              dayVoteRound: 1,
+              dayVoteRunoffIds: null,
+              dayVoteBreakdown: null,
+              dayVoteSummary: null,
               stage: 'DAY_VOTE',
             };
             const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: nextLg };
@@ -4253,34 +4799,180 @@ export function useFirestoreGame() {
             };
             if (lg.stage !== 'DAY_VOTE') return;
             const secrets = lgSecretsRef.current;
+            secrets.dayVotes = secrets.dayVotes ?? {};
 
+            const breakdown: LgDayVoteBreakdownEntry[] = [];
             const tally = new Map<string, number>();
+
             for (const p of lg.players) {
-              if (!p.alive || !p.dayVoteTargetId || p.dayVoteTargetId === 'skip') continue;
-              tally.set(p.dayVoteTargetId, (tally.get(p.dayVoteTargetId) ?? 0) + 1);
-            }
-            const sorted = Array.from(tally.entries()).sort((a, b) => b[1] - a[1]);
-            const hasUniqueWinner =
-              sorted.length > 0 && (sorted.length === 1 || sorted[0][1] > sorted[1][1]);
-
-            if (hasUniqueWinner) {
-              const victimId = sorted[0][0];
-              const res = lgApplyKillsAndCheckEndFs(
-                lg,
-                secrets,
-                [{ playerId: victimId, cause: 'Banni(e) au vote du village 🔥' }],
-                'NIGHT'
-              );
-              lg.dayVoteResult = res.events.join(' · ');
-              if (!res.triggeredHunter && !res.ended) {
-                lgBeginNightFs(lg, secrets, true);
+              if (!p.alive) continue;
+              const votedTarget = secrets.dayVotes[p.id] ?? 'skip';
+              p.dayVoteTargetId = votedTarget;
+              p.hasVotedDay = Boolean(secrets.dayVotes[p.id]);
+              const targetPlayer =
+                votedTarget !== 'skip'
+                  ? lg.players.find((x) => x.id === votedTarget)
+                  : null;
+              breakdown.push({
+                voterId: p.id,
+                voterName: p.name,
+                voterAvatar: p.avatar,
+                targetId: votedTarget,
+                targetName: targetPlayer ? targetPlayer.name : 'Abstention / Blanc',
+              });
+              if (votedTarget !== 'skip' && targetPlayer?.alive) {
+                if (
+                  !lg.dayVoteRunoffIds ||
+                  lg.dayVoteRunoffIds.length === 0 ||
+                  lg.dayVoteRunoffIds.includes(votedTarget)
+                ) {
+                  tally.set(votedTarget, (tally.get(votedTarget) ?? 0) + 1);
+                }
               }
-            } else {
-              lg.dayVoteResult =
-                'Égalité ou abstention : le village épargne tout le monde aujourd’hui.';
-              lgBeginNightFs(lg, secrets, true);
             }
 
+            const sorted = Array.from(tally.entries()).sort((a, b) => b[1] - a[1]);
+            lg.dayVoteBreakdown = breakdown;
+
+            if (sorted.length === 0) {
+              lg.dayVoteSummary = { outcome: 'spared' };
+              lg.dayVoteResult =
+                'Abstention générale : le village n’élimine personne aujourd’hui.';
+            } else {
+              const topCount = sorted[0][1];
+              const tiedIds = sorted
+                .filter(([, c]) => c === topCount)
+                .map(([id]) => id);
+              if (tiedIds.length === 1) {
+                const victim = lg.players.find((p) => p.id === tiedIds[0]);
+                lg.dayVoteSummary = {
+                  outcome: 'eliminated',
+                  eliminatedName: victim?.name ?? null,
+                };
+                lg.dayVoteResult = `${victim?.name ?? 'Le suspect'} recueille la majorité (${topCount} voix) !`;
+              } else {
+                const tiedNames = tiedIds
+                  .map((id) => lg.players.find((p) => p.id === id)?.name ?? '')
+                  .filter(Boolean);
+                lg.dayVoteSummary = {
+                  outcome: 'tie_runoff',
+                  tiedNames,
+                };
+                lg.dayVoteRunoffIds = tiedIds;
+                lg.dayVoteResult =
+                  (lg.dayVoteRound ?? 1) < 2
+                    ? `Égalité parfaite (${topCount} voix) entre ${tiedNames.join(' et ')} ! Un 2e tour de ballottage est prêt.`
+                    : `Nouvelle égalité au 2e tour entre ${tiedNames.join(' et ')} : personne n’est banni.`;
+              }
+            }
+
+            lg.stage = 'DAY_VOTE_REVEAL';
+            lgSecretsRef.current = secrets;
+            await syncLgSecretsDoc(code, user.uid, secrets);
+            const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
+            const standings = buildPublicStandings(
+              hostPlayersRef.current,
+              room.settings,
+              'PARTY_ACTIVE',
+              nextParty
+            );
+            lastStandingsJsonRef.current = JSON.stringify(standings);
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
+            await updateRoomFields(code, { partyState: nextParty, standings });
+            return;
+          }
+
+          case 'lg_continue_after_vote': {
+            if (room.partyState?.game !== 'loup_garou' || !lgSecretsRef.current) return;
+            const lg: LoupGarouPublicState = {
+              ...room.partyState.loupGarou,
+              players: room.partyState.loupGarou.players.map((p) => ({ ...p })),
+              dawnEvents: [...room.partyState.loupGarou.dawnEvents],
+            };
+            if (lg.stage !== 'DAY_VOTE_REVEAL') return;
+            const secrets = lgSecretsRef.current;
+            secrets.dayVotes = secrets.dayVotes ?? {};
+
+            const clearVoteDocs = async () => {
+              const pBatch = writeBatch(db);
+              for (const p of lg.players) {
+                pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
+                  lgMyDayVoteTargetId: null,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              await pBatch.commit().catch(() => {});
+            };
+
+            const outcome = lg.dayVoteSummary?.outcome ?? 'spared';
+            if (outcome === 'eliminated') {
+              const tally = new Map<string, number>();
+              for (const p of lg.players) {
+                if (!p.alive) continue;
+                const tid = secrets.dayVotes[p.id];
+                if (tid && tid !== 'skip') {
+                  tally.set(tid, (tally.get(tid) ?? 0) + 1);
+                }
+              }
+              const sorted = Array.from(tally.entries()).sort((a, b) => b[1] - a[1]);
+              const victimId = sorted[0]?.[0];
+              if (victimId) {
+                const res = lgApplyKillsAndCheckEndFs(
+                  lg,
+                  secrets,
+                  [{ playerId: victimId, cause: 'Banni(e) au vote du village 🔥' }],
+                  'NIGHT'
+                );
+                lg.dayVoteResult = res.events.join(' · ') || lg.dayVoteResult;
+                if (!res.triggeredHunter && !res.ended) {
+                  lgBeginNightFs(lg, secrets, true);
+                }
+                await clearVoteDocs();
+                lgSecretsRef.current = secrets;
+                await syncLgSecretsDoc(code, user.uid, secrets);
+                const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
+                const standings = buildPublicStandings(
+                  hostPlayersRef.current,
+                  room.settings,
+                  'PARTY_ACTIVE',
+                  nextParty
+                );
+                lastStandingsJsonRef.current = JSON.stringify(standings);
+                roomDocRef.current = { ...room, partyState: nextParty, standings };
+                await updateRoomFields(code, { partyState: nextParty, standings });
+                return;
+              }
+            }
+
+            if (
+              outcome === 'tie_runoff' &&
+              msg.action !== 'spare' &&
+              msg.action !== 'night' &&
+              (lg.dayVoteRound ?? 1) < 2 &&
+              lg.dayVoteRunoffIds &&
+              lg.dayVoteRunoffIds.length >= 2
+            ) {
+              secrets.dayVotes = {};
+              lg.dayVoteRound = 2;
+              lg.dayVoteBreakdown = null;
+              lg.dayVoteSummary = null;
+              lg.dayVoteResult = null;
+              lg.players.forEach((p) => {
+                p.hasVotedDay = false;
+                p.dayVoteTargetId = null;
+              });
+              lg.stage = 'DAY_VOTE';
+              await clearVoteDocs();
+              lgSecretsRef.current = secrets;
+              await syncLgSecretsDoc(code, user.uid, secrets);
+              const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
+              roomDocRef.current = { ...room, partyState: nextParty };
+              await updateRoomFields(code, { partyState: nextParty });
+              return;
+            }
+
+            lgBeginNightFs(lg, secrets, true);
+            await clearVoteDocs();
             lgSecretsRef.current = secrets;
             await syncLgSecretsDoc(code, user.uid, secrets);
             const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
@@ -4336,6 +5028,263 @@ export function useFirestoreGame() {
             lastStandingsJsonRef.current = JSON.stringify(standings);
             roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
+            return;
+          }
+
+          // --- QUI SUIS-JE ? HOST CONTROLS ---
+          case 'qs_next_turn': {
+            if (room.partyState?.game !== 'qui_suis_je') return;
+            const qs: QuiSuisJePublicState = {
+              ...room.partyState.quiSuisJe,
+              turnOrder: [...room.partyState.quiSuisJe.turnOrder],
+              players: room.partyState.quiSuisJe.players.map((p) => ({ ...p })),
+              foundHistory: [...room.partyState.quiSuisJe.foundHistory],
+              winnerIds: [...room.partyState.quiSuisJe.winnerIds],
+            };
+            if (qs.stage !== 'PLAYING' || qs.turnOrder.length === 0) return;
+            const curIdx = qs.activePlayerId
+              ? qs.turnOrder.indexOf(qs.activePlayerId)
+              : -1;
+            const nextIdx = curIdx >= 0 ? (curIdx + 1) % qs.turnOrder.length : 0;
+            if (nextIdx === 0) {
+              qs.roundNumber += 1;
+            }
+            qs.activePlayerId = qs.turnOrder[nextIdx] ?? null;
+            const nextPlayer = qs.players.find((p) => p.id === qs.activePlayerId);
+            qs.lastEvent = nextPlayer
+              ? `🎙️ C’est au tour de ${nextPlayer.name} de poser une question !`
+              : qs.lastEvent;
+            const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
+            roomDocRef.current = { ...room, partyState: nextParty };
+            await updateRoomFields(code, { partyState: nextParty });
+            return;
+          }
+
+          case 'qs_set_turn': {
+            if (room.partyState?.game !== 'qui_suis_je') return;
+            const qs: QuiSuisJePublicState = {
+              ...room.partyState.quiSuisJe,
+              turnOrder: [...room.partyState.quiSuisJe.turnOrder],
+              players: room.partyState.quiSuisJe.players.map((p) => ({ ...p })),
+              foundHistory: [...room.partyState.quiSuisJe.foundHistory],
+              winnerIds: [...room.partyState.quiSuisJe.winnerIds],
+            };
+            if (qs.stage !== 'PLAYING' || !qs.turnOrder.includes(msg.playerId)) return;
+            qs.activePlayerId = msg.playerId;
+            const nextPlayer = qs.players.find((p) => p.id === msg.playerId);
+            if (nextPlayer) {
+              qs.lastEvent = `🎙️ La parole passe à ${nextPlayer.name} !`;
+            }
+            const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
+            roomDocRef.current = { ...room, partyState: nextParty };
+            await updateRoomFields(code, { partyState: nextParty });
+            return;
+          }
+
+          case 'qs_mark_found': {
+            if (room.partyState?.game !== 'qui_suis_je' || !qsSecretsRef.current) return;
+            const qsSecrets = qsSecretsRef.current;
+            const qs: QuiSuisJePublicState = {
+              ...room.partyState.quiSuisJe,
+              turnOrder: [...room.partyState.quiSuisJe.turnOrder],
+              players: room.partyState.quiSuisJe.players.map((p) => ({ ...p })),
+              foundHistory: [...room.partyState.quiSuisJe.foundHistory],
+              winnerIds: [...room.partyState.quiSuisJe.winnerIds],
+            };
+            if (qs.stage !== 'PLAYING') return;
+            const summary = qs.players.find((p) => p.id === msg.playerId);
+            const currentCard = qsSecrets.assignments[msg.playerId];
+            if (!summary || !currentCard) return;
+
+            summary.score += 1;
+            summary.foundCount += 1;
+            const existingWords = qsSecrets.foundWordsByPlayer[msg.playerId] ?? [];
+            const nextFoundWords = [...existingWords, currentCard.character];
+            qsSecrets.foundWordsByPlayer[msg.playerId] = nextFoundWords;
+
+            qs.foundHistory = [
+              {
+                playerId: msg.playerId,
+                playerName: summary.name,
+                character: currentCard.character,
+                category: currentCard.category,
+                timestamp: Date.now(),
+              },
+              ...qs.foundHistory,
+            ].slice(0, 40);
+
+            if (summary.score >= qs.targetScore) {
+              const topScore = Math.max(...qs.players.map((p) => p.score));
+              qs.winnerIds = qs.players
+                .filter((p) => p.score === topScore)
+                .map((p) => p.id);
+              qs.podiumReveals = qs.players.map((p): QuiSuisJeRevealEntry => {
+                const card = qsSecrets.assignments[p.id];
+                return {
+                  playerId: p.id,
+                  playerName: p.name,
+                  playerAvatar: p.avatar,
+                  character: card?.character ?? 'Mystère',
+                  category: card?.category ?? 'Bonus',
+                  score: p.score,
+                  foundWords: [...(qsSecrets.foundWordsByPlayer[p.id] ?? [])],
+                };
+              });
+              qs.stage = 'PODIUM';
+              qs.lastEvent = `🏆 ${summary.name} devine « ${currentCard.character} » et remporte la partie !`;
+            } else {
+              if (qsSecrets.deck.length === 0) {
+                qsSecrets.deck = shuffleQuiSuisJeDeck();
+              }
+              const nextCard = qsSecrets.deck.pop() ?? {
+                name: 'Stromae',
+                category: 'Belgique',
+              };
+              qsSecrets.assignments[msg.playerId] = {
+                character: nextCard.name,
+                category: nextCard.category,
+              };
+              qs.lastEvent = `🎉 ${summary.name} trouve « ${currentCard.character} » (+1 pt) et tire un nouveau personnage !`;
+              if (qs.activePlayerId === msg.playerId && qs.turnOrder.length > 1) {
+                const curIdx = qs.turnOrder.indexOf(msg.playerId);
+                const nextIdx =
+                  curIdx >= 0 ? (curIdx + 1) % qs.turnOrder.length : 0;
+                if (nextIdx === 0) qs.roundNumber += 1;
+                qs.activePlayerId = qs.turnOrder[nextIdx] ?? null;
+              }
+            }
+
+            qsSecretsRef.current = qsSecrets;
+            await syncQsSecretsDoc(code, user.uid, qsSecrets);
+
+            const updatedPlayers = hostPlayersRef.current.map((p) => {
+              const sum = qs.players.find((x) => x.id === p.id);
+              const nextScore = sum ? sum.score : p.score;
+              return {
+                ...p,
+                score: nextScore,
+                qsVisibleOthers: buildQsVisibleOthersForPlayer(
+                  p.id,
+                  qs.players,
+                  qsSecrets
+                ),
+                qsFoundWords: [...(qsSecrets.foundWordsByPlayer[p.id] ?? [])],
+              };
+            });
+            hostPlayersRef.current = updatedPlayers;
+
+            const batch = writeBatch(db);
+            for (const p of updatedPlayers) {
+              batch.update(doc(db, 'rooms', code, 'players', p.id), {
+                score: p.score,
+                qsVisibleOthers: p.qsVisibleOthers,
+                qsFoundWords: p.qsFoundWords,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
+            const standings = buildPublicStandings(
+              updatedPlayers,
+              room.settings,
+              'PARTY_ACTIVE',
+              nextParty
+            );
+            lastStandingsJsonRef.current = JSON.stringify(standings);
+            batch.update(doc(db, 'rooms', code), {
+              partyState: nextParty,
+              standings,
+              hostNow: Date.now(),
+              updatedAt: serverTimestamp(),
+            });
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
+            await batch.commit().catch((err) =>
+              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
+            );
+            return;
+          }
+
+          case 'qs_reroll_character': {
+            if (room.partyState?.game !== 'qui_suis_je' || !qsSecretsRef.current) return;
+            const qsSecrets = qsSecretsRef.current;
+            const qs: QuiSuisJePublicState = {
+              ...room.partyState.quiSuisJe,
+              turnOrder: [...room.partyState.quiSuisJe.turnOrder],
+              players: room.partyState.quiSuisJe.players.map((p) => ({ ...p })),
+              foundHistory: [...room.partyState.quiSuisJe.foundHistory],
+              winnerIds: [...room.partyState.quiSuisJe.winnerIds],
+            };
+            if (qs.stage !== 'PLAYING') return;
+            const summary = qs.players.find((p) => p.id === msg.playerId);
+            if (!summary) return;
+            if (qsSecrets.deck.length === 0) {
+              qsSecrets.deck = shuffleQuiSuisJeDeck();
+            }
+            const nextCard = qsSecrets.deck.pop() ?? {
+              name: 'Eddy Merckx',
+              category: 'Belgique',
+            };
+            qsSecrets.assignments[msg.playerId] = {
+              character: nextCard.name,
+              category: nextCard.category,
+            };
+            qs.lastEvent = `🔄 ${summary.name} reçoit un nouveau personnage mystère.`;
+            qsSecretsRef.current = qsSecrets;
+            await syncQsSecretsDoc(code, user.uid, qsSecrets);
+
+            const batch = writeBatch(db);
+            for (const p of hostPlayersRef.current) {
+              const vis = buildQsVisibleOthersForPlayer(p.id, qs.players, qsSecrets);
+              p.qsVisibleOthers = vis;
+              batch.update(doc(db, 'rooms', code, 'players', p.id), {
+                qsVisibleOthers: vis,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
+            batch.update(doc(db, 'rooms', code), {
+              partyState: nextParty,
+              hostNow: Date.now(),
+              updatedAt: serverTimestamp(),
+            });
+            roomDocRef.current = { ...room, partyState: nextParty };
+            await batch.commit().catch((err) =>
+              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
+            );
+            return;
+          }
+
+          case 'qs_finish_game': {
+            if (room.partyState?.game !== 'qui_suis_je' || !qsSecretsRef.current) return;
+            const qsSecrets = qsSecretsRef.current;
+            const qs: QuiSuisJePublicState = {
+              ...room.partyState.quiSuisJe,
+              turnOrder: [...room.partyState.quiSuisJe.turnOrder],
+              players: room.partyState.quiSuisJe.players.map((p) => ({ ...p })),
+              foundHistory: [...room.partyState.quiSuisJe.foundHistory],
+              winnerIds: [...room.partyState.quiSuisJe.winnerIds],
+            };
+            if (qs.stage === 'PODIUM') return;
+            const topScore = Math.max(0, ...qs.players.map((p) => p.score));
+            qs.winnerIds = qs.players
+              .filter((p) => p.score === topScore)
+              .map((p) => p.id);
+            qs.podiumReveals = qs.players.map((p): QuiSuisJeRevealEntry => {
+              const card = qsSecrets.assignments[p.id];
+              return {
+                playerId: p.id,
+                playerName: p.name,
+                playerAvatar: p.avatar,
+                character: card?.character ?? 'Mystère',
+                category: card?.category ?? 'Bonus',
+                score: p.score,
+                foundWords: [...(qsSecrets.foundWordsByPlayer[p.id] ?? [])],
+              };
+            });
+            qs.stage = 'PODIUM';
+            qs.lastEvent = `🎭 Révélation générale des personnages sur le front !`;
+            const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
+            roomDocRef.current = { ...room, partyState: nextParty };
+            await updateRoomFields(code, { partyState: nextParty });
             return;
           }
 
@@ -4673,6 +5622,32 @@ export function useFirestoreGame() {
             return;
           }
 
+          case 'lg_wolf_propose': {
+            if (
+              room.phase !== 'PARTY_ACTIVE' ||
+              room.partyState?.game !== 'loup_garou' ||
+              room.partyState.loupGarou.stage !== 'NIGHT_LOUPS'
+            ) {
+              return;
+            }
+            const allowedSignals: LgWolfSignal[] = ['target', 'ok', 'risky', 'switch'];
+            const nextSignal: LgWolfSignal | null =
+              msg.signal && allowedSignals.includes(msg.signal)
+                ? msg.signal
+                : (me?.lgWolfSignal ?? 'target');
+            try {
+              await updateDoc(pRef, {
+                lgWolfDraftTargetId: msg.targetId ?? null,
+                lgWolfSignal: nextSignal,
+                lgWolfProposeNonce: nextPlayerNonce(),
+                updatedAt: serverTimestamp(),
+              });
+            } catch (err) {
+              handleFirestoreError(err, OperationType.UPDATE, pPath);
+            }
+            return;
+          }
+
           case 'lg_day_vote': {
             if (
               room.phase !== 'PARTY_ACTIVE' ||
@@ -4681,11 +5656,21 @@ export function useFirestoreGame() {
             ) {
               return;
             }
+            const runoffIds = room.partyState.loupGarou.dayVoteRunoffIds;
+            if (
+              msg.targetId !== 'skip' &&
+              runoffIds &&
+              runoffIds.length > 0 &&
+              !runoffIds.includes(msg.targetId)
+            ) {
+              return;
+            }
             try {
               await updateDoc(pRef, {
                 lgNightTargetId: msg.targetId,
                 lgNightTarget2Id: null,
                 lgWitchAction: null,
+                lgMyDayVoteTargetId: msg.targetId,
                 lgActionNonce: nextPlayerNonce(),
                 updatedAt: serverTimestamp(),
               });
@@ -4709,6 +5694,27 @@ export function useFirestoreGame() {
                 lgNightTarget2Id: null,
                 lgWitchAction: null,
                 lgActionNonce: nextPlayerNonce(),
+                updatedAt: serverTimestamp(),
+              });
+            } catch (err) {
+              handleFirestoreError(err, OperationType.UPDATE, pPath);
+            }
+            return;
+          }
+
+          case 'qs_next_turn': {
+            if (
+              room.phase !== 'PARTY_ACTIVE' ||
+              room.partyState?.game !== 'qui_suis_je' ||
+              room.partyState.quiSuisJe.stage !== 'PLAYING' ||
+              room.partyState.quiSuisJe.activePlayerId !== uid
+            ) {
+              return;
+            }
+            try {
+              await updateDoc(pRef, {
+                qsActionType: 'next_turn',
+                qsActionNonce: nextPlayerNonce(),
                 updatedAt: serverTimestamp(),
               });
             } catch (err) {
@@ -4750,6 +5756,7 @@ export function useFirestoreGame() {
       startCodenamesBoardFs,
       startQuestionIntro,
       syncLgSecretsDoc,
+      syncQsSecretsDoc,
       updateRoomFields,
     ]
   );

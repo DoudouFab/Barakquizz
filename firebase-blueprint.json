@@ -405,6 +405,27 @@
         "lgActionNonce": {
           "type": "number"
         },
+        "lgWolfDraftTargetId": {
+          "type": "string"
+        },
+        "lgWolfSignal": {
+          "type": "string"
+        },
+        "lgWolfProposeNonce": {
+          "type": "number"
+        },
+        "lgWolfProposals": {
+          "type": "array",
+          "description": "Host-mirrored wolf concertation proposals visible only to fellow wolves"
+        },
+        "lgWolfConsensus": {
+          "type": "object",
+          "description": "Host-mirrored wolf target consensus visible only to fellow wolves"
+        },
+        "lgMyDayVoteTargetId": {
+          "type": "string",
+          "description": "Player's own secret day vote target stored privately on their RoomPlayer doc"
+        },
         "qsVisibleOthers": {
           "type": "array",
           "description": "List of all OTHER players' secret Qui Suis-Je characters (never the player's own)"

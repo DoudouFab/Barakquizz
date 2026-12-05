@@ -277,6 +277,26 @@ export type LoupGarouRoleId =
   | 'cupidon'
   | 'villageois';
 
+export type LgWolfSignal = 'target' | 'ok' | 'risky' | 'switch';
+
+export interface LgWolfProposal {
+  wolfId: string;
+  wolfName: string;
+  wolfAvatar: string;
+  targetId: string | null;
+  targetName: string | null;
+  signal: LgWolfSignal | null;
+  locked: boolean;
+}
+
+export interface LgDayVoteBreakdownEntry {
+  voterId: string;
+  voterName: string;
+  voterAvatar: string;
+  targetId: string | 'skip';
+  targetName: string;
+}
+
 export type LoupGarouStage =
   | 'ROLE_REVEAL'
   | 'NIGHT_CUPIDON'
@@ -285,6 +305,7 @@ export type LoupGarouStage =
   | 'NIGHT_SORCIERE'
   | 'DAWN'
   | 'DAY_VOTE'
+  | 'DAY_VOTE_REVEAL'
   | 'HUNTER_SHOT'
   | 'PODIUM';
 
@@ -297,6 +318,7 @@ export interface LoupGarouPublicPlayer {
   revealedRole: LoupGarouRoleId | null;
   roleAcked: boolean;
   nightActionDone: boolean;
+  hasVotedDay?: boolean;
   dayVoteTargetId: string | null;
 }
 
@@ -312,6 +334,14 @@ export interface LoupGarouPublicState {
   };
   dawnEvents: string[];
   dayVoteResult: string | null;
+  dayVoteRound?: number;
+  dayVoteRunoffIds?: string[] | null;
+  dayVoteBreakdown?: LgDayVoteBreakdownEntry[] | null;
+  dayVoteSummary?: {
+    outcome: 'eliminated' | 'tie_runoff' | 'spared';
+    eliminatedName?: string | null;
+    tiedNames?: string[];
+  } | null;
   pendingHunterId: string | null;
   witchHealAvailable: boolean;
   witchPoisonAvailable: boolean;
@@ -379,10 +409,13 @@ export interface PartyPrivateView {
   codenamesSpyColors?: CodenamesCardColor[] | null;
   lgSecretRole?: LoupGarouRoleId | null;
   lgWolfAllies?: string[];
+  lgWolfProposals?: LgWolfProposal[];
+  lgWolfConsensus?: { targetId: string | null; targetName: string | null; aligned: boolean } | null;
   lgPeekInfo?: string | null;
   lgLoverName?: string | null;
   lgWitchVictimName?: string | null;
   lgMyNightDone?: boolean;
+  lgMyDayVoteTargetId?: string | 'skip' | null;
   quiSuisJeOthers?: QuiSuisJeVisibleOther[];
   quiSuisJeMyFoundWords?: string[];
 }
@@ -673,8 +706,10 @@ export type ClientMessage =
   | { type: 'lg_witch_action'; action: 'save' | 'poison' | 'skip'; poisonTargetId?: string }
   | { type: 'lg_force_next_night' }
   | { type: 'lg_advance_dawn' }
+  | { type: 'lg_wolf_propose'; targetId: string | null; signal?: LgWolfSignal }
   | { type: 'lg_day_vote'; targetId: string | 'skip' }
   | { type: 'lg_resolve_day_vote' }
+  | { type: 'lg_continue_after_vote'; action?: 'runoff' | 'night' | 'spare' }
   | { type: 'lg_hunter_shoot'; targetId: string }
   // --- Qui Suis-Je ? (Post-It Barak) ---
   | { type: 'qs_next_turn' }

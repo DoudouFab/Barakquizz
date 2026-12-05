@@ -13,6 +13,7 @@ const GAME_GLYPHS: Record<PartyGameId, string> = {
   mouton: '🐑',
   codenames: '🕵️',
   loup_garou: '🐺',
+  qui_suis_je: '🎭',
 };
 
 export function GameTabsBar({

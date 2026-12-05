@@ -127,6 +127,7 @@ export function HostView({
   const [catalog, setCatalog] = useState<CatalogSummary | null>(null);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
   const [moutonRounds, setMoutonRounds] = useState(8);
+  const [qsTargetScore, setQsTargetScore] = useState(5);
   const [lgRoles, setLgRoles] = useState({
     voyante: true,
     sorciere: true,
@@ -349,6 +350,10 @@ export function HostView({
     }
     if (activeGame === 'loup_garou') {
       onSend({ type: 'start_game', options: { lgRoles } });
+      return;
+    }
+    if (activeGame === 'qui_suis_je') {
+      onSend({ type: 'start_game', options: { qsTargetScore } });
       return;
     }
     onSend({ type: 'start_game' });
@@ -1410,7 +1415,7 @@ export function HostView({
               type="button"
               onClick={() => setRulesModalOpen(true)}
               className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-semibold text-slate-200 hover:text-amber-300 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Règles des 4 jeux"
+              title="Règles des 5 jeux"
             >
               <HelpCircle className="w-4 h-4 text-amber-400" />
               <span className="hidden sm:inline">Règles</span>
@@ -1781,9 +1786,9 @@ export function HostView({
                   </button>
                 </div>
                 <p className="text-sm text-slate-300">
-                  Personne ne ferme les yeux : la nuit, ceux qui n’agissent pas valident un faux vote{' '}
-                  <strong className="text-white">« Je ne vote pas »</strong> sur un écran identique.
-                  Nombre estimé de Baraki-Garous pour {roomState.players.length} joueurs :{' '}
+                  Personne ne ferme les yeux : la nuit, les non-actifs remplissent un carnet de soupçons secret sur la même grille avant de valider{' '}
+                  <strong className="text-white">« Je ne vote pas »</strong>, et les loups se concertent en silence. Le jour : vote secret puis révélation nominative et 2e tour en cas d’égalité !
+                  Loups estimés pour {roomState.players.length} joueurs :{' '}
                   <strong className="text-rose-300">
                     {roomState.players.length >= 12
                       ? 3
@@ -1835,6 +1840,71 @@ export function HostView({
                     {roomState.players.length < 2
                       ? 'Attends au moins 2 joueurs'
                       : 'Distribuer les rôles secrets'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {activeGame === 'qui_suis_je' && (
+              <div className="bg-slate-900 border border-violet-500/40 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-violet-400">
+                      Qui Suis-Je ? · Post-It sur le Front
+                    </p>
+                    <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                      🎭 Post-It Barak
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-violet-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Règles</span>
+                  </button>
+                </div>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Sur son téléphone, chaque joueur voit les personnages ou personnalités de{' '}
+                  <strong className="text-white">tous les autres</strong>… jamais le sien !
+                  Chacun pose une question à son tour. Dès qu’un joueur trouve qui il est, il marque{' '}
+                  <strong className="text-violet-300">+1 point</strong> et reçoit aussitôt un nouveau personnage pendant que la table continue.
+                </p>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Score objectif pour remporter la partie
+                  </span>
+                  <div className="grid grid-cols-4 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {[3, 5, 7, 10].map((pts) => (
+                      <button
+                        key={pts}
+                        type="button"
+                        onClick={() => setQsTargetScore(pts)}
+                        className={`min-h-[40px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                          qsTargetScore === pts
+                            ? 'bg-violet-400 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {pts} pts
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={roomState.players.length < 2}
+                  onClick={handleStartGame}
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-violet-400 hover:bg-violet-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {roomState.players.length < 2
+                      ? 'Attends au moins 2 joueurs'
+                      : 'Distribuer les personnages'}
                   </span>
                 </button>
               </div>

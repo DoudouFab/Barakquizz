@@ -346,6 +346,12 @@ service cloud.firestore {
           'lgNightTarget2Id',
           'lgWitchAction',
           'lgActionNonce',
+          'lgWolfDraftTargetId',
+          'lgWolfSignal',
+          'lgWolfProposeNonce',
+          'lgWolfProposals',
+          'lgWolfConsensus',
+          'lgMyDayVoteTargetId',
           'qsVisibleOthers',
           'qsFoundWords',
           'qsActionType',
@@ -410,6 +416,12 @@ service cloud.firestore {
         && (!('lgNightTarget2Id' in data) || data.lgNightTarget2Id == null || (data.lgNightTarget2Id is string && data.lgNightTarget2Id.size() <= 128))
         && (!('lgWitchAction' in data) || data.lgWitchAction == null || (data.lgWitchAction is string && data.lgWitchAction.size() <= 16 && data.lgWitchAction in ['save', 'poison', 'skip']))
         && (!('lgActionNonce' in data) || data.lgActionNonce == null || data.lgActionNonce is number)
+        && (!('lgWolfDraftTargetId' in data) || data.lgWolfDraftTargetId == null || (data.lgWolfDraftTargetId is string && data.lgWolfDraftTargetId.size() <= 128))
+        && (!('lgWolfSignal' in data) || data.lgWolfSignal == null || (data.lgWolfSignal is string && data.lgWolfSignal.size() <= 16 && data.lgWolfSignal in ['target', 'ok', 'risky', 'switch']))
+        && (!('lgWolfProposeNonce' in data) || data.lgWolfProposeNonce == null || data.lgWolfProposeNonce is number)
+        && (!('lgWolfProposals' in data) || data.lgWolfProposals == null || (data.lgWolfProposals is list && data.lgWolfProposals.size() <= 6 && (data.lgWolfProposals.size() == 0 || data.lgWolfProposals[0] is map)))
+        && (!('lgWolfConsensus' in data) || data.lgWolfConsensus == null || data.lgWolfConsensus is map)
+        && (!('lgMyDayVoteTargetId' in data) || data.lgMyDayVoteTargetId == null || (data.lgMyDayVoteTargetId is string && data.lgMyDayVoteTargetId.size() <= 128))
         && (!('qsVisibleOthers' in data) || data.qsVisibleOthers == null || (data.qsVisibleOthers is list && data.qsVisibleOthers.size() <= 24 && (data.qsVisibleOthers.size() == 0 || data.qsVisibleOthers[0] is map)))
         && (!('qsFoundWords' in data) || data.qsFoundWords == null || (data.qsFoundWords is list && data.qsFoundWords.size() <= 50 && (data.qsFoundWords.size() == 0 || (data.qsFoundWords[0] is string && data.qsFoundWords[0].size() <= 80))))
         && (!('qsActionType' in data) || data.qsActionType == null || (data.qsActionType is string && data.qsActionType.size() <= 20 && data.qsActionType in ['next_turn']))
@@ -692,6 +704,12 @@ service cloud.firestore {
                 'lgNightTarget2Id',
                 'lgWitchAction',
                 'lgActionNonce',
+                'lgWolfDraftTargetId',
+                'lgWolfSignal',
+                'lgWolfProposeNonce',
+                'lgWolfProposals',
+                'lgWolfConsensus',
+                'lgMyDayVoteTargetId',
                 'qsVisibleOthers',
                 'qsFoundWords',
                 'qsActionType',
@@ -795,6 +813,9 @@ service cloud.firestore {
                 'lgNightTarget2Id',
                 'lgWitchAction',
                 'lgActionNonce',
+                'lgWolfDraftTargetId',
+                'lgWolfSignal',
+                'lgWolfProposeNonce',
                 'updatedAt'
               ])
             )

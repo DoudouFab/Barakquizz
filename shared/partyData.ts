@@ -11,7 +11,7 @@ import {
   MOUTON_PROMPTS_BANK,
   QUI_SUIS_JE_CHARACTERS_BANK,
   pickLgRandomLine,
-  type MoutonPromptItem,
+  type MoutonPromptSeed as MoutonPromptItem,
   type QuiSuisJeCharacterItem,
 } from './banks/partyCatalogs';
 
@@ -195,12 +195,12 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     tabLabel: 'Loup-Garou',
     shortTitle: 'Barakiville',
     title: 'La nuit tombe sur Barakiville : qui dévore les piliers de comptoir ?',
-    subtitle: 'Yeux ouverts · Votes & faux votes sur téléphone · Chroniques & rumeurs',
-    tagline: 'Bluff & déduction · Rôles secrets par téléphone · Tout le monde garde les yeux ouverts',
+    subtitle: 'Yeux ouverts · Concertation des loups · Carnet de soupçons & 2e tour',
+    tagline: 'Bluff & déduction · Loups coordonnés en silence · Vote secret + ballottage',
     description:
-      'Personne ne ferme les yeux ni ne quitte la table ! L’écran central rythme les nuits et les rumeurs de taverne pendant que chacun regarde son téléphone : les rôles actifs agissent en secret pendant que tous les autres valident un faux vote « Je ne vote pas » sur un écran identique.',
+      'Personne ne ferme les yeux ! La nuit, les Baraki-Garous se concertent en silence sur leurs cibles pendant que tous les autres notent leurs soupçons sur le même écran de joueurs. Le jour, le village vote à bulletin secret avec dépouillement complet et 2e tour en cas d’égalité.',
     shortRule:
-      'Tout le monde garde les yeux ouverts ! Rôles secrets sur téléphone : chaque nuit, ceux qui n’agissent pas envoient un faux vote « Je ne vote pas » sur un écran similaire pour brouiller les pistes.',
+      'Yeux ouverts ! Les loups se concertent en silence la nuit pendant que chacun note ses soupçons sur les autres joueurs. Le jour, vote à bulletin secret et ballottage si égalité.',
     minPlayersLabel: '3 à 20 joueurs',
     heroImage: './src/assets/images/hero_loupgarou_village_1796473398260.jpg',
     heroAlt: 'Place de village belge au clair de lune avec taverne, loups-garous, boule de cristal et potions',
@@ -210,32 +210,32 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     activeTabClass: 'bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/25',
     cardBorderClass: 'border-rose-400/35',
     highlights: [
-      { title: 'Yeux toujours ouverts', detail: 'Aucune phase les yeux fermés : tout le bluff et tous les votes se font sur téléphone.' },
-      { title: 'Faux vote « Je ne vote pas »', detail: 'Chaque nuit, les joueurs sans action tapent « Je ne vote pas » sur un écran identique.' },
-      { title: 'Chroniques & rumeurs', detail: 'Récits d’aube variés, ragots du comptoir et 6 rôles cultes de Barakiville.' },
+      { title: 'Concertation des loups', detail: 'Les Baraki-Garous proposent et alignent leur cible en silence avant de verrouiller.' },
+      { title: 'Carnet de soupçons', detail: 'La nuit, ceux qui n’agissent pas notent leurs soupçons sur les joueurs puis confirment.' },
+      { title: 'Vote secret & 2e tour', detail: 'Urne secrète, dépouillement nominatif et ballottage automatique en cas d’égalité.' },
     ],
     detailedRules: {
       overview:
-        'Un jeu de bluff et de déduction où personne n’a jamais besoin de fermer les yeux ni d’être maître du jeu. L’appli distribue les rôles secrets et synchronise les téléphones autour de la table.',
+        'Un jeu de bluff et de déduction où personne n’a jamais besoin de fermer les yeux ni d’être maître du jeu. L’appli synchronise la concertation des loups, un carnet de soupçons discret pour toute la table, et un vote du village à bulletin secret.',
       setup:
         'L’écran central active ou désactive les rôles spéciaux (Madame Irma, Tonton Pharmacien, Garde-Chasse, Cupidon) et lance la partie. Chaque joueur maintient le bouclier de son téléphone pour consulter son rôle en cachette.',
       turnSteps: [
-        '1. Nuit — Yeux ouverts & faux votes : pour chaque étape nocturne (Cupidon, Madame Irma, Loups, Pharmacien), seuls les rôles concernés font un vrai choix. TOUS les autres joueurs vivants voient un écran similaire rempli de boutons « Je ne vote pas » et doivent valider pour cacher qui agit vraiment !',
+        '1. Nuit — Concertation & Carnet : pendant les phases nocturnes, les loups voient les propositions et signaux tactiques de leurs alliés avant de verrouiller leur proie. Tous les autres joueurs vivants voient la même grille de joueurs pour y noter leurs soupçons (Fiable, Louche, Loup) puis valider « Je ne vote pas » au même rythme.',
         '2. Aube : l’écran central révèle les victimes de la nuit (et le rôle des joueurs éliminés). Si le Garde-Chasse meurt, il tire immédiatement sur un suspect.',
-        '3. Débat & Vote du Village : tout le monde discute autour de la table puis vote secrètement sur son téléphone pour éliminer un suspect (ou passer).',
-        '4. Répétition : en cas d’égalité au vote du jour, personne n’est éliminé et une nouvelle nuit commence.',
+        '3. Vote secret du Village : personne ne voit qui vote pour qui pendant le scrutin. Chaque habitant peut ajuster son bulletin jusqu’au dépouillement.',
+        '4. Dépouillement & 2e tour : à la clôture, tous les bulletins sont révélés ! En cas d’égalité en tête, l’animateur peut lancer un 2e tour (ballottage) limité aux ex æquo ou passer à la nuit.',
       ],
       scoringOrRoles: [
-        'Baraki-Garou 🐺 (Loups) : vote chaque nuit pour dévorer un habitant. Connaît ses alliés loups.',
+        'Baraki-Garou 🐺 (Loups) : se concertent en silence chaque nuit (propositions + signaux 🎯/👍/⚠️/🔄) puis verrouillent leur victime.',
         'Madame Irma 🔮 (Voyante) : découvre chaque nuit le rôle secret d’un joueur vivant.',
         'Tonton Pharmacien 🧪 (Sorcière) : possède 1 Potion de Réanimation (sauve la cible des loups) et 1 Fiole Empoisonnée (élimine 1 joueur) pour toute la partie.',
         'Garde-Chasse 🔫 : dès qu’il est éliminé, abat immédiatement le joueur de son choix.',
         'Cupidon de Kermesse 💘 : unit 2 Amoureux la 1re nuit (si l’un meurt, l’autre meurt de chagrin).',
-        'Pilier de Comptoir 🍺 (Villageois) : aucun pouvoir nocturne, fait ses faux votes la nuit et traque les loups le jour.',
+        'Pilier de Comptoir 🍺 (Villageois) : tient son carnet de soupçons la nuit au même rythme que les autres et mène le vote le jour.',
       ],
       winCondition:
         'Le Village gagne dès que tous les Baraki-Garous sont éliminés. Les Loups gagnent dès qu’ils sont au moins aussi nombreux que les Villageois restants. Si 2 Amoureux de camps opposés survivent seuls ensemble, ils gagnent à deux !',
-      tips: 'Puisque tout le monde garde les yeux ouverts, tapote exactement au même rythme que les autres quand tu valides « Je ne vote pas » pour ne rien trahir !',
+      tips: 'Utilise le carnet de soupçons la nuit pour noter tes impressions sur les autres joueurs tout en gardant exactement le même rythme de tapotement que les loups !',
     },
   },
   {
@@ -250,8 +250,8 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     shortRule:
       'Vois les personnages de tous les autres joueurs sur ton téléphone, jamais le tien. Pose une question à ton tour : si tu trouves, tu gagnes +1 pt et un nouveau personnage pendant que les autres gardent le leur !',
     minPlayersLabel: '2 à 20 joueurs',
-    heroImage: './src/assets/images/hero_quisuisje_barak_1796477990628.jpg',
-    heroAlt: 'Post-its de personnages célèbres collés sur des chopes et dessous de verre dans une taverne belge',
+    heroImage: './src/assets/images/hero_quisuisje_barak_1796481680511.jpg',
+    heroAlt: 'Amis autour d’une table de bistrot belge avec un post-it mystère collé sur le front',
     accentHex: '#A855F7',
     badgeText: 'Déduction & questions',
     primaryBtnClass: 'bg-violet-400 hover:bg-violet-300 text-slate-950',

@@ -4,14 +4,18 @@ import {
   Check,
   Crown,
   GitMerge,
+  Mic,
   Moon,
+  RefreshCw,
   RotateCcw,
+  Scale,
   Scissors,
   Skull,
   Sparkles,
   Sun,
   Trophy,
   Users,
+  Vote,
 } from 'lucide-react';
 import {
   LOUP_GAROU_ROLES_META,
@@ -23,6 +27,7 @@ import type {
   CodenamesPublicState,
   LoupGarouPublicState,
   MoutonPublicState,
+  QuiSuisJePublicState,
   RoomPublicState,
 } from '../../shared/types';
 import { PlayerAvatar } from './PlayerAvatar';
@@ -775,9 +780,9 @@ function LoupGarouHostArena({
       emoji: '🔮',
     },
     NIGHT_LOUPS: {
-      title: 'Les Baraki-Garous votent dans l’ombre…',
+      title: 'Les Baraki-Garous se concertent en silence…',
       detail:
-        'Tout le monde garde les yeux ouverts : les Loups choisissent leur victime tandis que les autres valident « Je ne vote pas ».',
+        'Tout le monde garde les yeux ouverts : les Loups accordent leur proie en secret pendant que les autres notent leurs soupçons et valident.',
       emoji: '🐺',
     },
     NIGHT_SORCIERE: {
@@ -926,58 +931,224 @@ function LoupGarouHostArena({
         </div>
       )}
 
-      {/* DAY_VOTE STAGE */}
-      {lg.stage === 'DAY_VOTE' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <p className="text-xs font-mono font-bold text-amber-400">
-                Débat &amp; Tribunal de comptoir
-              </p>
-              <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-white mt-1">
-                Qui le village envoie-t-il au bûcher ?
-              </h2>
+      {/* DAY_VOTE STAGE (SECRET BALLOT) */}
+      {lg.stage === 'DAY_VOTE' && (() => {
+        const votedCount = alivePlayers.filter(
+          (p) => p.hasVotedDay || p.dayVoteTargetId !== null
+        ).length;
+        const runoffIds = lg.dayVoteRunoffIds ?? null;
+        const isRunoff = (lg.dayVoteRound ?? 1) >= 2 && Boolean(runoffIds?.length);
+        const runoffNames = runoffIds
+          ? alivePlayers.filter((p) => runoffIds.includes(p.id)).map((p) => p.name)
+          : [];
+
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 text-xs font-mono font-bold text-amber-300 inline-flex items-center gap-1.5">
+                    <Vote className="w-3.5 h-3.5" />
+                    <span>
+                      {isRunoff ? '2e tour — Ballottage secret' : '1er tour — Bulletin secret'}
+                    </span>
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-slate-200 tabular-nums">
+                    {votedCount} / {alivePlayers.length} bulletins déposés
+                  </span>
+                </div>
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-white">
+                  {isRunoff
+                    ? 'Qui part au bûcher au 2e tour ?'
+                    : 'Qui le village envoie-t-il au bûcher ?'}
+                </h2>
+                <p className="text-xs text-slate-300">
+                  Les votes restent secrets jusqu’au dépouillement pour éviter le suivisme.
+                </p>
+                {isRunoff && runoffNames.length > 0 && (
+                  <p className="text-xs font-bold text-rose-300">
+                    ⚖️ En ballottage uniquement : {runoffNames.join(' · ')}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'lg_resolve_day_vote' })}
+                className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Scale className="w-4 h-4" />
+                <span>Clôturer &amp; dépouiller ({votedCount}/{alivePlayers.length})</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'lg_resolve_day_vote' })}
-              className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span>Clôturer le vote</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {alivePlayers.map((target) => {
-              const votesAgainst = alivePlayers.filter(
-                (v) => v.dayVoteTargetId === target.id
-              );
-              return (
-                <div
-                  key={target.id}
-                  className="rounded-2xl p-4 bg-slate-950/75 border border-slate-800 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {alivePlayers.map((player) => {
+                const hasVoted = Boolean(player.hasVotedDay || player.dayVoteTargetId !== null);
+                const inRunoff = runoffIds ? runoffIds.includes(player.id) : false;
+                return (
+                  <div
+                    key={player.id}
+                    className={`rounded-2xl p-4 border flex items-center justify-between gap-3 ${
+                      hasVoted
+                        ? 'bg-emerald-950/30 border-emerald-500/45'
+                        : 'bg-slate-950/75 border-slate-800'
+                    }`}
+                  >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <PlayerAvatar avatar={target.avatar} alt={target.name} size="sm" />
-                      <span className="font-bold text-white truncate">{target.name}</span>
+                      <PlayerAvatar avatar={player.avatar} alt={player.name} size="sm" />
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate">{player.name}</p>
+                        {inRunoff && (
+                          <p className="text-[11px] font-bold text-rose-300">
+                            ⚖️ Sur la sellette
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    <span className="font-mono text-sm font-extrabold text-rose-400 tabular-nums shrink-0">
-                      {votesAgainst.length} voix
+                    <span
+                      className={`text-xs font-bold px-2.5 py-1 rounded-lg shrink-0 ${
+                        hasVoted
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {hasVoted ? '✅ Bulletin déposé' : '⏳ En réflexion'}
                     </span>
                   </div>
-                  {votesAgainst.length > 0 && (
-                    <p className="text-xs text-slate-400">
-                      Voté par : {votesAgainst.map((v) => v.name).join(', ')}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* DAY_VOTE_REVEAL STAGE (NOMINATIVE BREAKDOWN & RUNOFF) */}
+      {lg.stage === 'DAY_VOTE_REVEAL' && (() => {
+        const breakdown = lg.dayVoteBreakdown ?? [];
+        const summary = lg.dayVoteSummary;
+        const tallyMap = new Map<string, { name: string; count: number; targetId: string }>();
+        for (const entry of breakdown) {
+          const existing = tallyMap.get(entry.targetId);
+          if (existing) {
+            existing.count += 1;
+          } else {
+            tallyMap.set(entry.targetId, {
+              targetId: entry.targetId,
+              name: entry.targetName,
+              count: 1,
+            });
+          }
+        }
+        const sortedTallies = Array.from(tallyMap.values()).sort((a, b) => b.count - a.count);
+        const canRunoff =
+          summary?.outcome === 'tie_runoff' && (lg.dayVoteRound ?? 1) < 2;
+
+        return (
+          <div className="bg-slate-900 border border-amber-400/45 rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-mono font-bold text-amber-300">
+                  Dépouillement officiel · Tour {lg.dayVoteRound ?? 1}
+                </p>
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-white mt-1">
+                  {lg.dayVoteResult ?? 'Résultat du vote'}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 shrink-0">
+                {canRunoff ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSend({ type: 'lg_continue_after_vote', action: 'runoff' })
+                      }
+                      className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Scale className="w-4 h-4" />
+                      <span>Lancer le 2e tour (ballottage)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSend({ type: 'lg_continue_after_vote', action: 'spare' })
+                      }
+                      className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Moon className="w-4 h-4" />
+                      <span>Épargner &amp; passer à la nuit</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSend({
+                        type: 'lg_continue_after_vote',
+                        action: summary?.outcome === 'eliminated' ? undefined : 'night',
+                      })
+                    }
+                    className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>
+                      {summary?.outcome === 'eliminated'
+                        ? '🔥 Appliquer la sentence & continuer'
+                        : '🌙 Passer à la nuit suivante'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {sortedTallies.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {sortedTallies.map((t) => (
+                  <div
+                    key={t.targetId}
+                    className={`rounded-2xl p-4 border flex items-center justify-between gap-3 ${
+                      t.targetId === 'skip'
+                        ? 'bg-slate-950/70 border-slate-800'
+                        : 'bg-slate-950 border-rose-500/35'
+                    }`}
+                  >
+                    <span className="font-bold text-white truncate">{t.name}</span>
+                    <span className="font-mono text-sm font-extrabold text-amber-300 tabular-nums shrink-0">
+                      {t.count} voix
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+              <p className="text-xs font-mono font-bold text-slate-400">
+                Détail nominatif des bulletins
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                {breakdown.map((entry) => (
+                  <div
+                    key={entry.voterId}
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-2"
+                  >
+                    <PlayerAvatar avatar={entry.voterAvatar} alt={entry.voterName} size="xs" />
+                    <span className="font-bold text-white truncate">{entry.voterName}</span>
+                    <span className="text-slate-500">→</span>
+                    <span
+                      className={`font-bold truncate ${
+                        entry.targetId === 'skip' ? 'text-slate-400' : 'text-rose-300'
+                      }`}
+                    >
+                      {entry.targetName}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* HUNTER SHOT */}
       {lg.stage === 'HUNTER_SHOT' && (
@@ -1093,6 +1264,308 @@ function LoupGarouHostArena({
   );
 }
 
+function QuiSuisJeHostArena({
+  qs,
+  onSend,
+}: {
+  qs: QuiSuisJePublicState;
+  onSend: (msg: ClientMessage) => void;
+}) {
+  const orderedPlayers = qs.turnOrder
+    .map((id) => qs.players.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  const extraPlayers = qs.players.filter((p) => !qs.turnOrder.includes(p.id));
+  const roster = [...orderedPlayers, ...extraPlayers];
+  const activePlayer = qs.activePlayerId
+    ? qs.players.find((p) => p.id === qs.activePlayerId) ?? null
+    : null;
+
+  const sortedByScore = [...qs.players].sort((a, b) => b.score - a.score);
+  const winners = qs.winnerIds
+    .map((id) => qs.players.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  return (
+    <div className="flex-1 flex flex-col gap-6">
+      {/* Top Status */}
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/90 border border-violet-500/35 rounded-2xl px-5 py-3.5">
+        <div className="flex items-center gap-3">
+          <span className="text-2xl" aria-hidden="true">
+            🎭
+          </span>
+          <span className="font-display text-lg font-extrabold text-white">
+            Qui Suis-Je ? · Manche {qs.roundNumber}
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-sm font-bold text-violet-300 tabular-nums">
+            Objectif : {qs.targetScore} pts
+          </span>
+          {qs.stage === 'PLAYING' && (
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'qs_finish_game' })}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white cursor-pointer"
+            >
+              Terminer &amp; tout révéler
+            </button>
+          )}
+        </div>
+      </div>
+
+      {qs.lastEvent && (
+        <div className="px-5 py-3 rounded-2xl bg-violet-950/40 border border-violet-500/35 text-sm font-semibold text-violet-100 text-center">
+          {qs.lastEvent}
+        </div>
+      )}
+
+      {/* PLAYING STAGE */}
+      {qs.stage === 'PLAYING' && (
+        <>
+          <div className="bg-slate-900 border border-violet-500/40 rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="flex items-center gap-4">
+              {activePlayer ? (
+                <PlayerAvatar
+                  avatar={activePlayer.avatar}
+                  alt={activePlayer.name}
+                  size="lg"
+                />
+              ) : null}
+              <div className="space-y-1">
+                <p className="text-xs font-mono font-bold text-violet-300">
+                  Tour de parole · Aucun perso affiché sur l’écran central !
+                </p>
+                <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white">
+                  {activePlayer
+                    ? `À ${activePlayer.name} de poser une question !`
+                    : 'Posez vos questions Oui/Non autour de la table'}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-300">
+                  Chaque joueur voit le personnage de tous les autres sur son téléphone,
+                  sauf le sien. Quand quelqu’un devine juste, validez « A trouvé (+1 pt) ».
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'qs_next_turn' })}
+              className="min-h-[52px] px-6 py-3 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-display text-base font-extrabold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Tour suivant</span>
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {roster.map((p) => {
+              const isTurn = p.id === qs.activePlayerId;
+              return (
+                <div
+                  key={p.id}
+                  className={`rounded-2xl p-4 border space-y-3.5 transition-colors ${
+                    isTurn
+                      ? 'bg-violet-950/45 border-violet-400 ring-2 ring-violet-400/40'
+                      : 'bg-slate-900 border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <PlayerAvatar avatar={p.avatar} alt={p.name} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-display font-extrabold text-white truncate">
+                            {p.name}
+                          </p>
+                          {isTurn && (
+                            <span className="px-2 py-0.5 rounded-md bg-violet-500/25 border border-violet-400/50 text-[10px] font-bold text-violet-200 shrink-0">
+                              Pose sa question
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400">
+                          {p.foundCount} perso{p.foundCount > 1 ? 's' : ''} trouvé
+                          {p.foundCount > 1 ? 's' : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <p className="font-mono text-xl font-extrabold text-violet-300 tabular-nums">
+                        {p.score} / {qs.targetScore}
+                      </p>
+                      <p className="text-[10px] text-slate-400 uppercase font-bold">pts</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSend({ type: 'qs_set_turn', playerId: p.id })}
+                      disabled={isTurn}
+                      className="min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-[11px] font-bold text-slate-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Mic className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+                      <span className="truncate">Tour</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSend({ type: 'qs_mark_found', playerId: p.id })}
+                      className="min-h-[40px] px-2.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">+1 Trouvé</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSend({ type: 'qs_reroll_character', playerId: p.id })
+                      }
+                      className="min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span className="truncate">Changer</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {qs.foundHistory.length > 0 && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+              <p className="text-xs font-mono font-bold text-slate-400">
+                Personnages déjà devinés
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {[...qs.foundHistory].reverse().slice(0, 12).map((entry, idx) => (
+                  <span
+                    key={`${entry.playerId}-${entry.timestamp}-${idx}`}
+                    className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200"
+                  >
+                    <strong className="text-emerald-300">{entry.playerName}</strong> a trouvé{' '}
+                    <strong className="text-white">« {entry.character} »</strong>{' '}
+                    <span className="text-slate-400">({entry.category})</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* PODIUM STAGE */}
+      {qs.stage === 'PODIUM' && (
+        <div className="bg-slate-900 border border-violet-400/50 rounded-3xl p-6 sm:p-10 text-center space-y-6">
+          <div className="flex justify-center">
+            <div className="w-16 h-16 rounded-2xl bg-violet-500/20 text-violet-300 flex items-center justify-center">
+              <Trophy className="w-9 h-9" />
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs font-mono font-bold text-violet-300">
+              Révélation générale · Qui Suis-Je ?
+            </p>
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white mt-2">
+              {winners.length > 0
+                ? `👑 Victoire de ${winners.map((w) => w.name).join(' & ')} !`
+                : 'Fin de partie !'}
+            </h1>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-left max-w-5xl mx-auto">
+            {(qs.podiumReveals && qs.podiumReveals.length > 0
+              ? [...qs.podiumReveals].sort((a, b) => b.score - a.score)
+              : sortedByScore.map((p) => ({
+                  playerId: p.id,
+                  playerName: p.name,
+                  playerAvatar: p.avatar,
+                  character: '—',
+                  category: '',
+                  score: p.score,
+                  foundWords: [] as string[],
+                }))
+            ).map((entry) => {
+              const isWinner = qs.winnerIds.includes(entry.playerId);
+              return (
+                <div
+                  key={entry.playerId}
+                  className={`rounded-2xl p-4 border space-y-3 ${
+                    isWinner
+                      ? 'bg-violet-950/50 border-violet-400'
+                      : 'bg-slate-950/80 border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PlayerAvatar
+                        avatar={entry.playerAvatar}
+                        alt={entry.playerName}
+                        size="sm"
+                      />
+                      <span className="font-bold text-white truncate">
+                        {entry.playerName}
+                      </span>
+                    </div>
+                    <span className="font-mono text-base font-extrabold text-violet-300 tabular-nums shrink-0">
+                      {entry.score} pts
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
+                    <p className="text-[11px] font-bold text-slate-400">
+                      Dernier personnage sur le front :
+                    </p>
+                    <p className="font-display text-base font-extrabold text-amber-300 mt-0.5">
+                      {entry.character}
+                    </p>
+                    {entry.category && (
+                      <p className="text-[11px] text-slate-400 mt-0.5">{entry.category}</p>
+                    )}
+                  </div>
+
+                  {entry.foundWords.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {entry.foundWords.map((w, i) => (
+                        <span
+                          key={`${w}-${i}`}
+                          className="px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-500/35 text-[11px] font-semibold text-emerald-200"
+                        >
+                          ✅ {w}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'start_game' })}
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Rejouer Qui Suis-Je ?</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'restart_game' })}
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
+            >
+              Changer de jeu au salon
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PartyHostStage({ roomState, onSend }: PartyHostStageProps) {
   const party = roomState.partyState;
   if (!party) {
@@ -1111,6 +1584,9 @@ export function PartyHostStage({ roomState, onSend }: PartyHostStageProps) {
     return (
       <CodenamesHostArena roomState={roomState} cn={party.codenames} onSend={onSend} />
     );
+  }
+  if (party.game === 'qui_suis_je') {
+    return <QuiSuisJeHostArena qs={party.quiSuisJe} onSend={onSend} />;
   }
   return <LoupGarouHostArena lg={party.loupGarou} onSend={onSend} />;
 }

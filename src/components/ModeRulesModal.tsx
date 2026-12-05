@@ -83,8 +83,8 @@ export function ModeRulesModal({
           </button>
         </div>
 
-        {/* 4 Game Rule Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
+        {/* 5 Game Rule Tabs */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
           {PARTY_GAMES_META.map((g) => {
             const isActive = g.id === activeTab;
             return (
@@ -233,12 +233,11 @@ export function ModeRulesModal({
               <section className="bg-indigo-950/40 border border-indigo-400/50 rounded-2xl p-4 space-y-2">
                 <div className="flex items-center gap-2 text-indigo-300 font-display text-base font-bold">
                   <Eye className="w-4 h-4 shrink-0" />
-                  <span>Règle spéciale de table : Yeux ouverts & Faux vote sur téléphone</span>
+                  <span>Règle spéciale : Yeux ouverts, Carnet secret &amp; Concertation des loups</span>
                 </div>
                 <p className="text-xs sm:text-sm text-indigo-100">
-                  Personne ne ferme les yeux ! Pendant chaque phase nocturne, les rôles actifs effectuent leur choix sur leur téléphone tandis que{' '}
-                  <strong className="text-white">tous les autres joueurs vivants</strong> voient un écran identique rempli de boutons{' '}
-                  <strong className="text-white">« Je ne vote pas »</strong> et doivent valider leur faux vote pour masquer qui agit vraiment.
+                  Personne ne ferme les yeux ! La nuit, les non-actifs utilisent la même grille de joueurs pour noter leurs soupçons en privé (<strong className="text-white">Fiable / Louche / Loup</strong>) puis valident{' '}
+                  <strong className="text-white">« Je ne vote pas »</strong>, tandis que les Baraki-Garous se concertent par signaux secrets avant de verrouiller leur proie. Le jour : vote à bulletin secret, dépouillement nominatif et <strong className="text-white">2e tour (ballottage)</strong> en cas d’égalité !
                 </p>
               </section>
             )}
@@ -272,7 +271,9 @@ export function ModeRulesModal({
                     ? '3. Les Rôles secrets de Barakiville'
                     : activeTab === 'codenames'
                       ? '3. Rôles & Répartition des 25 cartes'
-                      : '3. Points & Règle du Mouton Noir'}
+                      : activeTab === 'qui_suis_je'
+                        ? '3. Points & Règle de Qui Suis-Je ?'
+                        : '3. Points & Règle du Mouton Noir'}
                 </h3>
               </div>
 
