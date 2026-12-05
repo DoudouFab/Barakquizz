@@ -25,6 +25,7 @@ import { generateScienceFictionPackQuestions } from './banks/scienceFictionPack'
 import { generateMythesLegendesPackQuestions } from './banks/mythesLegendesPack';
 import { generateTrucsFillePackQuestions } from './banks/trucsFillePack';
 import { generateTrucsMecPackQuestions } from './banks/trucsMecPack';
+import { generateHarryPotterPackQuestions } from './banks/harryPotterPack';
 
 const EASY_SUBTYPES = new Set<string>([
   'beauf-crude-punchline',
@@ -79,6 +80,8 @@ const EASY_SUBTYPES = new Set<string>([
   'mec-galere-chute',
   'mec-vf',
   'mec-binary',
+  'hp-vf',
+  'hp-binary',
 ]);
 
 const MEDIUM_SUBTYPES = new Set<string>([
@@ -150,6 +153,13 @@ const MEDIUM_SUBTYPES = new Set<string>([
   'mec-pop-work',
   'mec-chrono-first',
   'mec-fact-true',
+  'hp-curated',
+  'hp-spell-effect',
+  'hp-beast-trait',
+  'hp-character-house',
+  'hp-character-patronus',
+  'hp-horcrux',
+  'hp-chrono-first',
 ]);
 
 const HARD_SUBTYPES = new Set<string>([
@@ -178,6 +188,7 @@ const HARD_SUBTYPES = new Set<string>([
   'fille-fact-intox',
   'mec-chrono-last',
   'mec-fact-intox',
+  'hp-chrono-last',
 ]);
 
 function stableHash(str: string): number {
@@ -378,6 +389,16 @@ const SUBTYPE_THEME_MAP: Record<string, string> = {
   'mec-fact-intox': 'Trucs de Mec · Vrai ou Intox ?',
   'mec-vf': 'Trucs de Mec · Vrai ou Faux ?',
   'mec-binary': 'Trucs de Mec · Duel binaire',
+  'hp-curated': 'Harry Potter & Animaux Fantastiques',
+  'hp-spell-effect': 'Sortilèges & Formules magiques',
+  'hp-beast-trait': 'Créatures & Animaux Fantastiques',
+  'hp-character-house': 'Maisons de Poudlard & Sorciers',
+  'hp-character-patronus': 'Patronus & Secrets des Sorciers',
+  'hp-horcrux': 'Les 7 Horcruxes de Voldemort',
+  'hp-chrono-first': 'Chronologie Wizarding World',
+  'hp-chrono-last': 'Chronologie Wizarding World',
+  'hp-vf': 'Wizarding World · Vrai ou Faux ?',
+  'hp-binary': 'Harry Potter vs Animaux Fantastiques',
 };
 
 const CATEGORY_DEFAULT_THEMES: Record<string, string> = {
@@ -400,6 +421,7 @@ const CATEGORY_DEFAULT_THEMES: Record<string, string> = {
   mythes_legendes: 'Mythes, Légendes & Contes',
   trucs_fille: 'Trucs de Fille · Codes, Beauté & Quotidien',
   trucs_mec: 'Trucs de Mec · Bricolage, Auto & BBQ',
+  harry_potter: 'Harry Potter & Animaux Fantastiques',
   custom: 'Question privée de la table',
 };
 
@@ -461,6 +483,7 @@ function assembleFullQuestionBank(): Question[] {
     ...generateMythesLegendesPackQuestions(),
     ...generateTrucsFillePackQuestions(),
     ...generateTrucsMecPackQuestions(),
+    ...generateHarryPotterPackQuestions(),
   ];
 
   const seenIds = new Set<string>();

@@ -508,6 +508,20 @@ export function LocalGameView({
                     >
                       WTF, Blagues &amp; Faits divers
                     </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCategories([
+                          'harry_potter',
+                          'disney',
+                          'science_fiction',
+                          'mythes_legendes',
+                        ])
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-purple-300 cursor-pointer"
+                    >
+                      Harry Potter, Disney &amp; SF
+                    </button>
                   </div>
                 </div>
 

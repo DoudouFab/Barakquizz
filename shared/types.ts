@@ -18,7 +18,10 @@ export type CategoryId =
   | 'mythes_legendes'
   | 'trucs_fille'
   | 'trucs_mec'
+  | 'harry_potter'
   | 'custom';
+
+export type PartyGameId = 'quiz' | 'mouton' | 'codenames' | 'loup_garou' | 'qui_suis_je';
 
 export interface CategoryMeta {
   id: CategoryId;
@@ -67,7 +70,8 @@ export type GamePhase =
   | 'QUESTION_ACTIVE'
   | 'QUESTION_REVEAL'
   | 'LEADERBOARD'
-  | 'PODIUM';
+  | 'PODIUM'
+  | 'PARTY_ACTIVE';
 
 export type ScoringMode = 'apero_speed' | 'classic';
 
@@ -92,7 +96,7 @@ export interface PodiumQuestionRecap {
   category: CategoryId;
   theme: string;
   prompt: string;
-  options: [string, string, string, string];
+  options: string[];
   correctIndex: 0 | 1 | 2 | 3;
   punchline: string;
   specialRound: SpecialRoundType;
@@ -191,6 +195,196 @@ export interface Player {
   eliminatedOptionsCurrent: number[];
   connected: boolean;
   answerHistory?: PlayerAnswerRecord[];
+  // Optional party-game metadata stored cleanly on player objects
+  partyTeam?: 'red' | 'blue' | null;
+  partyRole?: 'spymaster' | 'agent' | null;
+  lgAlive?: boolean;
+}
+
+// =========================================================================
+// Party Games State Types (Mouton Mouton, Code Name, Loup-Garou)
+// =========================================================================
+
+export interface MoutonAnswerEntry {
+  playerId: string;
+  playerName: string;
+  playerAvatar: string;
+  rawAnswer: string;
+}
+
+export interface MoutonAnswerGroup {
+  id: string;
+  label: string;
+  entries: MoutonAnswerEntry[];
+  isMajority: boolean;
+  isBlackSheep: boolean;
+}
+
+export interface MoutonPublicState {
+  stage: 'WRITING' | 'GROUPING' | 'REVEAL' | 'PODIUM';
+  roundIndex: number;
+  totalRounds: number;
+  prompt: string;
+  promptTheme: string;
+  submittedPlayerIds: string[];
+  groups: MoutonAnswerGroup[];
+  blackSheepPlayerId: string | null;
+  roundWinnersIds: string[];
+  winnerIds: string[];
+  stageEndsAt: number | null;
+  targetScore: number;
+}
+
+export type CodenamesCardColor = 'red' | 'blue' | 'neutral' | 'assassin';
+
+export interface CodenamesCardPublic {
+  index: number;
+  word: string;
+  revealed: boolean;
+  revealedColor: CodenamesCardColor | null;
+  revealedByTeam?: 'red' | 'blue' | null;
+}
+
+export interface CodenamesLogEntry {
+  team: 'red' | 'blue';
+  type: 'clue' | 'guess' | 'pass';
+  text: string;
+}
+
+export interface CodenamesPublicState {
+  stage: 'SETUP' | 'CLUE' | 'GUESS' | 'PODIUM';
+  boardId: string;
+  startingTeam: 'red' | 'blue';
+  turnTeam: 'red' | 'blue';
+  redRemaining: number;
+  blueRemaining: number;
+  clueWord: string | null;
+  clueCount: number | null;
+  guessesUsedThisTurn: number;
+  maxGuessesThisTurn: number;
+  winnerTeam: 'red' | 'blue' | null;
+  winReason: string | null;
+  cards: CodenamesCardPublic[];
+  fullColorsOnPodium: CodenamesCardColor[] | null;
+  logs: CodenamesLogEntry[];
+}
+
+export type LoupGarouRoleId =
+  | 'loup'
+  | 'voyante'
+  | 'sorciere'
+  | 'chasseur'
+  | 'cupidon'
+  | 'villageois';
+
+export type LoupGarouStage =
+  | 'ROLE_REVEAL'
+  | 'NIGHT_CUPIDON'
+  | 'NIGHT_VOYANTE'
+  | 'NIGHT_LOUPS'
+  | 'NIGHT_SORCIERE'
+  | 'DAWN'
+  | 'DAY_VOTE'
+  | 'HUNTER_SHOT'
+  | 'PODIUM';
+
+export interface LoupGarouPublicPlayer {
+  id: string;
+  name: string;
+  avatar: string;
+  alive: boolean;
+  deathCause: string | null;
+  revealedRole: LoupGarouRoleId | null;
+  roleAcked: boolean;
+  nightActionDone: boolean;
+  dayVoteTargetId: string | null;
+}
+
+export interface LoupGarouPublicState {
+  stage: LoupGarouStage;
+  nightNumber: number;
+  players: LoupGarouPublicPlayer[];
+  enabledRoles: {
+    voyante: boolean;
+    sorciere: boolean;
+    chasseur: boolean;
+    cupidon: boolean;
+  };
+  dawnEvents: string[];
+  dayVoteResult: string | null;
+  pendingHunterId: string | null;
+  witchHealAvailable: boolean;
+  witchPoisonAvailable: boolean;
+  winnerSide: 'village' | 'loups' | 'amoureux' | 'egalite' | null;
+  winReason: string | null;
+  stageEndsAt: number | null;
+}
+
+export interface QuiSuisJePlayerSummary {
+  id: string;
+  name: string;
+  avatar: string;
+  score: number;
+  foundCount: number;
+}
+
+export interface QuiSuisJeFoundEntry {
+  playerId: string;
+  playerName: string;
+  character: string;
+  category: string;
+  timestamp: number;
+}
+
+export interface QuiSuisJeVisibleOther {
+  playerId: string;
+  playerName: string;
+  playerAvatar: string;
+  character: string;
+  category: string;
+  score: number;
+}
+
+export interface QuiSuisJeRevealEntry {
+  playerId: string;
+  playerName: string;
+  playerAvatar: string;
+  character: string;
+  category: string;
+  score: number;
+  foundWords: string[];
+}
+
+export interface QuiSuisJePublicState {
+  stage: 'PLAYING' | 'PODIUM';
+  roundNumber: number;
+  targetScore: number;
+  turnOrder: string[];
+  activePlayerId: string | null;
+  players: QuiSuisJePlayerSummary[];
+  foundHistory: QuiSuisJeFoundEntry[];
+  lastEvent: string | null;
+  winnerIds: string[];
+  podiumReveals?: QuiSuisJeRevealEntry[];
+}
+
+export type PartyPublicState =
+  | { game: 'mouton'; mouton: MoutonPublicState }
+  | { game: 'codenames'; codenames: CodenamesPublicState }
+  | { game: 'loup_garou'; loupGarou: LoupGarouPublicState }
+  | { game: 'qui_suis_je'; quiSuisJe: QuiSuisJePublicState };
+
+export interface PartyPrivateView {
+  moutonMyAnswer?: string | null;
+  codenamesSpyColors?: CodenamesCardColor[] | null;
+  lgSecretRole?: LoupGarouRoleId | null;
+  lgWolfAllies?: string[];
+  lgPeekInfo?: string | null;
+  lgLoverName?: string | null;
+  lgWitchVictimName?: string | null;
+  lgMyNightDone?: boolean;
+  quiSuisJeOthers?: QuiSuisJeVisibleOther[];
+  quiSuisJeMyFoundWords?: string[];
 }
 
 export interface ReactionEvent {
@@ -224,6 +418,7 @@ export interface RevealStats {
 
 export interface RoomPublicState {
   roomCode: string;
+  activeGame: PartyGameId;
   phase: GamePhase;
   settings: RoomSettings;
   players: Player[];
@@ -241,6 +436,8 @@ export interface RoomPublicState {
   autoAdvancePaused: boolean;
   revealStats: RevealStats | null;
   podiumQuestions?: PodiumQuestionRecap[] | null;
+  partyState?: PartyPublicState | null;
+  partyPrivate?: PartyPrivateView | null;
   serverNow: number;
 }
 
@@ -406,13 +603,21 @@ export const CATEGORIES_META: CategoryMeta[] = [
     description: 'Bricolage, barbecue, mécanique, gaming, films d’action, codes de potes et galères du dimanche.',
     accentColor: '#0EA5E9',
   },
+  {
+    id: 'harry_potter',
+    label: 'Harry Potter & Animaux Fantastiques',
+    shortLabel: 'Harry Potter & AF',
+    description: 'Poudlard, sortilèges, Horcruxes, Norbert Dragonneau, Niffleur, Grindelwald et créatures magiques.',
+    accentColor: '#A855F7',
+  },
 ];
 
 export type ClientMessage =
-  | { type: 'create_room' }
+  | { type: 'create_room'; game?: PartyGameId }
   | { type: 'reconnect_host'; roomCode: string; hostToken: string }
   | { type: 'join_room'; roomCode: string; name: string; avatar: string }
   | { type: 'reconnect_player'; roomCode: string; playerToken: string }
+  | { type: 'switch_game'; game: PartyGameId }
   | { type: 'update_settings'; settings: Partial<RoomSettings> }
   | { type: 'select_team'; teamId: TeamId }
   | { type: 'balance_teams' }
@@ -425,14 +630,58 @@ export type ClientMessage =
       question: Omit<Question, 'id' | 'category'>;
     }
   | { type: 'remove_custom_question'; questionId: string }
-  | { type: 'start_game' }
+  | {
+      type: 'start_game';
+      options?: {
+        rounds?: number;
+        qsTargetScore?: number;
+        lgRoles?: { voyante: boolean; sorciere: boolean; chasseur: boolean; cupidon: boolean };
+      };
+    }
   | { type: 'submit_answer'; questionIndex: number; answerIndex: 0 | 1 | 2 | 3 }
   | { type: 'next_phase' }
   | { type: 'add_question_time'; seconds: number }
   | { type: 'toggle_auto_pause' }
   | { type: 'restart_game' }
   | { type: 'kick_player'; playerId: string }
-  | { type: 'send_reaction'; text: string };
+  | { type: 'send_reaction'; text: string }
+  // --- Mouton Mouton ---
+  | { type: 'mouton_submit'; answer: string }
+  | { type: 'mouton_open_grouping' }
+  | { type: 'mouton_merge_groups'; sourceGroupId: string; targetGroupId: string }
+  | { type: 'mouton_split_entry'; groupId: string; playerId: string }
+  | { type: 'mouton_finalize_round' }
+  | { type: 'mouton_next_round' }
+  // --- Code Name ---
+  | { type: 'codenames_set_team'; team: 'red' | 'blue' }
+  | { type: 'codenames_toggle_spymaster' }
+  | {
+      type: 'codenames_assign_player';
+      playerId: string;
+      team?: 'red' | 'blue';
+      role?: 'spymaster' | 'agent';
+    }
+  | { type: 'codenames_balance_teams' }
+  | { type: 'codenames_start_board' }
+  | { type: 'codenames_give_clue'; word: string; count: number }
+  | { type: 'codenames_guess'; cardIndex: number }
+  | { type: 'codenames_end_turn' }
+  // --- Loup-Garou ---
+  | { type: 'lg_ack_role' }
+  | { type: 'lg_start_night' }
+  | { type: 'lg_night_action'; targetId: string; target2Id?: string }
+  | { type: 'lg_witch_action'; action: 'save' | 'poison' | 'skip'; poisonTargetId?: string }
+  | { type: 'lg_force_next_night' }
+  | { type: 'lg_advance_dawn' }
+  | { type: 'lg_day_vote'; targetId: string | 'skip' }
+  | { type: 'lg_resolve_day_vote' }
+  | { type: 'lg_hunter_shoot'; targetId: string }
+  // --- Qui Suis-Je ? (Post-It Barak) ---
+  | { type: 'qs_next_turn' }
+  | { type: 'qs_set_turn'; playerId: string }
+  | { type: 'qs_mark_found'; playerId: string }
+  | { type: 'qs_reroll_character'; playerId: string }
+  | { type: 'qs_finish_game' };
 
 export type ServerMessage =
   | {

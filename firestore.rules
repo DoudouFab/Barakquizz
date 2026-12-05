@@ -90,7 +90,7 @@ service cloud.firestore {
         ])
         && s.categories is list
         && s.categories.size() >= 0
-        && s.categories.size() <= 20
+        && s.categories.size() <= 24
         && (s.categories.size() == 0 || s.categories[0] is string)
         && s.difficulty is string
         && s.difficulty.size() <= 20
@@ -148,6 +148,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'roomCode',
           'hostUid',
+          'activeGame',
           'phase',
           'closed',
           'settings',
@@ -165,6 +166,7 @@ service cloud.firestore {
           'autoAdvancePaused',
           'revealStats',
           'podiumQuestions',
+          'partyState',
           'standings',
           'hostNow',
           'createdAt',
@@ -173,6 +175,7 @@ service cloud.firestore {
         && data.roomCode == roomCode
         && isValidRoomCode(data.roomCode)
         && isValidId(data.hostUid)
+        && (!('activeGame' in data) || (data.activeGame is string && data.activeGame.size() <= 20 && data.activeGame in ['quiz', 'mouton', 'codenames', 'loup_garou', 'qui_suis_je']))
         && data.phase is string
         && data.phase.size() <= 24
         && data.phase in [
@@ -181,7 +184,8 @@ service cloud.firestore {
           'QUESTION_ACTIVE',
           'QUESTION_REVEAL',
           'LEADERBOARD',
-          'PODIUM'
+          'PODIUM',
+          'PARTY_ACTIVE'
         ]
         && data.closed is bool
         && isValidRoomSettings(data.settings)
@@ -212,6 +216,21 @@ service cloud.firestore {
         && data.autoAdvancePaused is bool
         && (!('revealStats' in data) || data.revealStats == null || data.revealStats is map)
         && (!('podiumQuestions' in data) || data.podiumQuestions == null || (data.phase == 'PODIUM' && data.podiumQuestions is list && data.podiumQuestions.size() <= 100 && (data.podiumQuestions.size() == 0 || data.podiumQuestions[0] is map)))
+        && (!('partyState' in data) || data.partyState == null || (
+          data.partyState is map
+          && data.partyState.keys().hasAll(['game'])
+          && data.partyState.game is string
+          && data.partyState.game.size() <= 20
+          && data.partyState.game in ['mouton', 'codenames', 'loup_garou', 'qui_suis_je']
+          && (
+            data.partyState.game != 'codenames'
+            || !('codenames' in data.partyState)
+            || !(data.partyState.codenames is map)
+            || data.partyState.codenames.stage == 'PODIUM'
+            || !('fullColorsOnPodium' in data.partyState.codenames)
+            || data.partyState.codenames.fullColorsOnPodium == null
+          )
+        ))
         && data.standings is list
         && data.standings.size() <= 24
         && (data.standings.size() == 0 || data.standings[0] is map)
@@ -222,7 +241,7 @@ service cloud.firestore {
 
     function isValidHostSecret(data, roomCode) {
       return data.keys().hasAll(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'updatedAt'])
-        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'lgSecrets', 'qsSecrets', 'updatedAt'])
         && data.roomCode == roomCode
         && isValidRoomCode(data.roomCode)
         && isValidId(data.hostUid)
@@ -235,6 +254,26 @@ service cloud.firestore {
         && data.specialSchedule is list
         && data.specialSchedule.size() <= 100
         && (data.specialSchedule.size() == 0 || data.specialSchedule[0] is string)
+        && (!('lgSecrets' in data) || data.lgSecrets == null || data.lgSecrets is map)
+        && (!('qsSecrets' in data) || data.qsSecrets == null || data.qsSecrets is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCodenamesKey(data, roomCode) {
+      return data.keys().hasAll(['roomCode', 'hostUid', 'boardId', 'colors', 'spymasterUids', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'hostUid', 'boardId', 'colors', 'spymasterUids', 'updatedAt'])
+        && data.roomCode == roomCode
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.hostUid)
+        && data.boardId is string
+        && data.boardId.size() >= 1
+        && data.boardId.size() <= 64
+        && data.colors is list
+        && data.colors.size() == 25
+        && data.colors[0] is string
+        && data.spymasterUids is list
+        && data.spymasterUids.size() <= 24
+        && (data.spymasterUids.size() == 0 || data.spymasterUids[0] is string)
         && data.updatedAt is timestamp;
     }
 
@@ -289,6 +328,28 @@ service cloud.firestore {
           'joker5050RequestedQuestion',
           'jokerShieldRequestedQuestion',
           'answerHistory',
+          'partyTeam',
+          'partyRole',
+          'moutonAnswer',
+          'cnClueWord',
+          'cnClueCount',
+          'cnGuessIndex',
+          'cnActionNonce',
+          'cnActionType',
+          'lgSecretRole',
+          'lgWolfAllies',
+          'lgPeekInfo',
+          'lgLoverName',
+          'lgWitchVictimName',
+          'lgRoleAcked',
+          'lgNightTargetId',
+          'lgNightTarget2Id',
+          'lgWitchAction',
+          'lgActionNonce',
+          'qsVisibleOthers',
+          'qsFoundWords',
+          'qsActionType',
+          'qsActionNonce',
           'connected',
           'createdAt',
           'updatedAt'
@@ -331,6 +392,28 @@ service cloud.firestore {
         && (!('joker5050RequestedQuestion' in data) || data.joker5050RequestedQuestion == null || (data.joker5050RequestedQuestion is int && data.joker5050RequestedQuestion >= 0 && data.joker5050RequestedQuestion <= 100))
         && (!('jokerShieldRequestedQuestion' in data) || data.jokerShieldRequestedQuestion == null || (data.jokerShieldRequestedQuestion is int && data.jokerShieldRequestedQuestion >= 0 && data.jokerShieldRequestedQuestion <= 100))
         && (!('answerHistory' in data) || data.answerHistory == null || (data.answerHistory is list && data.answerHistory.size() <= 100 && (data.answerHistory.size() == 0 || data.answerHistory[0] is map)))
+        && (!('partyTeam' in data) || data.partyTeam == null || (data.partyTeam is string && data.partyTeam.size() <= 10 && data.partyTeam in ['red', 'blue']))
+        && (!('partyRole' in data) || data.partyRole == null || (data.partyRole is string && data.partyRole.size() <= 16 && data.partyRole in ['spymaster', 'agent']))
+        && (!('moutonAnswer' in data) || data.moutonAnswer == null || (data.moutonAnswer is string && data.moutonAnswer.size() <= 80))
+        && (!('cnClueWord' in data) || data.cnClueWord == null || (data.cnClueWord is string && data.cnClueWord.size() <= 40))
+        && (!('cnClueCount' in data) || data.cnClueCount == null || (data.cnClueCount is int && data.cnClueCount >= 0 && data.cnClueCount <= 9))
+        && (!('cnGuessIndex' in data) || data.cnGuessIndex == null || (data.cnGuessIndex is int && data.cnGuessIndex >= 0 && data.cnGuessIndex <= 24))
+        && (!('cnActionNonce' in data) || data.cnActionNonce == null || data.cnActionNonce is number)
+        && (!('cnActionType' in data) || data.cnActionType == null || (data.cnActionType is string && data.cnActionType.size() <= 16 && data.cnActionType in ['clue', 'guess', 'end_turn']))
+        && (!('lgSecretRole' in data) || data.lgSecretRole == null || (data.lgSecretRole is string && data.lgSecretRole.size() <= 20 && data.lgSecretRole in ['loup', 'voyante', 'sorciere', 'chasseur', 'cupidon', 'villageois']))
+        && (!('lgWolfAllies' in data) || data.lgWolfAllies == null || (data.lgWolfAllies is list && data.lgWolfAllies.size() <= 6 && (data.lgWolfAllies.size() == 0 || (data.lgWolfAllies[0] is string && data.lgWolfAllies[0].size() <= 24))))
+        && (!('lgPeekInfo' in data) || data.lgPeekInfo == null || (data.lgPeekInfo is string && data.lgPeekInfo.size() <= 160))
+        && (!('lgLoverName' in data) || data.lgLoverName == null || (data.lgLoverName is string && data.lgLoverName.size() <= 30))
+        && (!('lgWitchVictimName' in data) || data.lgWitchVictimName == null || (data.lgWitchVictimName is string && data.lgWitchVictimName.size() <= 30))
+        && (!('lgRoleAcked' in data) || data.lgRoleAcked == null || data.lgRoleAcked is bool)
+        && (!('lgNightTargetId' in data) || data.lgNightTargetId == null || (data.lgNightTargetId is string && data.lgNightTargetId.size() <= 128))
+        && (!('lgNightTarget2Id' in data) || data.lgNightTarget2Id == null || (data.lgNightTarget2Id is string && data.lgNightTarget2Id.size() <= 128))
+        && (!('lgWitchAction' in data) || data.lgWitchAction == null || (data.lgWitchAction is string && data.lgWitchAction.size() <= 16 && data.lgWitchAction in ['save', 'poison', 'skip']))
+        && (!('lgActionNonce' in data) || data.lgActionNonce == null || data.lgActionNonce is number)
+        && (!('qsVisibleOthers' in data) || data.qsVisibleOthers == null || (data.qsVisibleOthers is list && data.qsVisibleOthers.size() <= 24 && (data.qsVisibleOthers.size() == 0 || data.qsVisibleOthers[0] is map)))
+        && (!('qsFoundWords' in data) || data.qsFoundWords == null || (data.qsFoundWords is list && data.qsFoundWords.size() <= 50 && (data.qsFoundWords.size() == 0 || (data.qsFoundWords[0] is string && data.qsFoundWords[0].size() <= 80))))
+        && (!('qsActionType' in data) || data.qsActionType == null || (data.qsActionType is string && data.qsActionType.size() <= 20 && data.qsActionType in ['next_turn']))
+        && (!('qsActionNonce' in data) || data.qsActionNonce == null || data.qsActionNonce is number)
         && data.connected is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -400,8 +483,10 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Host updates lobby settings or custom questions or standings
+          // Action 1: Host updates lobby settings, activeGame, custom questions, or standings
           incoming().diff(existing()).affectedKeys().hasOnly([
+            'activeGame',
+            'partyState',
             'settings',
             'customQuestionsCount',
             'customQuestions',
@@ -415,8 +500,10 @@ service cloud.firestore {
             'hostNow',
             'updatedAt'
           ])
-          // Action 3: Host advances game state machine
+          // Action 3: Host advances game state machine (Quiz or Party Games)
           || incoming().diff(existing()).affectedKeys().hasOnly([
+            'activeGame',
+            'partyState',
             'phase',
             'currentQuestionIndex',
             'totalQuestions',
@@ -445,7 +532,7 @@ service cloud.firestore {
         && isValidRoomCode(roomCode)
         && existing().hostUid == request.auth.uid;
 
-      // Host-only secret answer keys & question deck
+      // Host-only secret answer keys, question deck, and Loup-Garou secret state
       match /hostSecrets/{secretId} {
         allow get: if isVerifiedUser()
           && isValidRoomCode(roomCode)
@@ -474,12 +561,53 @@ service cloud.firestore {
             'gameQuestions',
             'subsidiaryIndices',
             'specialSchedule',
+            'lgSecrets',
+            'qsSecrets',
             'updatedAt'
           ]);
 
         allow delete: if isVerifiedUser()
           && isValidRoomCode(roomCode)
           && isValidId(secretId)
+          && isRoomHost(roomCode);
+      }
+
+      // Code Name secret 5x5 color keycard (Host & Spymasters only)
+      match /codenamesKey/{docId} {
+        allow get: if isVerifiedUser()
+          && isValidRoomCode(roomCode)
+          && isValidId(docId)
+          && docId == 'state'
+          && (isRoomHost(roomCode) || request.auth.uid in existing().spymasterUids);
+
+        allow create: if isVerifiedUser()
+          && isValidRoomCode(roomCode)
+          && isValidId(docId)
+          && docId == 'state'
+          && isValidCodenamesKey(incoming(), roomCode)
+          && isRoomHost(roomCode)
+          && incoming().hostUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidRoomCode(roomCode)
+          && isValidId(docId)
+          && docId == 'state'
+          && isValidCodenamesKey(incoming(), roomCode)
+          && isRoomHost(roomCode)
+          && incoming().hostUid == existing().hostUid
+          && incoming().roomCode == existing().roomCode
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'boardId',
+            'colors',
+            'spymasterUids',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser()
+          && isValidRoomCode(roomCode)
+          && isValidId(docId)
           && isRoomHost(roomCode);
       }
 
@@ -521,7 +649,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (
-            // Tier 1: Room Host manages scores, eliminations, jokers & round resets
+            // Tier 1: Room Host manages scores, eliminations, jokers, party secrets & round resets
             (
               isRoomHost(roomCode)
               && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -546,6 +674,28 @@ service cloud.firestore {
                 'joker5050RequestedQuestion',
                 'jokerShieldRequestedQuestion',
                 'answerHistory',
+                'partyTeam',
+                'partyRole',
+                'moutonAnswer',
+                'cnClueWord',
+                'cnClueCount',
+                'cnGuessIndex',
+                'cnActionNonce',
+                'cnActionType',
+                'lgSecretRole',
+                'lgWolfAllies',
+                'lgPeekInfo',
+                'lgLoverName',
+                'lgWitchVictimName',
+                'lgRoleAcked',
+                'lgNightTargetId',
+                'lgNightTarget2Id',
+                'lgWitchAction',
+                'lgActionNonce',
+                'qsVisibleOthers',
+                'qsFoundWords',
+                'qsActionType',
+                'qsActionNonce',
                 'connected',
                 'updatedAt'
               ])
@@ -596,6 +746,66 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'joker5050RequestedQuestion',
                 'jokerShieldRequestedQuestion',
+                'updatedAt'
+              ])
+            )
+            // Tier 2E: Player picks team/spymaster role in Code Name lobby or setup
+            || (
+              playerId == request.auth.uid
+              && roomDoc(roomCode).data.activeGame == 'codenames'
+              && (roomDoc(roomCode).data.phase == 'LOBBY' || roomDoc(roomCode).data.phase == 'PARTY_ACTIVE')
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'partyTeam',
+                'partyRole',
+                'updatedAt'
+              ])
+            )
+            // Tier 2F: Player submits Mouton Mouton secret answer during PARTY_ACTIVE
+            || (
+              playerId == request.auth.uid
+              && roomDoc(roomCode).data.phase == 'PARTY_ACTIVE'
+              && roomDoc(roomCode).data.activeGame == 'mouton'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'moutonAnswer',
+                'updatedAt'
+              ])
+            )
+            // Tier 2G: Player dispatches Code Name clue, card guess, or end_turn during PARTY_ACTIVE
+            || (
+              playerId == request.auth.uid
+              && roomDoc(roomCode).data.phase == 'PARTY_ACTIVE'
+              && roomDoc(roomCode).data.activeGame == 'codenames'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'cnClueWord',
+                'cnClueCount',
+                'cnGuessIndex',
+                'cnActionType',
+                'cnActionNonce',
+                'updatedAt'
+              ])
+            )
+            // Tier 2H: Player dispatches Loup-Garou role ack, night target, witch potion, day vote, or hunter shot
+            || (
+              playerId == request.auth.uid
+              && roomDoc(roomCode).data.phase == 'PARTY_ACTIVE'
+              && roomDoc(roomCode).data.activeGame == 'loup_garou'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'lgRoleAcked',
+                'lgNightTargetId',
+                'lgNightTarget2Id',
+                'lgWitchAction',
+                'lgActionNonce',
+                'updatedAt'
+              ])
+            )
+            // Tier 2I: Player advances turn on Qui Suis-Je from their phone
+            || (
+              playerId == request.auth.uid
+              && roomDoc(roomCode).data.phase == 'PARTY_ACTIVE'
+              && roomDoc(roomCode).data.activeGame == 'qui_suis_je'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'qsActionType',
+                'qsActionNonce',
                 'updatedAt'
               ])
             )

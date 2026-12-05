@@ -18,6 +18,7 @@ export type TransportMode = 'ws' | 'cloud';
 export default function App() {
   const [muted, setMuted] = useState(false);
   const [localMode, setLocalMode] = useState(false);
+  const [browsingHome, setBrowsingHome] = useState(false);
 
   const urlParams = useMemo(() => {
     if (typeof window === 'undefined') {
@@ -73,6 +74,13 @@ export default function App() {
   const errorMessage = isCloud ? fs.errorMessage : ws.errorMessage;
   const reactions = isCloud ? fs.reactions : ws.reactions;
   const connected = isCloud ? fs.authReady : ws.connected;
+  const sendActive = isCloud ? fs.sendMessage : ws.sendMessage;
+
+  useEffect(() => {
+    if (role === 'none' && browsingHome) {
+      setBrowsingHome(false);
+    }
+  }, [role, browsingHome]);
 
   const handleToggleMute = () => {
     setMuted((prev) => {
@@ -103,7 +111,7 @@ export default function App() {
     );
   }
 
-  if (role === 'host' && roomState) {
+  if (!browsingHome && role === 'host' && roomState) {
     return (
       <>
         <HostView
@@ -114,15 +122,19 @@ export default function App() {
           muted={muted}
           cloudMode={isCloud}
           onToggleMute={handleToggleMute}
-          onSend={isCloud ? fs.sendMessage : ws.sendMessage}
-          onLeave={isCloud ? fs.leaveTable : ws.leaveTable}
+          onSend={sendActive}
+          onBrowseHome={() => setBrowsingHome(true)}
+          onLeave={() => {
+            setBrowsingHome(false);
+            (isCloud ? fs.leaveTable : ws.leaveTable)();
+          }}
         />
         <OfflineIndicator />
       </>
     );
   }
 
-  if (role === 'player' && roomState && playerId) {
+  if (!browsingHome && role === 'player' && roomState && playerId) {
     return (
       <>
         <PlayerView
@@ -132,13 +144,27 @@ export default function App() {
           errorMessage={errorMessage}
           muted={muted}
           onToggleMute={handleToggleMute}
-          onSend={isCloud ? fs.sendMessage : ws.sendMessage}
-          onLeave={isCloud ? fs.leaveTable : ws.leaveTable}
+          onSend={sendActive}
+          onBrowseHome={() => setBrowsingHome(true)}
+          onLeave={() => {
+            setBrowsingHome(false);
+            (isCloud ? fs.leaveTable : ws.leaveTable)();
+          }}
         />
         <OfflineIndicator />
       </>
     );
   }
+
+  const connectedTable =
+    role !== 'none' && roomState
+      ? {
+          roomCode: roomState.roomCode,
+          role,
+          activeGame: roomState.activeGame ?? 'quiz',
+          playerCount: roomState.players.length,
+        }
+      : null;
 
   return (
     <>
@@ -156,8 +182,20 @@ export default function App() {
         errorMessage={errorMessage}
         muted={muted}
         onToggleMute={handleToggleMute}
-        onCreateRoom={isCloud ? fs.createRoom : ws.createRoom}
-        onJoinRoom={isCloud ? fs.joinRoom : ws.joinRoom}
+        connectedTable={connectedTable}
+        onResumeTable={() => setBrowsingHome(false)}
+        onSwitchTableGame={(game) => {
+          sendActive({ type: 'switch_game', game });
+          setBrowsingHome(false);
+        }}
+        onCreateRoom={(game) => {
+          setBrowsingHome(false);
+          (isCloud ? fs.createRoom : ws.createRoom)(game);
+        }}
+        onJoinRoom={(code, name, avatar) => {
+          setBrowsingHome(false);
+          (isCloud ? fs.joinRoom : ws.joinRoom)(code, name, avatar);
+        }}
         onPlayLocal={() => setLocalMode(true)}
         onClearError={isCloud ? fs.clearError : ws.clearError}
       />

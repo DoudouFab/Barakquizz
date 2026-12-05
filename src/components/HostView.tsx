@@ -84,7 +84,9 @@ function getTeamMeta(player: Player) {
 }
 import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
+import { GameTabsBar } from './GameTabsBar';
 import { ModeRulesModal } from './ModeRulesModal';
+import { PartyHostStage } from './PartyHostStage';
 import { PlayerAvatar } from './PlayerAvatar';
 import { PodiumReviewSection } from './PodiumReviewSection';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -100,6 +102,7 @@ interface HostViewProps {
   cloudMode?: boolean;
   onToggleMute: () => void;
   onSend: (msg: ClientMessage) => void;
+  onBrowseHome?: () => void;
   onLeave: () => void;
 }
 
@@ -112,6 +115,7 @@ export function HostView({
   cloudMode = false,
   onToggleMute,
   onSend,
+  onBrowseHome,
   onLeave,
 }: HostViewProps) {
   const [remainingSec, setRemainingSec] = useState(roomState.settings.timePerQuestion);
@@ -122,6 +126,13 @@ export function HostView({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogSummary | null>(null);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
+  const [moutonRounds, setMoutonRounds] = useState(8);
+  const [lgRoles, setLgRoles] = useState({
+    voyante: true,
+    sorciere: true,
+    chasseur: true,
+    cupidon: true,
+  });
 
   const lastTickSecRef = useRef<number | null>(null);
   const lastPhaseRef = useRef<string>(roomState.phase);
@@ -328,8 +339,18 @@ export function HostView({
     onSend({ type: 'update_settings', settings: { categories: cats } });
   };
 
+  const activeGame = roomState.activeGame ?? 'quiz';
+
   const handleStartGame = () => {
     document.documentElement.requestFullscreen?.().catch(() => {});
+    if (activeGame === 'mouton') {
+      onSend({ type: 'start_game', options: { rounds: moutonRounds } });
+      return;
+    }
+    if (activeGame === 'loup_garou') {
+      onSend({ type: 'start_game', options: { lgRoles } });
+      return;
+    }
     onSend({ type: 'start_game' });
   };
 
@@ -422,6 +443,32 @@ export function HostView({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {onBrowseHome && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (document.fullscreenElement) {
+                    document.exitFullscreen?.().catch(() => {});
+                  }
+                  onBrowseHome();
+                }}
+                className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                title="Explorer les autres jeux sans fermer la table"
+              >
+                <span>Jeux</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setRulesModalOpen(true)}
+              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 hover:text-amber-300 inline-flex items-center gap-1.5 cursor-pointer"
+              title="Règles du jeu en cours"
+            >
+              <HelpCircle className="w-4 h-4 text-amber-400" />
+              <span className="hidden sm:inline">Règles</span>
+            </button>
+
             <button
               type="button"
               onClick={onToggleMute}
@@ -460,6 +507,11 @@ export function HostView({
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-10 pt-2 pb-6 sm:py-6 flex flex-col">
+          {/* PARTY GAMES (Mouton Mouton / Code Name / Loup-Garou) */}
+          {roomState.phase === 'PARTY_ACTIVE' && roomState.partyState && (
+            <PartyHostStage roomState={roomState} onSend={onSend} />
+          )}
+
           {/* QUESTION INTRO */}
           {roomState.phase === 'QUESTION_INTRO' && (
             <div className="flex-1 flex flex-col items-center justify-center text-center max-w-4xl mx-auto w-full">
@@ -1300,6 +1352,12 @@ export function HostView({
         <footer className="border-t border-slate-800/60 py-3 px-4 text-center text-xs text-slate-400">
           Oufti BarakQuiz by Doudou
         </footer>
+
+        <ModeRulesModal
+          open={rulesModalOpen}
+          onClose={() => setRulesModalOpen(false)}
+          initialGame={activeGame}
+        />
       </div>
     );
   }
@@ -1339,6 +1397,24 @@ export function HostView({
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <PWAInstallButton compactOnMobile />
+            {onBrowseHome && (
+              <button
+                type="button"
+                onClick={onBrowseHome}
+                className="min-h-[40px] sm:min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Accueil
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setRulesModalOpen(true)}
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-semibold text-slate-200 hover:text-amber-300 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Règles des 4 jeux"
+            >
+              <HelpCircle className="w-4 h-4 text-amber-400" />
+              <span className="hidden sm:inline">Règles</span>
+            </button>
             <button
               type="button"
               onClick={onToggleMute}
@@ -1477,8 +1553,294 @@ export function HostView({
             </div>
           </div>
 
-          {/* Right: Mix Categories + Settings + Custom Questions + Launch Fullscreen */}
+          {/* Right: Game Tabs Switcher + Game Config + Launch Fullscreen */}
           <div className="lg:col-span-6 space-y-6">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-bold text-white">
+                  Jeu de la table (sans déconnecter les joueurs)
+                </h2>
+                <span className="text-xs text-slate-400 font-mono">
+                  Table {roomState.roomCode}
+                </span>
+              </div>
+              <GameTabsBar
+                compact
+                selectedGame={activeGame}
+                activeTableGame={activeGame}
+                onSelectGame={(g) => onSend({ type: 'switch_game', game: g })}
+              />
+            </div>
+
+            {activeGame === 'mouton' && (
+              <div className="bg-slate-900 border border-emerald-500/40 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-emerald-400">
+                      Mouton Mouton · Adaptation Belge &amp; Apéro
+                    </p>
+                    <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                      🐑 Mouton Baraki
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-emerald-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Règles</span>
+                  </button>
+                </div>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Chaque joueur écrit en secret sur son téléphone la réponse la plus évidente.
+                  Tu peux fusionner les réponses proches sur cet écran avant le verdict !
+                  Le joueur isolé chope le Mouton Noir 🖤.
+                </p>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Nombre de manches
+                  </span>
+                  <div className="grid grid-cols-4 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {[5, 8, 10, 12].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setMoutonRounds(r)}
+                        className={`min-h-[40px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                          moutonRounds === r
+                            ? 'bg-emerald-400 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {r} manches
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={roomState.players.length < 2}
+                  onClick={handleStartGame}
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {roomState.players.length < 2
+                      ? 'Attends au moins 2 joueurs'
+                      : 'Lancer Mouton Baraki'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {activeGame === 'codenames' && (
+              <div className="bg-slate-900 border border-sky-500/40 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-sky-400">
+                      Code Name · Gestion centrale des équipes
+                    </p>
+                    <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                      🕵️ Code Barak
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setRulesModalOpen(true)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 text-sky-300" />
+                      <span>Règles</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSend({ type: 'codenames_balance_teams' })}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-sky-300 cursor-pointer"
+                    >
+                      Équilibrer auto
+                    </button>
+                  </div>
+                </div>
+                <p className="text-sm text-slate-300">
+                  Attribue directement depuis cet écran central l’équipe (Rouge ou Bleue) et le
+                  Maître-Espion (🕶️) de chaque joueur. La clé colorée reste 100 % privée chez les 2 espions.
+                </p>
+
+                {roomState.players.length > 0 && (
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {roomState.players.map((p) => {
+                      const team = p.partyTeam ?? 'red';
+                      const isSpy = p.partyRole === 'spymaster';
+                      return (
+                        <div
+                          key={p.id}
+                          className="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <PlayerAvatar avatar={p.avatar} alt={p.name} size="xs" />
+                            <span className="font-bold text-white truncate">{p.name}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSend({
+                                  type: 'codenames_assign_player',
+                                  playerId: p.id,
+                                  team: 'red',
+                                })
+                              }
+                              className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
+                                team === 'red'
+                                  ? 'bg-rose-500/25 border-rose-400 text-rose-200'
+                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              🔴 Rouge
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSend({
+                                  type: 'codenames_assign_player',
+                                  playerId: p.id,
+                                  team: 'blue',
+                                })
+                              }
+                              className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
+                                team === 'blue'
+                                  ? 'bg-sky-500/25 border-sky-400 text-sky-200'
+                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              🔵 Bleu
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSend({
+                                  type: 'codenames_assign_player',
+                                  playerId: p.id,
+                                  team,
+                                  role: isSpy ? 'agent' : 'spymaster',
+                                })
+                              }
+                              className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
+                                isSpy
+                                  ? 'bg-amber-400/25 border-amber-400 text-amber-200'
+                                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+                              }`}
+                            >
+                              {isSpy ? '🕶️ Espion' : '🕵️ Agent'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={roomState.players.length < 2}
+                  onClick={handleStartGame}
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {roomState.players.length < 2
+                      ? 'Attends au moins 2 joueurs'
+                      : 'Lancer Code Barak'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {activeGame === 'loup_garou' && (
+              <div className="bg-slate-900 border border-rose-500/40 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-rose-400">
+                      Loup-Garou · Yeux ouverts &amp; votes sur téléphone
+                    </p>
+                    <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                      🐺 Les Loups-Garous de Barakiville
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-rose-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Règles</span>
+                  </button>
+                </div>
+                <p className="text-sm text-slate-300">
+                  Personne ne ferme les yeux : la nuit, ceux qui n’agissent pas valident un faux vote{' '}
+                  <strong className="text-white">« Je ne vote pas »</strong> sur un écran identique.
+                  Nombre estimé de Baraki-Garous pour {roomState.players.length} joueurs :{' '}
+                  <strong className="text-rose-300">
+                    {roomState.players.length >= 12
+                      ? 3
+                      : roomState.players.length >= 6
+                        ? 2
+                        : 1}
+                  </strong>
+                  .
+                </p>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { key: 'voyante', label: '🔮 Madame Irma (Voyante)' },
+                      { key: 'sorciere', label: '🧪 Tonton Pharmacien (Sorcière)' },
+                      { key: 'chasseur', label: '🔫 Garde-Chasse (Chasseur)' },
+                      { key: 'cupidon', label: '💘 Cupidon de Kermesse' },
+                    ] as const
+                  ).map((item) => {
+                    const enabled = lgRoles[item.key];
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() =>
+                          setLgRoles((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+                        }
+                        className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${
+                          enabled
+                            ? 'bg-rose-500/15 border-rose-400/60 text-white'
+                            : 'bg-slate-950 border-slate-800 text-slate-500'
+                        }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        <span>{enabled ? 'Oui' : 'Non'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={roomState.players.length < 2}
+                  onClick={handleStartGame}
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:bg-slate-800 disabled:text-slate-500 text-white font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {roomState.players.length < 2
+                      ? 'Attends au moins 2 joueurs'
+                      : 'Distribuer les rôles secrets'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {activeGame === 'quiz' && (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1585,6 +1947,20 @@ export function HostView({
                     className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-pink-300 cursor-pointer"
                   >
                     Filles vs Mecs &amp; Blagues
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      applyMixPreset([
+                        'harry_potter',
+                        'disney',
+                        'science_fiction',
+                        'mythes_legendes',
+                      ])
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-purple-300 cursor-pointer"
+                  >
+                    Harry Potter, Disney &amp; SF
                   </button>
                 </div>
               </div>
@@ -2426,6 +2802,7 @@ export function HostView({
                 </span>
               </button>
             </div>
+            )}
           </div>
         </div>
       </main>
@@ -2437,6 +2814,7 @@ export function HostView({
       <ModeRulesModal
         open={rulesModalOpen}
         onClose={() => setRulesModalOpen(false)}
+        initialGame={activeGame}
       />
     </div>
   );

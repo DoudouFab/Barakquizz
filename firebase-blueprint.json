@@ -28,8 +28,24 @@
             "QUESTION_ACTIVE",
             "QUESTION_REVEAL",
             "LEADERBOARD",
-            "PODIUM"
+            "PODIUM",
+            "PARTY_ACTIVE"
           ]
+        },
+        "activeGame": {
+          "type": "string",
+          "description": "Currently selected game around the connected table",
+          "enum": [
+            "quiz",
+            "mouton",
+            "codenames",
+            "loup_garou",
+            "qui_suis_je"
+          ]
+        },
+        "partyState": {
+          "type": "object",
+          "description": "Public state for Mouton Mouton, Code Name, Loup-Garou, or Qui Suis-Je without secret keys"
         },
         "closed": {
           "type": "boolean",
@@ -144,7 +160,7 @@
     },
     "HostSecret": {
       "title": "HostSecret",
-      "description": "Host-only document storing full gameQuestions (with correctIndex) and subsidiaryIndices for session recovery without leaking answers to players.",
+      "description": "Host-only document storing full gameQuestions (with correctIndex), subsidiaryIndices, and Loup-Garou secret roles for session recovery.",
       "type": "object",
       "properties": {
         "roomCode": {
@@ -171,6 +187,14 @@
           "type": "array",
           "description": "Per-round special mode schedule (max 100)"
         },
+        "lgSecrets": {
+          "type": "object",
+          "description": "Host-private Loup-Garou roles, lovers, and witch state"
+        },
+        "qsSecrets": {
+          "type": "object",
+          "description": "Host-private Qui Suis-Je character assignments and remaining deck"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
@@ -185,9 +209,53 @@
         "updatedAt"
       ]
     },
+    "CodenamesKey": {
+      "title": "CodenamesKey",
+      "description": "Secret 5x5 keycard readable strictly by room host and active Spymasters.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 6,
+          "pattern": "^[0-9]{4,6}$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "boardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "colors": {
+          "type": "array",
+          "description": "25 secret card colors"
+        },
+        "spymasterUids": {
+          "type": "array",
+          "description": "List of player UIDs authorized as Spymasters"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "boardId",
+        "colors",
+        "spymasterUids",
+        "updatedAt"
+      ]
+    },
     "RoomPlayer": {
       "title": "RoomPlayer",
-      "description": "Player membership, private scoring/jokers, and real-time answer submission inside a room.",
+      "description": "Player membership, private scoring/jokers, and real-time answer/party actions inside a room.",
       "type": "object",
       "properties": {
         "uid": {
@@ -282,6 +350,74 @@
         "answerHistory": {
           "type": "array",
           "description": "Host-recorded history of the player's answers per round (max 100)"
+        },
+        "partyTeam": {
+          "type": "string"
+        },
+        "partyRole": {
+          "type": "string"
+        },
+        "moutonAnswer": {
+          "type": "string"
+        },
+        "cnClueWord": {
+          "type": "string"
+        },
+        "cnClueCount": {
+          "type": "integer"
+        },
+        "cnGuessIndex": {
+          "type": "integer"
+        },
+        "cnActionNonce": {
+          "type": "number"
+        },
+        "cnActionType": {
+          "type": "string"
+        },
+        "lgSecretRole": {
+          "type": "string"
+        },
+        "lgWolfAllies": {
+          "type": "array"
+        },
+        "lgPeekInfo": {
+          "type": "string"
+        },
+        "lgLoverName": {
+          "type": "string"
+        },
+        "lgWitchVictimName": {
+          "type": "string"
+        },
+        "lgRoleAcked": {
+          "type": "boolean"
+        },
+        "lgNightTargetId": {
+          "type": "string"
+        },
+        "lgNightTarget2Id": {
+          "type": "string"
+        },
+        "lgWitchAction": {
+          "type": "string"
+        },
+        "lgActionNonce": {
+          "type": "number"
+        },
+        "qsVisibleOthers": {
+          "type": "array",
+          "description": "List of all OTHER players' secret Qui Suis-Je characters (never the player's own)"
+        },
+        "qsFoundWords": {
+          "type": "array",
+          "description": "List of characters this player has already guessed correctly"
+        },
+        "qsActionType": {
+          "type": "string"
+        },
+        "qsActionNonce": {
+          "type": "number"
         },
         "connected": {
           "type": "boolean"
@@ -378,13 +514,19 @@
       "schema": {
         "$ref": "#/entities/Room"
       },
-      "description": "Active quiz rooms keyed by their 4-6 digit code."
+      "description": "Active quiz and party game rooms keyed by their 4-6 digit code."
     },
     "/rooms/{roomCode}/hostSecrets/{secretId}": {
       "schema": {
         "$ref": "#/entities/HostSecret"
       },
-      "description": "Host-private match questions and answer keys."
+      "description": "Host-private match questions, answer keys, and Loup-Garou secret state."
+    },
+    "/rooms/{roomCode}/codenamesKey/{docId}": {
+      "schema": {
+        "$ref": "#/entities/CodenamesKey"
+      },
+      "description": "Code Name secret 5x5 color keycard restricted to host and Spymasters."
     },
     "/rooms/{roomCode}/players/{playerId}": {
       "schema": {

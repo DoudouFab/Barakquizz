@@ -1,12 +1,40 @@
-import { HelpCircle, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { BookOpen, CheckCircle2, Eye, HelpCircle, Sparkles, Trophy, Users, X } from 'lucide-react';
+import { LOUP_GAROU_ROLES_META, PARTY_GAMES_META } from '../../shared/partyData';
+import type { LoupGarouRoleId, PartyGameId } from '../../shared/types';
 
 interface ModeRulesModalProps {
   open: boolean;
   onClose: () => void;
+  initialGame?: PartyGameId;
 }
 
-export function ModeRulesModal({ open, onClose }: ModeRulesModalProps) {
+const LG_ROLE_ORDER: LoupGarouRoleId[] = [
+  'loup',
+  'voyante',
+  'sorciere',
+  'chasseur',
+  'cupidon',
+  'villageois',
+];
+
+export function ModeRulesModal({
+  open,
+  onClose,
+  initialGame = 'quiz',
+}: ModeRulesModalProps) {
+  const [activeTab, setActiveTab] = useState<PartyGameId>(initialGame);
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab(initialGame);
+    }
+  }, [open, initialGame]);
+
   if (!open) return null;
+
+  const gameMeta =
+    PARTY_GAMES_META.find((g) => g.id === activeTab) ?? PARTY_GAMES_META[0];
 
   return (
     <div
@@ -17,12 +45,19 @@ export function ModeRulesModal({ open, onClose }: ModeRulesModalProps) {
       aria-labelledby="mode-rules-title"
     >
       <div
-        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-6 sm:p-7 space-y-5 shadow-2xl"
+        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-400 flex items-center justify-center shrink-0">
+            <div
+              className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: `${gameMeta.accentHex}20`,
+                borderColor: `${gameMeta.accentHex}66`,
+                color: gameMeta.accentHex,
+              }}
+            >
               <HelpCircle className="w-5 h-5" />
             </div>
             <div>
@@ -30,10 +65,10 @@ export function ModeRulesModal({ open, onClose }: ModeRulesModalProps) {
                 id="mode-rules-title"
                 className="font-display text-xl sm:text-2xl font-extrabold text-white"
               >
-                Règles des modes & comptage des points
+                Règles officielles — {gameMeta.shortTitle}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Tout savoir avant de lancer la table
+                {gameMeta.badgeText} · {gameMeta.minPlayersLabel} · Règles 100 % propres à ce jeu
               </p>
             </div>
           </div>
@@ -48,168 +83,263 @@ export function ModeRulesModal({ open, onClose }: ModeRulesModalProps) {
           </button>
         </div>
 
-        <div className="space-y-4 text-sm text-slate-200 leading-relaxed">
-          {/* Comptage des points */}
-          <section className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-            <h3 className="font-display text-base font-bold text-amber-400">
-              1. Système de comptage des points (échelle 500 / 1 000)
-            </h3>
-            <div className="space-y-2 text-xs sm:text-sm text-slate-300">
-              <p>
-                <strong className="text-white">Barème Apéro (par défaut) :</strong>
-              </p>
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-1">
-                <li>
-                  <span className="font-mono font-bold text-emerald-400">+1 000 pts</span> — 1er à
-                  répondre juste
-                </li>
-                <li>
-                  <span className="font-mono font-bold text-amber-300">+750 pts</span> — 2e à
-                  répondre juste
-                </li>
-                <li>
-                  <span className="font-mono font-bold text-slate-100">+500 pts</span> — autres
-                  bonnes réponses
-                </li>
-                <li>
-                  <span className="font-mono font-bold text-slate-400">0 pt</span> — dernier à
-                  répondre juste (dès 3 bonnes)
-                </li>
-                <li>
-                  <span className="font-mono font-bold text-rose-400">-500 pts</span> — mauvaise
-                  réponse
-                </li>
-                <li>
-                  <span className="font-mono font-bold text-slate-400">0 pt</span> — pas de
-                  réponse
-                </li>
-              </ul>
-              <div className="pt-2 border-t border-slate-800/80 space-y-1 text-slate-300">
-                <p>
-                  <strong className="text-white">Mode Classique (style Kahoot · 500 à 1 000 pts) :</strong>{' '}
-                  système alternatif basé sur le chrono exact plutôt que sur le classement d’arrivée :
-                </p>
-                <ul className="space-y-1 pl-2 text-slate-400">
-                  <li>
-                    • <strong className="text-slate-200">Bonne réponse :</strong> 500 pts de base + jusqu’à +500 pts selon ta rapidité (ex. très rapide ≈ 950 pts, juste avant la fin ≈ 520 pts).
-                  </li>
-                  <li>
-                    • <strong className="text-slate-200">Mauvaise réponse / pas de réponse :</strong> 0 pt (sauf en <em>Quitte ou Double</em> à -500 pts ou en <em>Subsidiaire</em>).
-                  </li>
-                  <li>
-                    • <strong className="text-slate-200">Bonus série (si activé) :</strong> +250 pts dès 3 bonnes réponses d’affilée en Barème Apéro, ou +100 pts par bonne réponse d’affilée (max +400 pts) en Classique.
-                  </li>
-                  <li>
-                    • <strong className="text-slate-200">Dernière question x2 (si activé) :</strong> double les points positifs du dernier tour.
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </section>
-
-          {/* Solo & Équipes */}
-          <section className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
-            <h3 className="font-display text-base font-bold text-white">
-              2. Solo ou Mode Équipes (2, 3 ou 4 équipes)
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              En mode équipes, chaque joueur choisit son camp sur son téléphone (ou l’animateur
-              équilibre automatiquement). Les points individuels s’additionnent pour le classement
-              et le podium final des équipes.
-            </p>
-          </section>
-
-          {/* Quitte ou Double */}
-          <section className="bg-slate-950/70 border border-amber-500/30 rounded-2xl p-4 space-y-1.5">
-            <h3 className="font-display text-base font-bold text-amber-300">
-              3. Mode Pari : Quitte ou Double
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              Sur certaines manches spéciales (20 à 30 % de la partie, afin de laisser 70 à 80 %
-              des questions en règles de base), l’écran affiche uniquement la{' '}
-              <strong className="text-white">catégorie</strong> et le{' '}
-              <strong className="text-white">thème</strong> — jamais le niveau de difficulté ni
-              l’intitulé de la question. Chaque joueur choisit sur son téléphone :{' '}
-              <strong className="text-white">Mise normale (x1)</strong> ou{' '}
-              <strong className="text-amber-300">Quitte ou Double (x2)</strong>.
-            </p>
-            <p className="text-xs text-slate-400">
-              Bonne réponse = gains doublés (x2). Erreur ou temps écoulé avec Quitte ou Double =
-              pénalité doublée (-1 000 pts en Barème Apéro, -500 pts en Classique).
-            </p>
-          </section>
-
-          {/* Mort Subite */}
-          <section className="bg-slate-950/70 border border-rose-500/30 rounded-2xl p-4 space-y-1.5">
-            <h3 className="font-display text-base font-bold text-rose-300">
-              4. Mode Mort Subite (Dernier survivant)
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              Lors des manches Mort Subite (réparties sur 20 à 30 % de la partie), chaque mauvaise
-              réponse (ou temps dépassé) élimine immédiatement le joueur, qui passe en spectateur
-              jusqu’à la fin. Dès qu’il ne reste plus qu’un seul survivant, la partie s’arrête et le
-              couronne champion !
-            </p>
-            <p className="text-xs text-slate-400">
-              Règle anti-blocage : si tous les survivants encore en jeu ratent la même question,
-              personne n’est éliminé (repêchage collectif).
-            </p>
-          </section>
-
-          {/* Questions subsidiaires */}
-          <section className="bg-slate-950/70 border border-emerald-500/30 rounded-2xl p-4 space-y-1.5">
-            <h3 className="font-display text-base font-bold text-emerald-300">
-              5. Questions Subsidiaires (Pot à partager)
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              Certaines questions de la partie (dans la limite de 20 à 30 % de manches spéciales
-              cumulées) deviennent des manches à pot commun :
-            </p>
-            <ul className="space-y-1 text-xs sm:text-sm text-slate-300 pl-1">
-              <li>
-                • <strong className="text-rose-300">Mauvaise réponse : -2 500 pts</strong> (les
-                2 500 pts vont dans le pot à partager).
-              </li>
-              <li>
-                • <strong className="text-amber-300">Ne pas participer / Passer : -250 pts</strong>{' '}
-                (250 pts ajoutés au pot à partager ; pas d’élimination en Mort Subite).
-              </li>
-              <li>
-                • <strong className="text-emerald-300">Bonne réponse :</strong> tous les gagnants se
-                partagent équitablement le pot total. Si le partage n’est pas divisible, les
-                joueurs ayant répondu le plus vite reçoivent les points en surplus !
-              </li>
-            </ul>
-          </section>
-
-          {/* Jokers individuels */}
-          <section className="bg-slate-950/70 border border-sky-500/30 rounded-2xl p-4 space-y-1.5">
-            <h3 className="font-display text-base font-bold text-sky-300">
-              6. Jokers individuels (50/50 & Bouclier)
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              Lorsqu’ils sont activés, chaque joueur démarre la partie avec deux jokers secrets à
-              utiliser quand il le souhaite (1 fois chacun sur toute la partie) :
-            </p>
-            <ul className="space-y-1 text-xs sm:text-sm text-slate-300 pl-1">
-              <li>
-                • <strong className="text-sky-300">50/50 :</strong> barre 2 mauvaises réponses en
-                privé sur ton téléphone pour cette question.
-              </li>
-              <li>
-                • <strong className="text-emerald-300">Bouclier 🛡️ :</strong> annule toute perte de
-                points sur cette manche (0 pt au lieu de -500 / -1 000 / -2 500) ET te protège de
-                l’élimination en Mort Subite !
-              </li>
-            </ul>
-          </section>
+        {/* 4 Game Rule Tabs */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
+          {PARTY_GAMES_META.map((g) => {
+            const isActive = g.id === activeTab;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => setActiveTab(g.id)}
+                className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
+                  isActive
+                    ? g.activeTabClass
+                    : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:text-white hover:border-slate-600'
+                }`}
+              >
+                {g.tabLabel}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="pt-2 flex justify-end">
+        {activeTab === 'quiz' ? (
+          <div className="space-y-4 text-sm text-slate-200 leading-relaxed">
+            <section className="bg-slate-950/70 border border-amber-500/30 rounded-2xl p-4 space-y-2">
+              <h3 className="font-display text-base font-bold text-amber-300">
+                Principe de BarakQuiz
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300">
+                {gameMeta.detailedRules.overview}
+              </p>
+              <p className="text-xs text-slate-400">{gameMeta.detailedRules.setup}</p>
+            </section>
+
+            {/* Comptage des points */}
+            <section className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+              <h3 className="font-display text-base font-bold text-amber-400">
+                1. Système de comptage des points (échelle 500 / 1 000)
+              </h3>
+              <div className="space-y-2 text-xs sm:text-sm text-slate-300">
+                <p>
+                  <strong className="text-white">Barème Apéro (par défaut) :</strong>
+                </p>
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-1">
+                  <li>
+                    <span className="font-mono font-bold text-emerald-400">+1 000 pts</span> — 1er à répondre juste
+                  </li>
+                  <li>
+                    <span className="font-mono font-bold text-amber-300">+750 pts</span> — 2e à répondre juste
+                  </li>
+                  <li>
+                    <span className="font-mono font-bold text-slate-100">+500 pts</span> — autres bonnes réponses
+                  </li>
+                  <li>
+                    <span className="font-mono font-bold text-slate-400">0 pt</span> — dernier à répondre juste (dès 3 bonnes)
+                  </li>
+                  <li>
+                    <span className="font-mono font-bold text-rose-400">-500 pts</span> — mauvaise réponse
+                  </li>
+                  <li>
+                    <span className="font-mono font-bold text-slate-400">0 pt</span> — pas de réponse
+                  </li>
+                </ul>
+                <div className="pt-2 border-t border-slate-800/80 space-y-1 text-slate-300">
+                  <p>
+                    <strong className="text-white">Mode Classique (style Kahoot · 500 à 1 000 pts) :</strong>{' '}
+                    basé sur le chrono exact : 500 pts de base + jusqu’à +500 pts selon la vitesse, 0 pt sur erreur (sauf Quitte ou Double / Subsidiaire).
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Solo & Équipes */}
+            <section className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+              <h3 className="font-display text-base font-bold text-white">
+                2. Solo ou Mode Équipes (2, 3 ou 4 équipes)
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300">
+                En mode équipes, chaque joueur choisit son camp (ou l’animateur équilibre automatiquement). Les points individuels s’additionnent pour le podium des équipes.
+              </p>
+            </section>
+
+            {/* Quitte ou Double */}
+            <section className="bg-slate-950/70 border border-amber-500/30 rounded-2xl p-4 space-y-1.5">
+              <h3 className="font-display text-base font-bold text-amber-300">
+                3. Mode Pari : Quitte ou Double (20 à 30 % des manches max)
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300">
+                Avant la question, l’écran affiche uniquement la catégorie et le thème. Tu choisis{' '}
+                <strong className="text-white">Mise normale (x1)</strong> ou{' '}
+                <strong className="text-amber-300">Quitte ou Double (x2)</strong> : gains doublés si juste, pénalité doublée (-1 000 pts en Apéro, -500 pts en Classique) si erreur.
+              </p>
+            </section>
+
+            {/* Mort Subite */}
+            <section className="bg-slate-950/70 border border-rose-500/30 rounded-2xl p-4 space-y-1.5">
+              <h3 className="font-display text-base font-bold text-rose-300">
+                4. Mode Mort Subite (Dernier survivant)
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300">
+                Sur les manches Mort Subite, une erreur élimine immédiatement le joueur. Si tous les survivants ratent la même question, repêchage collectif !
+              </p>
+            </section>
+
+            {/* Questions subsidiaires */}
+            <section className="bg-slate-950/70 border border-emerald-500/30 rounded-2xl p-4 space-y-1.5">
+              <h3 className="font-display text-base font-bold text-emerald-300">
+                5. Questions Subsidiaires (Pot à partager)
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300">
+                Erreur = <strong className="text-rose-300">-2 500 pts</strong> versés dans le pot. Passer ={' '}
+                <strong className="text-amber-300">-250 pts</strong> dans le pot (sans élimination). Les bonnes réponses se partagent le pot total.
+              </p>
+            </section>
+
+            {/* Jokers */}
+            <section className="bg-slate-950/70 border border-sky-500/30 rounded-2xl p-4 space-y-1.5">
+              <h3 className="font-display text-base font-bold text-sky-300">
+                6. Jokers individuels (50/50 & Bouclier) & Revue au Podium
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-300">
+                1× <strong className="text-sky-300">50/50</strong> (barre 2 mauvaises options) et 1×{' '}
+                <strong className="text-emerald-300">Bouclier 🛡️</strong> (annule perte et élimination). En fin de partie, chaque joueur peut revoir toutes les questions avec ses réponses et les corrections.
+              </p>
+            </section>
+          </div>
+        ) : (
+          <div className="space-y-4 text-sm text-slate-200 leading-relaxed">
+            {/* Overview + Setup */}
+            <section
+              className={`bg-slate-950/70 border rounded-2xl p-4 space-y-2 ${gameMeta.cardBorderClass}`}
+            >
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 shrink-0" style={{ color: gameMeta.accentHex }} />
+                <h3 className="font-display text-base font-bold text-white">
+                  1. Principe & Mise en place ({gameMeta.shortTitle})
+                </h3>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-200">
+                {gameMeta.detailedRules.overview}
+              </p>
+              <p className="text-xs text-slate-400 pt-1 border-t border-slate-800/80">
+                <strong className="text-slate-200">Mise en place :</strong>{' '}
+                {gameMeta.detailedRules.setup}
+              </p>
+            </section>
+
+            {activeTab === 'loup_garou' && (
+              <section className="bg-indigo-950/40 border border-indigo-400/50 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center gap-2 text-indigo-300 font-display text-base font-bold">
+                  <Eye className="w-4 h-4 shrink-0" />
+                  <span>Règle spéciale de table : Yeux ouverts & Faux vote sur téléphone</span>
+                </div>
+                <p className="text-xs sm:text-sm text-indigo-100">
+                  Personne ne ferme les yeux ! Pendant chaque phase nocturne, les rôles actifs effectuent leur choix sur leur téléphone tandis que{' '}
+                  <strong className="text-white">tous les autres joueurs vivants</strong> voient un écran identique rempli de boutons{' '}
+                  <strong className="text-white">« Je ne vote pas »</strong> et doivent valider leur faux vote pour masquer qui agit vraiment.
+                </p>
+              </section>
+            )}
+
+            {/* Turn Steps */}
+            <section className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: gameMeta.accentHex }} />
+                <h3 className="font-display text-base font-bold text-white">
+                  2. Déroulé d’une manche
+                </h3>
+              </div>
+              <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
+                {gameMeta.detailedRules.turnSteps.map((step) => (
+                  <li
+                    key={step}
+                    className="rounded-xl bg-slate-900/70 border border-slate-800/80 px-3 py-2"
+                  >
+                    {step}
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* Scoring or Roles */}
+            <section className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 shrink-0" style={{ color: gameMeta.accentHex }} />
+                <h3 className="font-display text-base font-bold text-white">
+                  {activeTab === 'loup_garou'
+                    ? '3. Les Rôles secrets de Barakiville'
+                    : activeTab === 'codenames'
+                      ? '3. Rôles & Répartition des 25 cartes'
+                      : '3. Points & Règle du Mouton Noir'}
+                </h3>
+              </div>
+
+              {activeTab === 'loup_garou' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {LG_ROLE_ORDER.map((rid) => {
+                    const r = LOUP_GAROU_ROLES_META[rid];
+                    return (
+                      <div
+                        key={rid}
+                        className={`rounded-xl border p-3 space-y-1 ${r.accentClass}`}
+                      >
+                        <p className="font-display text-sm font-extrabold text-white">
+                          {r.emoji} {r.name}{' '}
+                          <span className="text-[11px] font-normal text-slate-300">
+                            ({r.classicName})
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-200 leading-snug">
+                          {r.description}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
+                  {gameMeta.detailedRules.scoringOrRoles.map((item) => (
+                    <li
+                      key={item}
+                      className="rounded-xl bg-slate-900/70 border border-slate-800/80 px-3 py-2"
+                    >
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Win Condition + Tips */}
+            <section className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 shrink-0 text-amber-400" />
+                <h3 className="font-display text-base font-bold text-white">
+                  4. Comment gagner ?
+                </h3>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-200">
+                {gameMeta.detailedRules.winCondition}
+              </p>
+              <p className="text-xs text-slate-400 pt-2 border-t border-slate-800/80 flex items-start gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-400 mt-0.5" />
+                <span>
+                  <strong className="text-slate-200">Astuce :</strong>{' '}
+                  {gameMeta.detailedRules.tips}
+                </span>
+              </p>
+            </section>
+          </div>
+        )}
+
+        <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800">
+          <span className="text-[11px] text-slate-500">Oufti BarakQuiz by Doudou</span>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-sm font-extrabold cursor-pointer"
+            className={`min-h-[44px] px-6 py-2.5 rounded-xl font-display text-sm font-extrabold cursor-pointer ${gameMeta.primaryBtnClass}`}
           >
             Compris, on joue !
           </button>

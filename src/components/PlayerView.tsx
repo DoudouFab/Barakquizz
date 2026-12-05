@@ -13,15 +13,18 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { PARTY_GAMES_META } from '../../shared/partyData';
 import {
   CATEGORIES_META,
   TEAMS_META,
   type ClientMessage,
+  type PartyGameId,
   type RoomPublicState,
 } from '../../shared/types';
 import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { ModeRulesModal } from './ModeRulesModal';
+import { PartyPlayerStage } from './PartyPlayerStage';
 import { PlayerAvatar } from './PlayerAvatar';
 import { PodiumReviewSection } from './PodiumReviewSection';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -35,6 +38,7 @@ interface PlayerViewProps {
   muted: boolean;
   onToggleMute: () => void;
   onSend: (msg: ClientMessage) => void;
+  onBrowseHome?: () => void;
   onLeave: () => void;
 }
 
@@ -46,12 +50,16 @@ export function PlayerView({
   muted,
   onToggleMute,
   onSend,
+  onBrowseHome,
   onLeave,
 }: PlayerViewProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [remainingSec, setRemainingSec] = useState(roomState.settings.timePerQuestion);
   const [progressPct, setProgressPct] = useState(100);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
+  const [rulesModalGame, setRulesModalGame] = useState<PartyGameId>(
+    roomState.activeGame ?? 'quiz'
+  );
   const lastRevealQuestionRef = useRef<number>(-1);
   const podiumSoundPlayedRef = useRef<boolean>(false);
 
@@ -174,6 +182,10 @@ export function PlayerView({
   const effectiveSelected =
     selectedIndex !== null ? selectedIndex : me?.lastAnswerIndex ?? null;
 
+  const activeGame = roomState.activeGame ?? 'quiz';
+  const activeGameMeta =
+    PARTY_GAMES_META.find((g) => g.id === activeGame) ?? PARTY_GAMES_META[0];
+
   const isGameScreen = roomState.phase !== 'LOBBY';
   const isActiveQuestionView =
     roomState.phase === 'QUESTION_ACTIVE' && Boolean(roomState.currentQuestion);
@@ -214,9 +226,17 @@ export function PlayerView({
         <div className="flex-1 flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={onLeave}
-            title="Retour à l’accueil"
-            aria-label="Retour à l’accueil"
+            onClick={onBrowseHome ?? onLeave}
+            title={
+              onBrowseHome
+                ? 'Explorer les jeux sans quitter la table'
+                : 'Retour à l’accueil'
+            }
+            aria-label={
+              onBrowseHome
+                ? 'Explorer les jeux sans quitter la table'
+                : 'Retour à l’accueil'
+            }
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border border-slate-700/80 hover:border-amber-400/70 transition-colors shrink-0 cursor-pointer"
           >
             <img
@@ -233,8 +253,15 @@ export function PlayerView({
             </p>
             <p className="text-[10px] sm:text-[11px] text-slate-400 font-mono tabular-nums truncate">
               Table {roomState.roomCode}
-              {myTeam ? ` · ${myTeam.emoji} ${myTeam.name}` : ''}
-              {!isSecretScores && myRank > 0 && roomState.phase !== 'LOBBY'
+              {activeGame === 'quiz' && myTeam
+                ? ` · ${myTeam.emoji} ${myTeam.name}`
+                : activeGame !== 'quiz'
+                  ? ` · ${activeGameMeta.shortTitle}`
+                  : ''}
+              {activeGame === 'quiz' &&
+              !isSecretScores &&
+              myRank > 0 &&
+              roomState.phase !== 'LOBBY'
                 ? ` · ${myRank}e`
                 : ''}
             </p>
@@ -242,15 +269,29 @@ export function PlayerView({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <span className="font-mono text-xs sm:text-sm font-extrabold text-amber-400 tabular-nums whitespace-nowrap mr-0.5">
-            {(me?.score ?? 0).toLocaleString('fr-FR')} pts
-          </span>
+          {activeGame === 'quiz' && (
+            <span className="font-mono text-xs sm:text-sm font-extrabold text-amber-400 tabular-nums whitespace-nowrap mr-0.5">
+              {(me?.score ?? 0).toLocaleString('fr-FR')} pts
+            </span>
+          )}
+          {onBrowseHome && (
+            <button
+              type="button"
+              onClick={onBrowseHome}
+              className="min-h-[36px] sm:min-h-[40px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] sm:text-xs font-semibold text-amber-300 hover:text-amber-200 whitespace-nowrap cursor-pointer"
+            >
+              Jeux
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setRulesModalOpen(true)}
+            onClick={() => {
+              setRulesModalGame(activeGame);
+              setRulesModalOpen(true);
+            }}
             className="min-h-[36px] sm:min-h-[40px] w-8 sm:w-10 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-amber-300 flex items-center justify-center cursor-pointer"
-            aria-label="Règles des modes et comptage des points"
-            title="Règles des modes & points"
+            aria-label="Règles des jeux"
+            title="Règles des jeux"
           >
             <HelpCircle className="w-4 h-4" />
           </button>
@@ -295,30 +336,68 @@ export function PlayerView({
           </div>
         )}
 
+        {/* PARTY GAMES ACTIVE SCREEN */}
+        {roomState.phase === 'PARTY_ACTIVE' && roomState.partyState && (
+          <PartyPlayerStage
+            roomState={roomState}
+            playerId={playerId}
+            onSend={onSend}
+          />
+        )}
+
         {/* LOBBY */}
         {roomState.phase === 'LOBBY' && (
           <div className="flex-1 flex flex-col justify-between gap-5">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 text-center space-y-3.5">
               <div className="flex justify-center">
                 <PlayerAvatar avatar={me?.avatar} alt={me?.name ?? 'Avatar'} size="xl" />
               </div>
               <div>
+                <p
+                  className="text-xs font-mono font-bold uppercase tracking-wide mb-1"
+                  style={{ color: activeGameMeta.accentHex }}
+                >
+                  Jeu en cours sur la table : {activeGameMeta.tabLabel} ({activeGameMeta.shortTitle})
+                </p>
                 <h1 className="font-display text-2xl font-extrabold text-white">
-                  Tu es installé à la table !
+                  Tu es connecté à la table {roomState.roomCode} !
                 </h1>
                 <p className="text-sm text-slate-300 mt-1.5">
-                  L’animateur prépare le mélange de questions. Dès que la partie démarre, c’est parti en direct !
+                  Tout se gère depuis l’écran central. Garde ton téléphone en main dès que la partie démarre.
                 </p>
-                <p className="mt-3 text-xs font-medium text-amber-400 tabular-nums">
+                <p className="mt-2.5 text-xs font-medium text-amber-400 tabular-nums">
                   {roomState.players.length}{' '}
-                  {roomState.players.length <= 1 ? 'joueur prêt' : 'joueurs à la table'}
-                  {roomState.settings.readyMode !== 'off' && connectedPlayers.length > 0
+                  {roomState.players.length <= 1 ? 'joueur connecté' : 'joueurs autour de la table'}
+                  {activeGame === 'quiz' &&
+                  roomState.settings.readyMode !== 'off' &&
+                  connectedPlayers.length > 0
                     ? ` · ${readyCount}/${connectedPlayers.length} prêts`
                     : ''}
                 </p>
               </div>
 
-              {roomState.settings.teamMode && (
+              {activeGame === 'codenames' && (
+                <div className="pt-2 border-t border-slate-800 text-xs text-slate-300">
+                  {me?.partyTeam ? (
+                    <p>
+                      Camp attribué par l’écran central :{' '}
+                      <strong className={me.partyTeam === 'red' ? 'text-rose-300' : 'text-sky-300'}>
+                        {me.partyTeam === 'red' ? '🔴 Équipe Rouge' : '🔵 Équipe Bleue'}
+                      </strong>{' '}
+                      ·{' '}
+                      <strong className="text-amber-300">
+                        {me.partyRole === 'spymaster' ? '🕶️ Maître-Espion' : '🕵️ Agent'}
+                      </strong>
+                    </p>
+                  ) : (
+                    <p className="text-slate-400">
+                      Les équipes Rouge/Bleue et Maîtres-Espions sont attribués sur l’écran central.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {activeGame === 'quiz' && roomState.settings.teamMode && (
                 <div className="pt-3 border-t border-slate-800 text-left">
                   <p className="text-xs font-medium text-slate-400 mb-2">
                     Choisis ton équipe
@@ -355,7 +434,7 @@ export function PlayerView({
                 </div>
               )}
 
-              {roomState.settings.readyMode !== 'off' && (
+              {activeGame === 'quiz' && roomState.settings.readyMode !== 'off' && (
                 <div className="pt-2">
                   <button
                     type="button"
@@ -377,6 +456,55 @@ export function PlayerView({
                   </button>
                 </div>
               )}
+            </div>
+
+            {/* Brief overview of the 4 games underneath */}
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 px-1">
+                Les 4 jeux jouables sur cette table
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {PARTY_GAMES_META.map((g) => {
+                  const isCurrent = g.id === activeGame;
+                  return (
+                    <div
+                      key={g.id}
+                      className={`rounded-2xl border p-3.5 bg-slate-900/95 flex flex-col justify-between gap-2 ${
+                        isCurrent ? g.cardBorderClass : 'border-slate-800'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="font-display text-sm font-extrabold"
+                            style={{ color: g.accentHex }}
+                          >
+                            {g.tabLabel} · {g.shortTitle}
+                          </span>
+                          {isCurrent && (
+                            <span className="text-[10px] font-bold text-emerald-300">
+                              Actif
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          {g.shortRule}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRulesModalGame(g.id);
+                          setRulesModalOpen(true);
+                        }}
+                        className="self-start text-[11px] font-bold text-slate-200 hover:text-amber-300 underline underline-offset-2 cursor-pointer"
+                      >
+                        Lire les règles détaillées
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <PWAInstallButton variant="button" />
@@ -1038,6 +1166,7 @@ export function PlayerView({
       <ModeRulesModal
         open={rulesModalOpen}
         onClose={() => setRulesModalOpen(false)}
+        initialGame={rulesModalGame}
       />
     </div>
   );

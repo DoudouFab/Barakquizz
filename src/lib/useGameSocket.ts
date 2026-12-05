@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ClientMessage,
+  PartyGameId,
   ReactionEvent,
   RoomPublicState,
   ServerMessage,
@@ -223,11 +224,14 @@ export function useGameSocket() {
     };
   }, [connect]);
 
-  const createRoom = useCallback(() => {
-    manualExitRef.current = false;
-    setErrorMessage(null);
-    sendMessage({ type: 'create_room' });
-  }, [sendMessage]);
+  const createRoom = useCallback(
+    (game?: PartyGameId) => {
+      manualExitRef.current = false;
+      setErrorMessage(null);
+      sendMessage({ type: 'create_room', game });
+    },
+    [sendMessage]
+  );
 
   const joinRoom = useCallback(
     (roomCode: string, name: string, avatar: string) => {
