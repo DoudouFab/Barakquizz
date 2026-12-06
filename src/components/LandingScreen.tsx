@@ -371,7 +371,7 @@ export function LandingScreen({
                         </span>
                       ) : (
                         <span>
-                          Cloud Firestore prêt · Jouable sans compte Google (accès invité auto)
+                          Cloud Firestore prêt · Connecte-toi avec Google (ou active Anonyme dans Firebase)
                         </span>
                       )}
                     </div>
@@ -380,11 +380,11 @@ export function LandingScreen({
                         type="button"
                         disabled={!authReady || authLoading}
                         onClick={onSignInGoogle}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-50 text-slate-200 font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
-                        <LogIn className="w-3.5 h-3.5 text-emerald-400" />
+                        <LogIn className="w-3.5 h-3.5" />
                         <span>
-                          {authLoading ? 'Connexion...' : 'Compte Google (optionnel)'}
+                          {authLoading ? 'Connexion...' : 'Se connecter avec Google'}
                         </span>
                       </button>
                     )}
@@ -414,7 +414,8 @@ export function LandingScreen({
                   <p>{errorMessage}</p>
                   {transportMode === 'cloud' &&
                     (errorMessage.toLowerCase().includes('anonyme') ||
-                      errorMessage.toLowerCase().includes('google')) && (
+                      errorMessage.toLowerCase().includes('google') ||
+                      errorMessage.toLowerCase().includes('firestore')) && (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         {(!firebaseUser || firebaseUser.isAnonymous) && onSignInGoogle && (
                           <button
@@ -427,6 +428,18 @@ export function LandingScreen({
                             <span>
                               {authLoading ? 'Connexion...' : 'Se connecter avec Google'}
                             </span>
+                          </button>
+                        )}
+                        {onChangeTransport && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClearError();
+                              onChangeTransport('ws');
+                            }}
+                            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <span>Passer sur Serveur local</span>
                           </button>
                         )}
                         {onPlayLocal && (

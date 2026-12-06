@@ -1184,10 +1184,18 @@ function toRoomPublicState(
 function formatFirestoreActionError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   let extracted = raw;
+  let opInfo = '';
   try {
-    const parsed = JSON.parse(raw) as { error?: string };
+    const parsed = JSON.parse(raw) as {
+      error?: string;
+      operationType?: string;
+      path?: string | null;
+    };
     if (parsed && typeof parsed.error === 'string') {
       extracted = parsed.error;
+    }
+    if (parsed?.operationType && parsed?.path) {
+      opInfo = ` [${parsed.operationType} · ${parsed.path}]`;
     }
   } catch {
     // Not a JSON-wrapped FirestoreErrorInfo
@@ -1200,7 +1208,7 @@ function formatFirestoreActionError(err: unknown): string {
     if (auth.currentUser?.isAnonymous) {
       return 'Les règles Firestore déployées bloquent encore les invités sans compte Google. Déploie les règles firestore.rules à jour ou connecte-toi avec Google ci-dessus.';
     }
-    return 'Accès Cloud Firestore refusé (vérifie les règles Firestore déployées ou passe sur Serveur local).';
+    return `Accès Cloud Firestore refusé${opInfo} (vérifie les règles Firestore déployées ou passe sur Serveur local).`;
   }
   if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
     return 'Cloud Firestore est momentanément inaccessible. Vérifie ta connexion Internet ou utilise le mode Serveur local.';
