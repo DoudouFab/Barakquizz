@@ -1179,10 +1179,36 @@ function toRoomPublicState(
   };
 }
 
+function formatFirestoreActionError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  let extracted = raw;
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      extracted = parsed.error;
+    }
+  } catch {
+    // Not a JSON-wrapped FirestoreErrorInfo
+  }
+  const lower = extracted.toLowerCase();
+  if (lower.includes('quota exceeded')) {
+    return 'Quota Firestore quotidien atteint pour aujourd’hui (réessaie demain ou passe sur Serveur local).';
+  }
+  if (lower.includes('permission') || lower.includes('insufficient permissions')) {
+    return 'Accès Cloud Firestore refusé (vérifie ton e-mail Google vérifié ou les règles Firestore déployées, sinon utilise le mode Serveur local).';
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return 'Cloud Firestore est momentanément inaccessible. Vérifie ta connexion Internet ou utilise le mode Serveur local.';
+  }
+  return 'Impossible de créer ou rejoindre la table Cloud Firestore pour le moment.';
+}
+
 export function useFirestoreGame() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [creatingRoom, setCreatingRoom] = useState(false);
+  const creatingRoomRef = useRef(false);
 
   const [role, setRole] = useState<SessionRole>('none');
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
@@ -4244,94 +4270,133 @@ export function useFirestoreGame() {
 
   const createRoom = useCallback(
     async (game?: PartyGameId) => {
-      const user = await ensureSignedIn();
-      if (!user) return;
+      if (creatingRoomRef.current) return;
+      creatingRoomRef.current = true;
+      setCreatingRoom(true);
       setErrorMessage(null);
 
-      let code = '';
-      for (let i = 0; i < 8; i++) {
-        const candidate = String(Math.floor(1000 + Math.random() * 9000));
-        try {
-          const snap = await getDoc(doc(db, 'rooms', candidate));
-          if (!snap.exists()) {
-            code = candidate;
-            break;
-          }
-        } catch (err) {
-          handleFirestoreError(err, OperationType.GET, `rooms/${candidate}`);
-        }
-      }
-      if (!code) {
-        code = String(Math.floor(10000 + Math.random() * 89999));
-      }
-
-      const initialGame: PartyGameId =
-        game === 'mouton' ||
-        game === 'codenames' ||
-        game === 'loup_garou' ||
-        game === 'qui_suis_je' ||
-        game === 'imposteur'
-          ? game
-          : 'quiz';
-      const initialSettings = defaultSettings();
-      const roomPayload = {
-        roomCode: code,
-        hostUid: user.uid,
-        activeGame: initialGame,
-        phase: 'LOBBY' as GamePhase,
-        closed: false,
-        settings: initialSettings,
-        customQuestionsCount: 0,
-        customQuestions: [],
-        currentQuestionIndex: -1,
-        totalQuestions: 0,
-        specialRound: 'normal' as SpecialRoundType,
-        isDoublePoints: false,
-        isSubsidiary: false,
-        currentQuestion: null,
-        questionStartedAt: null,
-        questionDurationMs: initialSettings.timePerQuestion * 1000,
-        phaseEndsAt: null,
-        autoAdvancePaused: false,
-        revealStats: null,
-        podiumQuestions: null,
-        partyState: null,
-        standings: [],
-        hostNow: Date.now(),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
       try {
-        await setDoc(doc(db, 'rooms', code), roomPayload);
+        const user = await ensureSignedIn();
+        if (!user) return;
+
+        let code = '';
+        for (let i = 0; i < 8; i++) {
+          const candidate = String(Math.floor(1000 + Math.random() * 9000));
+          try {
+            const snap = await getDoc(doc(db, 'rooms', candidate));
+            if (!snap.exists()) {
+              code = candidate;
+              break;
+            }
+          } catch (err) {
+            handleFirestoreError(err, OperationType.GET, `rooms/${candidate}`);
+          }
+        }
+        if (!code) {
+          code = String(Math.floor(10000 + Math.random() * 89999));
+        }
+
+        const initialGame: PartyGameId =
+          game === 'mouton' ||
+          game === 'codenames' ||
+          game === 'loup_garou' ||
+          game === 'qui_suis_je' ||
+          game === 'imposteur'
+            ? game
+            : 'quiz';
+        const initialSettings = defaultSettings();
+        const nowMs = Date.now();
+        const roomPayload = {
+          roomCode: code,
+          hostUid: user.uid,
+          activeGame: initialGame,
+          phase: 'LOBBY' as GamePhase,
+          closed: false,
+          settings: initialSettings,
+          customQuestionsCount: 0,
+          customQuestions: [],
+          currentQuestionIndex: -1,
+          totalQuestions: 0,
+          specialRound: 'normal' as SpecialRoundType,
+          isDoublePoints: false,
+          isSubsidiary: false,
+          currentQuestion: null,
+          questionStartedAt: null,
+          questionDurationMs: initialSettings.timePerQuestion * 1000,
+          phaseEndsAt: null,
+          autoAdvancePaused: false,
+          revealStats: null,
+          podiumQuestions: null,
+          partyState: null,
+          standings: [],
+          hostNow: nowMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+
+        try {
+          await setDoc(doc(db, 'rooms', code), roomPayload);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, `rooms/${code}`);
+        }
+
+        gameQuestionsRef.current = [];
+        specialScheduleRef.current = [];
+        subsidiaryIndicesRef.current = new Set();
+        hostPlayersRef.current = [];
+        lastStandingsJsonRef.current = '[]';
+        seenReactionsRef.current = new Set();
+        moutonPromptOrderRef.current = [];
+        moutonAnswersRef.current = new Map();
+        moutonBlackSheepIdRef.current = null;
+        cnColorsRef.current = [];
+        lgSecretsRef.current = null;
+        qsSecretsRef.current = null;
+        impSecretsRef.current = null;
+        processedCnNonceRef.current = new Map();
+        processedLgNonceRef.current = new Map();
+        processedLgWolfProposeNonceRef.current = new Map();
+        processedQsNonceRef.current = new Map();
+        processedImpNonceRef.current = new Map();
+        prevSpyByTeamRef.current = { red: null, blue: null };
+
+        const optimisticRoom: FirestoreRoomDoc = {
+          roomCode: code,
+          hostUid: user.uid,
+          activeGame: initialGame,
+          phase: 'LOBBY',
+          closed: false,
+          settings: initialSettings,
+          customQuestionsCount: 0,
+          customQuestions: [],
+          currentQuestionIndex: -1,
+          totalQuestions: 0,
+          specialRound: 'normal',
+          isDoublePoints: false,
+          isSubsidiary: false,
+          currentQuestion: null,
+          questionStartedAt: null,
+          questionDurationMs: initialSettings.timePerQuestion * 1000,
+          phaseEndsAt: null,
+          autoAdvancePaused: false,
+          revealStats: null,
+          podiumQuestions: null,
+          partyState: null,
+          standings: [],
+          hostNow: nowMs,
+        };
+        roomDocRef.current = optimisticRoom;
+        setRoomState(toRoomPublicState(optimisticRoom, []));
+        saveFsSession({ role: 'host', roomCode: code });
+        setRole('host');
+        setPlayerId(null);
+        setActiveRoomCode(code);
       } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `rooms/${code}`);
+        setErrorMessage(formatFirestoreActionError(err));
+      } finally {
+        creatingRoomRef.current = false;
+        setCreatingRoom(false);
       }
-
-      gameQuestionsRef.current = [];
-      specialScheduleRef.current = [];
-      subsidiaryIndicesRef.current = new Set();
-      hostPlayersRef.current = [];
-      lastStandingsJsonRef.current = '[]';
-      seenReactionsRef.current = new Set();
-      moutonPromptOrderRef.current = [];
-      moutonAnswersRef.current = new Map();
-      moutonBlackSheepIdRef.current = null;
-      cnColorsRef.current = [];
-      lgSecretsRef.current = null;
-      qsSecretsRef.current = null;
-      impSecretsRef.current = null;
-      processedCnNonceRef.current = new Map();
-      processedLgNonceRef.current = new Map();
-      processedLgWolfProposeNonceRef.current = new Map();
-      processedQsNonceRef.current = new Map();
-      processedImpNonceRef.current = new Map();
-      prevSpyByTeamRef.current = { red: null, blue: null };
-
-      saveFsSession({ role: 'host', roomCode: code });
-      setRole('host');
-      setPlayerId(null);
-      setActiveRoomCode(code);
     },
     [ensureSignedIn]
   );
@@ -4350,113 +4415,117 @@ export function useFirestoreGame() {
         return;
       }
 
-      const user = await ensureSignedIn();
-      if (!user) return;
       setErrorMessage(null);
-
-      let roomSnap;
       try {
-        roomSnap = await getDoc(doc(db, 'rooms', code));
-      } catch (err) {
-        handleFirestoreError(err, OperationType.GET, `rooms/${code}`);
-      }
+        const user = await ensureSignedIn();
+        if (!user) return;
 
-      if (!roomSnap.exists() || (roomSnap.data() as FirestoreRoomDoc).closed) {
-        setErrorMessage(`Aucune table trouvée avec le code ${code}.`);
-        return;
-      }
-
-      const room = roomSnap.data() as FirestoreRoomDoc;
-      const cleanAvatar = sanitizeAvatar(rawAvatar);
-      const playerRef = doc(db, 'rooms', code, 'players', user.uid);
-      const playerPath = `rooms/${code}/players/${user.uid}`;
-
-      let existingSnap;
-      try {
-        existingSnap = await getDoc(playerRef);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.GET, playerPath);
-      }
-
-      if (existingSnap.exists()) {
+        let roomSnap;
         try {
-          await updateDoc(playerRef, {
+          roomSnap = await getDoc(doc(db, 'rooms', code));
+        } catch (err) {
+          handleFirestoreError(err, OperationType.GET, `rooms/${code}`);
+        }
+
+        if (!roomSnap.exists() || (roomSnap.data() as FirestoreRoomDoc).closed) {
+          setErrorMessage(`Aucune table trouvée avec le code ${code}.`);
+          return;
+        }
+
+        const room = roomSnap.data() as FirestoreRoomDoc;
+        const cleanAvatar = sanitizeAvatar(rawAvatar);
+        const playerRef = doc(db, 'rooms', code, 'players', user.uid);
+        const playerPath = `rooms/${code}/players/${user.uid}`;
+
+        let existingSnap;
+        try {
+          existingSnap = await getDoc(playerRef);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.GET, playerPath);
+        }
+
+        if (existingSnap.exists()) {
+          try {
+            await updateDoc(playerRef, {
+              name: cleanName,
+              avatar: cleanAvatar,
+              connected: true,
+              updatedAt: serverTimestamp(),
+            });
+          } catch (err) {
+            handleFirestoreError(err, OperationType.UPDATE, playerPath);
+          }
+        } else {
+          const eliminated = room.phase !== 'LOBBY' && room.settings.suddenDeathEnabled;
+          const playerPayload = {
+            uid: user.uid,
+            roomCode: code,
+            roomHostUid: room.hostUid,
             name: cleanName,
             avatar: cleanAvatar,
+            teamId: null,
+            ready: false,
+            score: 0,
+            streak: 0,
+            lastPointsEarned: 0,
+            lastAnswerCorrect: null,
+            lastAnswerIndex: null,
+            answeredCurrent: false,
+            answerAtMs: null,
+            betDouble: false,
+            betLocked: false,
+            eliminated,
+            eliminatedAtQuestion: eliminated ? Math.max(0, room.currentQuestionIndex) : null,
+            passedSubsidiary: false,
+            joker5050Remaining: room.settings.jokersEnabled ? 1 : 0,
+            jokerShieldRemaining: room.settings.jokersEnabled ? 1 : 0,
+            activeShieldCurrent: false,
+            eliminatedOptionsCurrent: [],
+            joker5050RequestedQuestion: null,
+            jokerShieldRequestedQuestion: null,
+            answerHistory: [],
+            partyTeam: null,
+            partyRole: null,
+            lgWolfDraftTargetId: null,
+            lgWolfSignal: null,
+            lgWolfDraftNote: null,
+            lgWolfProposeNonce: 0,
+            lgWolfProposals: [],
+            lgWolfConsensus: null,
+            lgMyDayVoteTargetId: null,
+            lgWitchVictimIsSelf: false,
+            qsVisibleOthers: [],
+            qsFoundWords: [],
+            qsActionType: null,
+            qsActionNonce: 0,
+            impSecretWord: null,
+            impSecretRoleHint: null,
+            impMyVoteTargetId: null,
+            impRoleAcked: false,
+            impClueText: null,
+            impVoteTargetId: null,
+            impMrWhiteGuess: null,
+            impActionType: null,
+            impActionNonce: 0,
             connected: true,
+            createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, playerPath);
+          };
+          try {
+            await setDoc(playerRef, playerPayload);
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, playerPath);
+          }
         }
-      } else {
-        const eliminated = room.phase !== 'LOBBY' && room.settings.suddenDeathEnabled;
-        const playerPayload = {
-          uid: user.uid,
-          roomCode: code,
-          roomHostUid: room.hostUid,
-          name: cleanName,
-          avatar: cleanAvatar,
-          teamId: null,
-          ready: false,
-          score: 0,
-          streak: 0,
-          lastPointsEarned: 0,
-          lastAnswerCorrect: null,
-          lastAnswerIndex: null,
-          answeredCurrent: false,
-          answerAtMs: null,
-          betDouble: false,
-          betLocked: false,
-          eliminated,
-          eliminatedAtQuestion: eliminated ? Math.max(0, room.currentQuestionIndex) : null,
-          passedSubsidiary: false,
-          joker5050Remaining: room.settings.jokersEnabled ? 1 : 0,
-          jokerShieldRemaining: room.settings.jokersEnabled ? 1 : 0,
-          activeShieldCurrent: false,
-          eliminatedOptionsCurrent: [],
-          joker5050RequestedQuestion: null,
-          jokerShieldRequestedQuestion: null,
-          answerHistory: [],
-          partyTeam: null,
-          partyRole: null,
-          lgWolfDraftTargetId: null,
-          lgWolfSignal: null,
-          lgWolfDraftNote: null,
-          lgWolfProposeNonce: 0,
-          lgWolfProposals: [],
-          lgWolfConsensus: null,
-          lgMyDayVoteTargetId: null,
-          lgWitchVictimIsSelf: false,
-          qsVisibleOthers: [],
-          qsFoundWords: [],
-          qsActionType: null,
-          qsActionNonce: 0,
-          impSecretWord: null,
-          impSecretRoleHint: null,
-          impMyVoteTargetId: null,
-          impRoleAcked: false,
-          impClueText: null,
-          impVoteTargetId: null,
-          impMrWhiteGuess: null,
-          impActionType: null,
-          impActionNonce: 0,
-          connected: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        try {
-          await setDoc(playerRef, playerPayload);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, playerPath);
-        }
-      }
 
-      playerJoinedOnceRef.current = true;
-      saveFsSession({ role: 'player', roomCode: code, playerId: user.uid });
-      setRole('player');
-      setPlayerId(user.uid);
-      setActiveRoomCode(code);
+        playerJoinedOnceRef.current = true;
+        saveFsSession({ role: 'player', roomCode: code, playerId: user.uid });
+        setRole('player');
+        setPlayerId(user.uid);
+        setActiveRoomCode(code);
+      } catch (err) {
+        setErrorMessage(formatFirestoreActionError(err));
+      }
     },
     [ensureSignedIn]
   );
@@ -7958,6 +8027,7 @@ export function useFirestoreGame() {
     authReady,
     firebaseUser,
     authLoading,
+    creatingRoom,
     role,
     playerId,
     roomState,

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { HostView } from './components/HostView';
 import { LandingScreen } from './components/LandingScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -6,6 +6,7 @@ import { PlayerView } from './components/PlayerView';
 import { soundEngine } from './lib/sound';
 import { useFirestoreGame } from './lib/useFirestoreGame';
 import { useGameSocket } from './lib/useGameSocket';
+import type { PartyGameId } from '../shared/types';
 
 const LocalGameView = lazy(() =>
   import('./components/LocalGameView').then((m) => ({
@@ -19,6 +20,7 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [localMode, setLocalMode] = useState(false);
   const [browsingHome, setBrowsingHome] = useState(false);
+  const pendingAutoCloudGameRef = useRef<PartyGameId | undefined | null>(null);
 
   const urlParams = useMemo(() => {
     if (typeof window === 'undefined') {
@@ -74,7 +76,23 @@ export default function App() {
   const errorMessage = isCloud ? fs.errorMessage : ws.errorMessage;
   const reactions = isCloud ? fs.reactions : ws.reactions;
   const connected = isCloud ? fs.authReady : ws.connected;
+  const creatingRoom = isCloud ? fs.creatingRoom : ws.creatingRoom;
   const sendActive = isCloud ? fs.sendMessage : ws.sendMessage;
+
+  useEffect(() => {
+    if (ws.role === 'host') {
+      pendingAutoCloudGameRef.current = null;
+    } else if (
+      pendingAutoCloudGameRef.current !== null &&
+      !ws.connected &&
+      ws.serverUnreachable &&
+      preferredTransport === null
+    ) {
+      const gameToCreate = pendingAutoCloudGameRef.current;
+      pendingAutoCloudGameRef.current = null;
+      void fs.createRoom(gameToCreate);
+    }
+  }, [ws.role, ws.connected, ws.serverUnreachable, preferredTransport, fs]);
 
   useEffect(() => {
     if (role === 'none' && browsingHome) {
@@ -173,8 +191,12 @@ export default function App() {
         connected={connected}
         wsConnected={ws.connected}
         serverUnreachable={ws.serverUnreachable}
+        creatingRoom={creatingRoom}
         transportMode={activeTransport}
-        onChangeTransport={(next) => setPreferredTransport(next)}
+        onChangeTransport={(next) => {
+          pendingAutoCloudGameRef.current = null;
+          setPreferredTransport(next);
+        }}
         firebaseUser={fs.firebaseUser}
         authReady={fs.authReady}
         authLoading={fs.authLoading}
@@ -190,11 +212,27 @@ export default function App() {
         }}
         onCreateRoom={(game) => {
           setBrowsingHome(false);
-          (isCloud ? fs.createRoom : ws.createRoom)(game);
+          if (isCloud) {
+            void fs.createRoom(game);
+            return;
+          }
+          if (!ws.connected && ws.serverUnreachable) {
+            setPreferredTransport('cloud');
+            void fs.createRoom(game);
+            return;
+          }
+          if (!ws.connected && preferredTransport === null) {
+            pendingAutoCloudGameRef.current = game;
+          }
+          ws.createRoom(game);
         }}
         onJoinRoom={(code, name, avatar) => {
           setBrowsingHome(false);
-          (isCloud ? fs.joinRoom : ws.joinRoom)(code, name, avatar);
+          if (isCloud) {
+            void fs.joinRoom(code, name, avatar);
+          } else {
+            ws.joinRoom(code, name, avatar);
+          }
         }}
         onPlayLocal={() => setLocalMode(true)}
         onClearError={isCloud ? fs.clearError : ws.clearError}

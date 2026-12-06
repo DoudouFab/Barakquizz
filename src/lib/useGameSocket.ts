@@ -51,10 +51,13 @@ function loadSession(): SavedSession | null {
 export function useGameSocket() {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const connectTimeoutRef = useRef<number | null>(null);
   const manualExitRef = useRef(false);
+  const pendingCreateGameRef = useRef<PartyGameId | undefined | null>(null);
 
   const [connected, setConnected] = useState(false);
   const [serverUnreachable, setServerUnreachable] = useState(false);
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const failedAttemptsRef = useRef(0);
   const [role, setRole] = useState<SessionRole>('none');
   const [playerId, setPlayerId] = useState<string | null>(null);
@@ -67,7 +70,9 @@ export function useGameSocket() {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(msg));
+      return true;
     }
+    return false;
   }, []);
 
   const connect = useCallback(() => {
@@ -79,16 +84,55 @@ export function useGameSocket() {
       return;
     }
 
+    const isStaticHost =
+      typeof window !== 'undefined' &&
+      window.location.hostname.endsWith('github.io');
+    if (isStaticHost) {
+      setServerUnreachable(true);
+      return;
+    }
+
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}/ws`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
+    if (connectTimeoutRef.current !== null) {
+      clearTimeout(connectTimeoutRef.current);
+    }
+    connectTimeoutRef.current = window.setTimeout(() => {
+      if (wsRef.current === ws && ws.readyState === WebSocket.CONNECTING) {
+        setServerUnreachable(true);
+        try {
+          ws.close();
+        } catch {
+          // Ignore close error on stalled socket
+        }
+      }
+    }, 2500);
+
     ws.onopen = () => {
+      if (connectTimeoutRef.current !== null) {
+        clearTimeout(connectTimeoutRef.current);
+        connectTimeoutRef.current = null;
+      }
       failedAttemptsRef.current = 0;
       setServerUnreachable(false);
       setConnected(true);
       setErrorMessage(null);
+
+      // Flush any queued room creation triggered while socket was still handshaking
+      if (pendingCreateGameRef.current !== null) {
+        const queuedGame = pendingCreateGameRef.current;
+        pendingCreateGameRef.current = null;
+        ws.send(
+          JSON.stringify({
+            type: 'create_room',
+            game: queuedGame,
+          } satisfies ClientMessage)
+        );
+        return;
+      }
 
       // Attempt auto-reconnect to existing table session
       const saved = loadSession();
@@ -126,6 +170,8 @@ export function useGameSocket() {
 
       if (data.type === 'room_created') {
         manualExitRef.current = false;
+        pendingCreateGameRef.current = null;
+        setCreatingRoom(false);
         setRole('host');
         setPlayerId(null);
         setRoomState(data.state);
@@ -141,6 +187,7 @@ export function useGameSocket() {
 
       if (data.type === 'joined_room') {
         manualExitRef.current = false;
+        setCreatingRoom(false);
         setRole('player');
         setPlayerId(data.playerId);
         setRoomState(data.state);
@@ -179,6 +226,8 @@ export function useGameSocket() {
       }
 
       if (data.type === 'error') {
+        setCreatingRoom(false);
+        pendingCreateGameRef.current = null;
         setErrorMessage(data.message);
         // If reconnect failed, clear stale session
         if (
@@ -195,16 +244,21 @@ export function useGameSocket() {
     };
 
     ws.onclose = () => {
+      if (connectTimeoutRef.current !== null) {
+        clearTimeout(connectTimeoutRef.current);
+        connectTimeoutRef.current = null;
+      }
       setConnected(false);
       wsRef.current = null;
       failedAttemptsRef.current += 1;
-      const isStaticHost =
-        typeof window !== 'undefined' &&
-        window.location.hostname.endsWith('github.io');
-      if (isStaticHost || failedAttemptsRef.current >= 2) {
+      if (failedAttemptsRef.current >= 1) {
         setServerUnreachable(true);
+        if (pendingCreateGameRef.current !== null) {
+          pendingCreateGameRef.current = null;
+          setCreatingRoom(false);
+        }
       }
-      if (!manualExitRef.current && !isStaticHost) {
+      if (!manualExitRef.current) {
         reconnectTimerRef.current = window.setTimeout(() => {
           connect();
         }, 1200);
@@ -218,6 +272,9 @@ export function useGameSocket() {
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
       }
+      if (connectTimeoutRef.current) {
+        clearTimeout(connectTimeoutRef.current);
+      }
       if (wsRef.current) {
         wsRef.current.close();
       }
@@ -228,22 +285,36 @@ export function useGameSocket() {
     (game?: PartyGameId) => {
       manualExitRef.current = false;
       setErrorMessage(null);
-      sendMessage({ type: 'create_room', game });
+      if (sendMessage({ type: 'create_room', game })) {
+        setCreatingRoom(true);
+        return;
+      }
+      // Queue room creation while socket connects (or trigger immediate reconnect)
+      pendingCreateGameRef.current = game;
+      setCreatingRoom(true);
+      connect();
     },
-    [sendMessage]
+    [connect, sendMessage]
   );
 
   const joinRoom = useCallback(
     (roomCode: string, name: string, avatar: string) => {
       manualExitRef.current = false;
       setErrorMessage(null);
-      sendMessage({ type: 'join_room', roomCode, name, avatar });
+      if (!sendMessage({ type: 'join_room', roomCode, name, avatar })) {
+        setErrorMessage(
+          'Connexion au serveur local en cours ou indisponible. Passe sur Cloud Firestore ou réessaie dans un instant.'
+        );
+        connect();
+      }
     },
-    [sendMessage]
+    [connect, sendMessage]
   );
 
   const leaveTable = useCallback(() => {
     manualExitRef.current = true;
+    pendingCreateGameRef.current = null;
+    setCreatingRoom(false);
     saveSession(null);
     setRole('none');
     setPlayerId(null);
@@ -264,6 +335,7 @@ export function useGameSocket() {
   return {
     connected,
     serverUnreachable,
+    creatingRoom,
     role,
     playerId,
     roomState,

@@ -37,6 +37,7 @@ interface LandingScreenProps {
   connected: boolean;
   wsConnected?: boolean;
   serverUnreachable?: boolean;
+  creatingRoom?: boolean;
   transportMode?: TransportMode;
   onChangeTransport?: (mode: TransportMode) => void;
   firebaseUser?: User | null;
@@ -65,6 +66,7 @@ export function LandingScreen({
   connected,
   wsConnected = false,
   serverUnreachable = false,
+  creatingRoom = false,
   transportMode = 'ws',
   onChangeTransport,
   firebaseUser = null,
@@ -219,11 +221,17 @@ export function LandingScreen({
               <button
                 type="button"
                 onClick={() => onCreateRoom(selectedGame)}
-                disabled={!connected}
+                disabled={creatingRoom || authLoading}
                 className={`px-3.5 sm:px-4 py-2 min-h-[40px] sm:min-h-[44px] text-xs sm:text-sm font-bold disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${activeGameMeta.primaryBtnClass}`}
               >
-                <span className="hidden sm:inline">Créer une table</span>
-                <span className="sm:hidden">Créer</span>
+                {creatingRoom ? (
+                  <span>Création...</span>
+                ) : (
+                  <>
+                    <span className="hidden sm:inline">Créer une table</span>
+                    <span className="sm:hidden">Créer</span>
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -307,8 +315,8 @@ export function LandingScreen({
                 <h2 className="font-display text-xl font-bold text-white">
                   S’asseoir à une table
                 </h2>
-                <div className="flex items-center gap-2">
-                  {wsConnected && onChangeTransport && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {onChangeTransport && (
                     <div className="inline-flex p-0.5 rounded-xl bg-slate-950 border border-slate-800">
                       <button
                         type="button"
@@ -339,7 +347,7 @@ export function LandingScreen({
                       ? authReady
                         ? 'Cloud Firestore en ligne'
                         : 'Initialisation Firestore...'
-                      : connected
+                      : wsConnected || connected
                         ? 'Serveur en ligne'
                         : serverUnreachable
                           ? 'Cloud Firestore prêt'
@@ -568,7 +576,7 @@ export function LandingScreen({
                 <div className="flex flex-col sm:flex-row gap-3 pt-1">
                   <button
                     type="submit"
-                    disabled={!connected || !roomCode.trim() || !name.trim()}
+                    disabled={!roomCode.trim() || !name.trim() || creatingRoom || authLoading}
                     className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-white hover:bg-slate-100 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-base inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <span>Rejoindre la table</span>
@@ -601,11 +609,15 @@ export function LandingScreen({
                     <button
                       type="button"
                       onClick={() => onCreateRoom(selectedGame)}
-                      disabled={!connected}
+                      disabled={creatingRoom || authLoading}
                       className={`min-h-[48px] px-5 py-3 rounded-xl disabled:opacity-50 font-bold text-base inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${activeGameMeta.primaryBtnClass}`}
                     >
                       <Users className="w-4 h-4" />
-                      <span>Héberger {activeGameMeta.shortTitle}</span>
+                      <span>
+                        {creatingRoom
+                          ? 'Création de la table...'
+                          : `Héberger ${activeGameMeta.shortTitle}`}
+                      </span>
                     </button>
                   )}
                 </div>
