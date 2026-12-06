@@ -19,10 +19,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -40,7 +36,7 @@ service cloud.firestore {
     }
 
     function isRoomHost(roomCode) {
-      return isVerifiedUser() && roomExists(roomCode) && roomDoc(roomCode).data.hostUid == request.auth.uid;
+      return isSignedIn() && roomExists(roomCode) && roomDoc(roomCode).data.hostUid == request.auth.uid;
     }
 
     // --- Validation Blueprints ---
@@ -493,15 +489,15 @@ service cloud.firestore {
 
     // --- Connection Check Document ---
     match /test/{docId} {
-      allow get: if isVerifiedUser() && docId == 'connection';
+      allow get: if isSignedIn() && docId == 'connection';
     }
 
     // --- Quiz Rooms ---
     match /rooms/{roomCode} {
-      allow get: if isVerifiedUser() && isValidRoomCode(roomCode);
-      allow list: if isVerifiedUser() && existing().hostUid == request.auth.uid;
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if isSignedIn() && existing().hostUid == request.auth.uid;
 
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidRoomCode(roomCode)
         && isValidRoom(incoming(), roomCode)
         && incoming().hostUid == request.auth.uid
@@ -510,7 +506,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser()
+      allow update: if isSignedIn()
         && isValidRoomCode(roomCode)
         && isValidRoom(incoming(), roomCode)
         && existing().closed == false
@@ -565,18 +561,18 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isVerifiedUser()
+      allow delete: if isSignedIn()
         && isValidRoomCode(roomCode)
         && existing().hostUid == request.auth.uid;
 
       // Host-only secret answer keys, question deck, and Loup-Garou secret state
       match /hostSecrets/{secretId} {
-        allow get: if isVerifiedUser()
+        allow get: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(secretId)
           && isRoomHost(roomCode);
 
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(secretId)
           && secretId == 'state'
@@ -585,7 +581,7 @@ service cloud.firestore {
           && incoming().hostUid == request.auth.uid
           && incoming().updatedAt == request.time;
 
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(secretId)
           && secretId == 'state'
@@ -604,7 +600,7 @@ service cloud.firestore {
             'updatedAt'
           ]);
 
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(secretId)
           && isRoomHost(roomCode);
@@ -612,13 +608,13 @@ service cloud.firestore {
 
       // Code Name secret 5x5 color keycard (Host & Spymasters only)
       match /codenamesKey/{docId} {
-        allow get: if isVerifiedUser()
+        allow get: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(docId)
           && docId == 'state'
           && (isRoomHost(roomCode) || request.auth.uid in existing().spymasterUids);
 
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(docId)
           && docId == 'state'
@@ -627,7 +623,7 @@ service cloud.firestore {
           && incoming().hostUid == request.auth.uid
           && incoming().updatedAt == request.time;
 
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(docId)
           && docId == 'state'
@@ -643,7 +639,7 @@ service cloud.firestore {
             'updatedAt'
           ]);
 
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(docId)
           && isRoomHost(roomCode);
@@ -651,16 +647,16 @@ service cloud.firestore {
 
       // Players subcollection (keyed by player UID)
       match /players/{playerId} {
-        allow get: if isVerifiedUser()
+        allow get: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(playerId)
           && roomExists(roomCode)
           && (playerId == request.auth.uid || isRoomHost(roomCode));
 
-        allow list: if isVerifiedUser()
+        allow list: if isSignedIn()
           && (existing().roomHostUid == request.auth.uid || existing().uid == request.auth.uid);
 
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(playerId)
           && playerId == request.auth.uid
@@ -675,7 +671,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
 
-        allow update: if isVerifiedUser()
+        allow update: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(playerId)
           && isValidRoomPlayer(incoming(), roomCode, playerId)
@@ -886,7 +882,7 @@ service cloud.firestore {
             )
           );
 
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(playerId)
           && roomExists(roomCode)
@@ -895,15 +891,15 @@ service cloud.firestore {
 
       // Live party reactions subcollection
       match /reactions/{reactionId} {
-        allow get: if isVerifiedUser()
+        allow get: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(reactionId)
           && isRoomHost(roomCode);
 
-        allow list: if isVerifiedUser()
+        allow list: if isSignedIn()
           && (existing().roomHostUid == request.auth.uid || existing().uid == request.auth.uid);
 
-        allow create: if isVerifiedUser()
+        allow create: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(reactionId)
           && isValidRoomReaction(incoming(), roomCode)
@@ -913,7 +909,7 @@ service cloud.firestore {
           && incoming().roomHostUid == roomDoc(roomCode).data.hostUid
           && incoming().createdAt == request.time;
 
-        allow delete: if isVerifiedUser()
+        allow delete: if isSignedIn()
           && isValidRoomCode(roomCode)
           && isValidId(reactionId)
           && isRoomHost(roomCode);

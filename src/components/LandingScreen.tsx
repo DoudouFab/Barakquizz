@@ -221,7 +221,7 @@ export function LandingScreen({
               <button
                 type="button"
                 onClick={() => onCreateRoom(selectedGame)}
-                disabled={creatingRoom || authLoading}
+                disabled={creatingRoom}
                 className={`px-3.5 sm:px-4 py-2 min-h-[40px] sm:min-h-[44px] text-xs sm:text-sm font-bold disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${activeGameMeta.primaryBtnClass}`}
               >
                 {creatingRoom ? (
@@ -361,38 +361,44 @@ export function LandingScreen({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-emerald-300 font-semibold min-w-0">
                       <Cloud className="w-4 h-4 shrink-0" />
-                      {firebaseUser ? (
+                      {firebaseUser && !firebaseUser.isAnonymous ? (
                         <span className="truncate">
                           Connecté : {firebaseUser.displayName || firebaseUser.email}
                         </span>
+                      ) : firebaseUser?.isAnonymous ? (
+                        <span>
+                          Mode invité sans compte actif — prêt à héberger ou rejoindre
+                        </span>
                       ) : (
                         <span>
-                          Multijoueur Cloud Firestore activé (connexion Google requise)
+                          Cloud Firestore prêt · Jouable sans compte Google (accès invité auto)
                         </span>
                       )}
                     </div>
-                    {!firebaseUser && onSignInGoogle && (
+                    {(!firebaseUser || firebaseUser.isAnonymous) && onSignInGoogle && (
                       <button
                         type="button"
                         disabled={!authReady || authLoading}
                         onClick={onSignInGoogle}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-50 text-slate-200 font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
-                        <LogIn className="w-3.5 h-3.5" />
-                        <span>{authLoading ? 'Connexion...' : 'Connexion Google'}</span>
+                        <LogIn className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>
+                          {authLoading ? 'Connexion...' : 'Compte Google (optionnel)'}
+                        </span>
                       </button>
                     )}
                   </div>
 
                   {onPlayLocal && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-slate-400">
-                      <span>Pas envie de te connecter ?</span>
+                      <span>Un seul téléphone ou hors-ligne ?</span>
                       <button
                         type="button"
                         onClick={onPlayLocal}
                         className="text-amber-300 hover:text-amber-200 font-bold inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <span>Jouer au Quiz Solo / Passe-passe sans compte</span>
+                        <span>Jouer au Quiz Solo / Passe-passe sans réseau</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -403,9 +409,38 @@ export function LandingScreen({
               {errorMessage && (
                 <div
                   role="alert"
-                  className="mb-4 px-4 py-3 rounded-xl bg-rose-950/70 border border-rose-700/60 text-rose-200 text-sm"
+                  className="mb-4 px-4 py-3 rounded-xl bg-rose-950/70 border border-rose-700/60 text-rose-200 text-sm space-y-2.5"
                 >
-                  {errorMessage}
+                  <p>{errorMessage}</p>
+                  {transportMode === 'cloud' &&
+                    (errorMessage.toLowerCase().includes('anonyme') ||
+                      errorMessage.toLowerCase().includes('google')) && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {(!firebaseUser || firebaseUser.isAnonymous) && onSignInGoogle && (
+                          <button
+                            type="button"
+                            disabled={!authReady || authLoading}
+                            onClick={onSignInGoogle}
+                            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <LogIn className="w-3.5 h-3.5" />
+                            <span>
+                              {authLoading ? 'Connexion...' : 'Se connecter avec Google'}
+                            </span>
+                          </button>
+                        )}
+                        {onPlayLocal && (
+                          <button
+                            type="button"
+                            onClick={onPlayLocal}
+                            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <span>Mode Solo / Passe-passe</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                 </div>
               )}
 
@@ -576,7 +611,7 @@ export function LandingScreen({
                 <div className="flex flex-col sm:flex-row gap-3 pt-1">
                   <button
                     type="submit"
-                    disabled={!roomCode.trim() || !name.trim() || creatingRoom || authLoading}
+                    disabled={!roomCode.trim() || !name.trim() || creatingRoom}
                     className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-white hover:bg-slate-100 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-base inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <span>Rejoindre la table</span>
@@ -609,7 +644,7 @@ export function LandingScreen({
                     <button
                       type="button"
                       onClick={() => onCreateRoom(selectedGame)}
-                      disabled={creatingRoom || authLoading}
+                      disabled={creatingRoom}
                       className={`min-h-[48px] px-5 py-3 rounded-xl disabled:opacity-50 font-bold text-base inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${activeGameMeta.primaryBtnClass}`}
                     >
                       <Users className="w-4 h-4" />

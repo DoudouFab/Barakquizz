@@ -81,10 +81,12 @@ import { buildSpecialRoundSchedule } from '../../shared/specialRounds';
 import {
   auth,
   BLUEPRINT_LIMITS,
+  checkGoogleRedirectResult,
   db,
   formatFirebaseAuthError,
   handleFirestoreError,
   OperationType,
+  signInGuest,
   signInWithGoogle,
 } from './firebase';
 import type { SessionRole } from './useGameSocket';
@@ -1195,7 +1197,10 @@ function formatFirestoreActionError(err: unknown): string {
     return 'Quota Firestore quotidien atteint pour aujourd’hui (réessaie demain ou passe sur Serveur local).';
   }
   if (lower.includes('permission') || lower.includes('insufficient permissions')) {
-    return 'Accès Cloud Firestore refusé (vérifie ton e-mail Google vérifié ou les règles Firestore déployées, sinon utilise le mode Serveur local).';
+    if (auth.currentUser?.isAnonymous) {
+      return 'Les règles Firestore déployées bloquent encore les invités sans compte Google. Déploie les règles firestore.rules à jour ou connecte-toi avec Google ci-dessus.';
+    }
+    return 'Accès Cloud Firestore refusé (vérifie les règles Firestore déployées ou passe sur Serveur local).';
   }
   if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
     return 'Cloud Firestore est momentanément inaccessible. Vérifie ta connexion Internet ou utilise le mode Serveur local.';
@@ -1267,8 +1272,11 @@ export function useFirestoreGame() {
     }
   }, []);
 
-  // Auth listener
+  // Auth listener & standalone PWA redirect recovery
   useEffect(() => {
+    void checkGoogleRedirectResult().catch((err) => {
+      setErrorMessage(formatFirebaseAuthError(err));
+    });
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
@@ -1376,8 +1384,8 @@ export function useFirestoreGame() {
     setAuthLoading(true);
     setErrorMessage(null);
     try {
-      const user = await signInWithGoogle();
-      return user;
+      const guestUser = await signInGuest();
+      return guestUser;
     } catch (err) {
       setErrorMessage(formatFirebaseAuthError(err));
       return null;
@@ -1387,8 +1395,16 @@ export function useFirestoreGame() {
   }, []);
 
   const signInGoogle = useCallback(async () => {
-    await ensureSignedIn();
-  }, [ensureSignedIn]);
+    setAuthLoading(true);
+    setErrorMessage(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setErrorMessage(formatFirebaseAuthError(err));
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
 
   // Helper: write room update with exact allowed fields
   const updateRoomFields = useCallback(

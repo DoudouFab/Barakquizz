@@ -1,8 +1,11 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
+  signInAnonymously,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -131,9 +134,60 @@ if (typeof window !== 'undefined') {
   void testConnection();
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
+function isStandalonePWA(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return (
+    nav.standalone === true ||
+    window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
+    window.matchMedia?.('(display-mode: fullscreen)')?.matches === true
+  );
+}
+
+export async function signInGuest(): Promise<User> {
+  const result = await signInAnonymously(auth);
   return result.user;
+}
+
+export async function checkGoogleRedirectResult(): Promise<User | null> {
+  const res = await getRedirectResult(auth);
+  return res?.user ?? null;
+}
+
+export async function signInWithGoogle(): Promise<User> {
+  const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+  const standalone = isStandalonePWA();
+  const timeoutErr = Object.assign(new Error('Google popup timeout'), {
+    code: 'auth/popup-timeout',
+  });
+
+  try {
+    const result = await Promise.race([
+      signInWithPopup(auth, googleProvider),
+      new Promise<never>((_, reject) => {
+        window.setTimeout(() => reject(timeoutErr), 20000);
+      }),
+    ]);
+    return result.user;
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (
+      standalone &&
+      !inIframe &&
+      (code === 'auth/popup-blocked' ||
+        code === 'auth/popup-timeout' ||
+        code === 'auth/operation-not-supported-in-this-environment')
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      throw Object.assign(new Error('Redirecting to Google'), {
+        code: 'auth/redirect-pending',
+      });
+    }
+    throw err;
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {
@@ -147,11 +201,17 @@ export function formatFirebaseAuthError(err: unknown): string {
       : '';
   const msg = err instanceof Error ? err.message : String(err);
 
+  if (code === 'auth/redirect-pending') {
+    return 'Redirection vers Google en cours...';
+  }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return 'Connexion Google annulée.';
   }
-  if (code === 'auth/popup-blocked') {
-    return 'La fenêtre Google a été bloquée par le navigateur. Autorise les popups pour ce site.';
+  if (code === 'auth/popup-blocked' || code === 'auth/popup-timeout') {
+    return 'La fenêtre Google a été bloquée ou n’a pas répondu dans l’application installée. Réessaie ou utilise le mode invité sans compte / Passe-passe.';
+  }
+  if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+    return 'La connexion invité anonyme n’est pas encore activée sur ce projet Firebase (Firebase Console → Authentication → Sign-in method → Anonyme). Tu peux quand même te connecter avec Google ou jouer en Solo / Passe-passe.';
   }
   if (code === 'auth/unauthorized-domain') {
     const host = typeof window !== 'undefined' ? window.location.hostname : 'ce domaine';
@@ -160,5 +220,5 @@ export function formatFirebaseAuthError(err: unknown): string {
   if (msg.includes('Quota exceeded')) {
     return 'Quota Firestore quotidien atteint pour aujourd’hui (réessaie demain).';
   }
-  return 'Impossible de se connecter avec Google pour le moment.';
+  return 'Impossible de se connecter pour le moment.';
 }
