@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  Clock,
   Crown,
   GitMerge,
   Mic,
@@ -15,26 +16,53 @@ import {
   Sun,
   Trophy,
   Users,
+  Volume2,
   Vote,
 } from 'lucide-react';
 import {
+  IMPOSTEUR_ROLES_META,
   LOUP_GAROU_ROLES_META,
+  QS_CATEGORY_GROUPS,
   findMoutonMergeSuggestions,
 } from '../../shared/partyData';
 import type {
   ClientMessage,
   CodenamesCardColor,
   CodenamesPublicState,
+  ImposteurPublicState,
   LoupGarouPublicState,
   MoutonPublicState,
   QuiSuisJePublicState,
   RoomPublicState,
 } from '../../shared/types';
+import { soundEngine } from '../lib/sound';
 import { PlayerAvatar } from './PlayerAvatar';
 
 interface PartyHostStageProps {
   roomState: RoomPublicState;
+  serverOffsetMs?: number;
+  muted?: boolean;
   onSend: (msg: ClientMessage) => void;
+}
+
+function useLiveCountdownSec(
+  endsAt: number | null | undefined,
+  serverOffsetMs = 0
+): number | null {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!endsAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 150);
+    return () => window.clearInterval(id);
+  }, [endsAt]);
+
+  if (!endsAt) return null;
+  const remaining = Math.ceil((endsAt - (nowMs + serverOffsetMs)) / 1000);
+  return Math.max(0, remaining);
 }
 
 function getCardColorClass(color: CodenamesCardColor | null, isRevealed: boolean) {
@@ -57,13 +85,19 @@ function getCardColorClass(color: CodenamesCardColor | null, isRevealed: boolean
 function MoutonHostArena({
   roomState,
   m,
+  serverOffsetMs = 0,
   onSend,
 }: {
   roomState: RoomPublicState;
   m: MoutonPublicState;
+  serverOffsetMs?: number;
   onSend: (msg: ClientMessage) => void;
 }) {
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const secondsLeft = useLiveCountdownSec(
+    m.stage === 'WRITING' ? m.stageEndsAt : null,
+    serverOffsetMs
+  );
   const blackSheepPlayer = m.blackSheepPlayerId
     ? roomState.players.find((p) => p.id === m.blackSheepPlayerId) ?? null
     : null;
@@ -107,6 +141,18 @@ function MoutonHostArena({
           <span className="text-xs font-semibold text-slate-300 tabular-nums">
             Objectif : {m.targetScore} pts
           </span>
+          {secondsLeft !== null && (
+            <span
+              className={`px-2.5 py-1 rounded-lg border font-mono text-xs font-extrabold tabular-nums inline-flex items-center gap-1.5 ${
+                secondsLeft <= 5
+                  ? 'bg-rose-500/20 border-rose-400/60 text-rose-200 animate-pulse'
+                  : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{secondsLeft} s</span>
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 text-xs font-semibold">
@@ -526,14 +572,20 @@ function MoutonHostArena({
 function CodenamesHostArena({
   roomState,
   cn,
+  serverOffsetMs = 0,
   onSend,
 }: {
   roomState: RoomPublicState;
   cn: CodenamesPublicState;
+  serverOffsetMs?: number;
   onSend: (msg: ClientMessage) => void;
 }) {
   const redPlayers = roomState.players.filter((p) => p.partyTeam === 'red');
   const bluePlayers = roomState.players.filter((p) => p.partyTeam === 'blue');
+  const turnSecondsLeft = useLiveCountdownSec(
+    cn.stage === 'CLUE' || cn.stage === 'GUESS' ? cn.stageEndsAt : null,
+    serverOffsetMs
+  );
 
   const isRedTurn = cn.turnTeam === 'red';
   const remainingGuesses = Math.max(0, cn.maxGuessesThisTurn - cn.guessesUsedThisTurn);
@@ -575,12 +627,25 @@ function CodenamesHostArena({
             </>
           ) : cn.stage === 'CLUE' ? (
             <>
-              <p className="text-xs font-semibold text-slate-300">
-                Tour de l’équipe{' '}
-                <strong className={isRedTurn ? 'text-rose-300' : 'text-sky-300'}>
-                  {isRedTurn ? 'Rouge' : 'Bleue'}
-                </strong>
-              </p>
+              <div className="flex items-center justify-center gap-2">
+                <p className="text-xs font-semibold text-slate-300">
+                  Tour de l’équipe{' '}
+                  <strong className={isRedTurn ? 'text-rose-300' : 'text-sky-300'}>
+                    {isRedTurn ? 'Rouge' : 'Bleue'}
+                  </strong>
+                </p>
+                {turnSecondsLeft !== null && (
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-mono text-xs font-extrabold tabular-nums ${
+                      turnSecondsLeft <= 10
+                        ? 'bg-rose-500/25 text-rose-200'
+                        : 'bg-slate-800 text-amber-300'
+                    }`}
+                  >
+                    ⏱️ {turnSecondsLeft} s
+                  </span>
+                )}
+              </div>
               <p className="font-display text-xl font-extrabold text-white">
                 Le Maître-Espion prépare son indice sur son téléphone…
               </p>
@@ -588,13 +653,26 @@ function CodenamesHostArena({
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-left">
-                <p className="text-xs font-semibold text-slate-300">
-                  Indice {isRedTurn ? 'Rouge' : 'Bleu'} · Encore{' '}
-                  <strong className="font-mono tabular-nums text-white">
-                    {remainingGuesses}
-                  </strong>{' '}
-                  essai(s)
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-semibold text-slate-300">
+                    Indice {isRedTurn ? 'Rouge' : 'Bleu'} · Encore{' '}
+                    <strong className="font-mono tabular-nums text-white">
+                      {remainingGuesses}
+                    </strong>{' '}
+                    essai(s)
+                  </p>
+                  {turnSecondsLeft !== null && (
+                    <span
+                      className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-extrabold tabular-nums ${
+                        turnSecondsLeft <= 10
+                          ? 'bg-rose-500/25 text-rose-200'
+                          : 'bg-slate-800 text-amber-300'
+                      }`}
+                    >
+                      ⏱️ {turnSecondsLeft} s
+                    </span>
+                  )}
+                </div>
                 <p className="font-display text-2xl sm:text-3xl font-black text-white tracking-wide">
                   {cn.clueWord} ·{' '}
                   <span className="font-mono text-amber-300">{cn.clueCount}</span>
@@ -748,9 +826,13 @@ function CodenamesHostArena({
 
 function LoupGarouHostArena({
   lg,
+  serverOffsetMs = 0,
+  muted = false,
   onSend,
 }: {
   lg: LoupGarouPublicState;
+  serverOffsetMs?: number;
+  muted?: boolean;
   onSend: (msg: ClientMessage) => void;
 }) {
   const alivePlayers = lg.players.filter((p) => p.alive);
@@ -759,37 +841,92 @@ function LoupGarouHostArena({
   const pendingHunter = lg.pendingHunterId
     ? lg.players.find((p) => p.id === lg.pendingHunterId) ?? null
     : null;
+  const corbeauMarked = lg.corbeauPenaltyPlayerId
+    ? lg.players.find((p) => p.id === lg.corbeauPenaltyPlayerId && p.alive) ?? null
+    : null;
 
   const isNight =
     lg.stage === 'NIGHT_CUPIDON' ||
+    lg.stage === 'NIGHT_SALVATEUR' ||
     lg.stage === 'NIGHT_VOYANTE' ||
     lg.stage === 'NIGHT_LOUPS' ||
-    lg.stage === 'NIGHT_SORCIERE';
+    lg.stage === 'NIGHT_SORCIERE' ||
+    lg.stage === 'NIGHT_CORBEAU';
+
+  const ritual = lg.ritual ?? null;
+  const ritualSecLeft = useLiveCountdownSec(ritual?.endsAt ?? lg.stageEndsAt, serverOffsetMs);
+
+  const lastCueSeqRef = useRef<number | null>(null);
+  const lastTickSecRef = useRef<number | null>(null);
+
+  // Trigger audio cues whenever ritual cueSeq increments
+  useEffect(() => {
+    if (!ritual) {
+      lastCueSeqRef.current = null;
+      return;
+    }
+    if (lastCueSeqRef.current === ritual.cueSeq) return;
+    lastCueSeqRef.current = ritual.cueSeq;
+    lastTickSecRef.current = null;
+    if (muted) return;
+
+    if (ritual.audioCue === 'bip_close') {
+      soundEngine.playNightBipClose();
+    } else if (ritual.audioCue === 'bip_wake') {
+      soundEngine.playNightBipWake();
+    } else if (ritual.audioCue === 'bip_reclose') {
+      soundEngine.playNightBipReclose();
+    } else if (ritual.audioCue === 'heavy_music') {
+      soundEngine.playNightHeavyCueMusic();
+    }
+  }, [ritual?.cueSeq, ritual?.audioCue, muted, ritual]);
+
+  // Subtle tick in the last 3 seconds of countdown beats
+  useEffect(() => {
+    if (muted || !ritual || ritualSecLeft === null) return;
+    const isCountdownBeat =
+      ritual.beat === 'PREP_CLOSE' ||
+      ritual.beat === 'EYES_CLOSED' ||
+      ritual.beat === 'RECLOSING_WAIT' ||
+      ritual.beat === 'INTERMISSION_REOPEN' ||
+      ritual.beat === 'DAWN_COUNTDOWN';
+    if (!isCountdownBeat) return;
+    if (ritualSecLeft >= 1 && ritualSecLeft <= 3 && lastTickSecRef.current !== ritualSecLeft) {
+      lastTickSecRef.current = ritualSecLeft;
+      soundEngine.playTick(ritualSecLeft === 1);
+    }
+  }, [ritualSecLeft, ritual?.beat, muted, ritual]);
 
   const nightInstructions: Record<string, { title: string; detail: string; emoji: string }> = {
     NIGHT_CUPIDON: {
-      title: 'Cupidon de Kermesse opère sur téléphone…',
-      detail:
-        'Tout le monde garde les yeux ouverts : Cupidon unit deux joueurs tandis que les autres valident « Je ne vote pas ».',
+      title: 'Cupidon de Kermesse prépare ses flèches…',
+      detail: 'Cupidon unit 2 Amoureux de la Foire d’Octobre pour toute la partie.',
       emoji: '💘',
+    },
+    NIGHT_SALVATEUR: {
+      title: 'Le Videur du Carré garde l’entrée…',
+      detail: 'Le Videur choisit qui il protège contre la meute cette nuit.',
+      emoji: '🛡️',
     },
     NIGHT_VOYANTE: {
       title: 'Madame Irma consulte sa boule…',
-      detail:
-        'Tout le monde garde les yeux ouverts : Madame Irma espionne un rôle tandis que les autres valident « Je ne vote pas ».',
+      detail: 'Madame Irma d’Outremeuse scrute le vrai rôle d’un habitué.',
       emoji: '🔮',
     },
     NIGHT_LOUPS: {
-      title: 'Les Baraki-Garous se concertent en silence…',
-      detail:
-        'Tout le monde garde les yeux ouverts : les Loups accordent leur proie en secret pendant que les autres notent leurs soupçons et valident.',
+      title: 'Les Baraki-Garous se concertent…',
+      detail: 'La meute chuchote en silence sur ses téléphones et verrouille sa proie.',
       emoji: '🐺',
     },
     NIGHT_SORCIERE: {
       title: 'Tonton Pharmacien ouvre sa sacoche…',
-      detail:
-        'Tout le monde garde les yeux ouverts : Tonton Pharmacien gère ses potions tandis que les autres valident « Je ne vote pas ».',
+      detail: 'Potion Chouffe-Vie ou Spéciale Rincette : Tonton décide du sort de la nuit.',
       emoji: '🧪',
+    },
+    NIGHT_CORBEAU: {
+      title: 'Le Corbeau de Wallonie croasse…',
+      detail: 'Le Corbeau colle +2 voix de suspicion sur un joueur pour le tribunal du jour.',
+      emoji: '🐦‍⬛',
     },
   };
 
@@ -797,7 +934,7 @@ function LoupGarouHostArena({
     <div className="flex-1 flex flex-col gap-6">
       {/* Top Status */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/90 border border-rose-500/35 rounded-2xl px-5 py-3.5">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {isNight ? (
             <Moon className="w-5 h-5 text-indigo-300" />
           ) : (
@@ -806,6 +943,18 @@ function LoupGarouHostArena({
           <span className="font-display text-lg font-extrabold text-white">
             Barakiville · {isNight ? `Nuit ${lg.nightNumber}` : 'Place du Village'}
           </span>
+          {ritualSecLeft !== null && (isNight || lg.stage === 'DAY_VOTE') && (
+            <span
+              className={`px-2.5 py-1 rounded-lg border font-mono text-xs font-extrabold tabular-nums inline-flex items-center gap-1.5 ${
+                ritualSecLeft <= 3
+                  ? 'bg-rose-500/20 border-rose-400/60 text-rose-200'
+                  : 'bg-indigo-500/15 border-indigo-400/40 text-indigo-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{ritualSecLeft} s</span>
+            </span>
+          )}
         </div>
         <span className="font-mono text-sm font-bold text-rose-300 tabular-nums">
           {alivePlayers.length} / {lg.players.length} en vie
@@ -817,13 +966,13 @@ function LoupGarouHostArena({
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-10 text-center space-y-6">
           <div>
             <p className="text-xs font-mono font-bold text-rose-400">
-              Distribution secrète des cartes
+              Distribution secrète des cartes · Barakiville-sur-Meuse
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white mt-2">
               Regardez votre rôle en cachette sur votre téléphone !
             </h1>
             <p className="text-sm text-slate-300 mt-2 max-w-xl mx-auto">
-              Maintenez le bouclier sur votre téléphone pour lire votre rôle secret puis
+              Maintenez le bouclier sur votre téléphone pour lire votre rôle Oufti puis
               validez. Personne autour de la table ne doit voir votre écran.
             </p>
           </div>
@@ -860,36 +1009,109 @@ function LoupGarouHostArena({
         </div>
       )}
 
-      {/* NIGHT STAGES */}
+      {/* NIGHT STAGES (RITUAL EYES-CLOSED + BIPS OR EYES-OPEN DISCREET MODE) */}
       {isNight && (
-        <div className="bg-slate-950 border border-indigo-500/40 rounded-3xl p-8 sm:p-12 text-center space-y-6">
-          <div className="text-6xl" aria-hidden="true">
-            {nightInstructions[lg.stage]?.emoji ?? '🌙'}
-          </div>
-          <div className="space-y-2 max-w-2xl mx-auto">
-            <p className="text-xs font-mono font-bold text-indigo-300 uppercase">
-              Nuit en cours · Tout le monde garde les yeux ouverts
-            </p>
-            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white">
-              {nightInstructions[lg.stage]?.title}
-            </h1>
-            <p className="text-base text-slate-300">
-              {nightInstructions[lg.stage]?.detail}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
-            <span className="px-4 py-2 rounded-xl bg-indigo-950/60 border border-indigo-400/40 font-mono text-sm font-bold text-indigo-200 tabular-nums">
-              {validatedNightCount} / {alivePlayers.length} validations enregistrées
-            </span>
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'lg_force_next_night' })}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
-            >
-              <span>Passer à la phase suivante</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+        <div
+          className={`rounded-3xl p-7 sm:p-12 text-center space-y-6 border ${
+            ritual && ritual.beat !== 'ROLE_ACTIVE'
+              ? 'bg-slate-950 border-amber-400/50'
+              : 'bg-slate-950 border-indigo-500/40'
+          }`}
+        >
+          {ritual ? (
+            <>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span className="px-3 py-1 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-xs font-mono font-bold text-indigo-200 inline-flex items-center gap-1.5">
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Rituel sonore Oufti activé · Montez le son !</span>
+                </span>
+                {ritualSecLeft !== null && (
+                  <span className="px-3 py-1 rounded-xl bg-amber-400/20 border border-amber-400/60 font-mono text-sm font-black text-amber-200 tabular-nums">
+                    ⏳ {ritualSecLeft} s
+                  </span>
+                )}
+              </div>
+
+              {ritualSecLeft !== null &&
+              (ritual.beat === 'PREP_CLOSE' ||
+                ritual.beat === 'EYES_CLOSED' ||
+                ritual.beat === 'RECLOSING_WAIT' ||
+                ritual.beat === 'INTERMISSION_REOPEN' ||
+                ritual.beat === 'DAWN_COUNTDOWN') ? (
+                <div className="font-mono text-6xl sm:text-8xl font-black text-amber-300 tabular-nums leading-none">
+                  {ritualSecLeft}
+                </div>
+              ) : (
+                <div className="text-6xl" aria-hidden="true">
+                  {nightInstructions[lg.stage]?.emoji ?? '🌙'}
+                </div>
+              )}
+
+              <div className="space-y-2.5 max-w-2xl mx-auto">
+                <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white">
+                  {ritual.announcementTitle}
+                </h1>
+                <p className="text-base text-slate-200">{ritual.announcementBody}</p>
+                <p className="text-sm italic text-amber-200/90 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3">
+                  « {ritual.ouftiStoryLine} »
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                {ritual.beat === 'ROLE_ACTIVE' && (
+                  <span className="px-4 py-2 rounded-xl bg-indigo-950/60 border border-indigo-400/40 font-mono text-sm font-bold text-indigo-200 tabular-nums">
+                    {validatedNightCount} / {alivePlayers.length} validations
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'lg_ritual_advance' })}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Passer / Bip suivant</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'lg_force_next_night' })}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Sauter au rôle suivant</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="text-6xl" aria-hidden="true">
+                {nightInstructions[lg.stage]?.emoji ?? '🌙'}
+              </div>
+              <div className="space-y-2 max-w-2xl mx-auto">
+                <p className="text-xs font-mono font-bold text-indigo-300 uppercase">
+                  Nuit en cours · Mode discret (yeux ouverts)
+                </p>
+                <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white">
+                  {nightInstructions[lg.stage]?.title}
+                </h1>
+                <p className="text-base text-slate-300">
+                  {nightInstructions[lg.stage]?.detail}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+                <span className="px-4 py-2 rounded-xl bg-indigo-950/60 border border-indigo-400/40 font-mono text-sm font-bold text-indigo-200 tabular-nums">
+                  {validatedNightCount} / {alivePlayers.length} validations enregistrées
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'lg_force_next_night' })}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <span>Passer à la phase suivante</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -897,11 +1119,17 @@ function LoupGarouHostArena({
       {lg.stage === 'DAWN' && (
         <div className="bg-slate-900 border border-amber-400/40 rounded-3xl p-6 sm:p-10 text-center space-y-6">
           <p className="text-xs font-mono font-bold text-amber-300">
-            Le soleil se lève sur Barakiville
+            {ritual?.announcementTitle ?? 'Le soleil se lève sur Barakiville'}
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white">
             Bilan de la nuit {lg.nightNumber}
           </h1>
+
+          {lg.storyBanner && (
+            <p className="max-w-2xl mx-auto text-sm italic text-amber-200 bg-slate-950/70 border border-amber-400/30 rounded-2xl px-4 py-3">
+              « {lg.storyBanner} »
+            </p>
+          )}
 
           <div className="max-w-2xl mx-auto space-y-2.5 text-left">
             {lg.dawnEvents.length === 0 ? (
@@ -918,6 +1146,12 @@ function LoupGarouHostArena({
                 </div>
               ))
             )}
+
+            {corbeauMarked && (
+              <div className="px-5 py-3.5 rounded-2xl bg-indigo-950/45 border border-indigo-400/50 text-indigo-100 text-sm font-bold">
+                🐦‍⬛ Le Corbeau de Wallonie vise {corbeauMarked.name} (+2 voix contre lui/elle au vote du village !)
+              </div>
+            )}
           </div>
 
           <button
@@ -931,11 +1165,12 @@ function LoupGarouHostArena({
         </div>
       )}
 
-      {/* DAY_VOTE STAGE (SECRET BALLOT) */}
+      {/* DAY_VOTE STAGE */}
       {lg.stage === 'DAY_VOTE' && (() => {
         const votedCount = alivePlayers.filter(
           (p) => p.hasVotedDay || p.dayVoteTargetId !== null
         ).length;
+        const isPublicLive = lg.voteSystem === 'public_live';
         const runoffIds = lg.dayVoteRunoffIds ?? null;
         const isRunoff = (lg.dayVoteRound ?? 1) >= 2 && Boolean(runoffIds?.length);
         const runoffNames = runoffIds
@@ -950,12 +1185,21 @@ function LoupGarouHostArena({
                   <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 text-xs font-mono font-bold text-amber-300 inline-flex items-center gap-1.5">
                     <Vote className="w-3.5 h-3.5" />
                     <span>
-                      {isRunoff ? '2e tour — Ballottage secret' : '1er tour — Bulletin secret'}
+                      {isRunoff
+                        ? '2e tour — Ballottage'
+                        : isPublicLive
+                          ? '1er tour — Vote en direct'
+                          : '1er tour — Bulletin secret'}
                     </span>
                   </span>
                   <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-slate-200 tabular-nums">
                     {votedCount} / {alivePlayers.length} bulletins déposés
                   </span>
+                  {corbeauMarked && (
+                    <span className="px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/45 text-xs font-bold text-indigo-200">
+                      🐦‍⬛ +2 voix sur {corbeauMarked.name}
+                    </span>
+                  )}
                 </div>
                 <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-white">
                   {isRunoff
@@ -963,7 +1207,9 @@ function LoupGarouHostArena({
                     : 'Qui le village envoie-t-il au bûcher ?'}
                 </h2>
                 <p className="text-xs text-slate-300">
-                  Les votes restent secrets jusqu’au dépouillement pour éviter le suivisme.
+                  {isPublicLive
+                    ? 'Mode vote public en direct : les choix sont affichés en temps réel.'
+                    : 'Les votes restent secrets jusqu’au dépouillement pour éviter le suivisme.'}
                 </p>
                 {isRunoff && runoffNames.length > 0 && (
                   <p className="text-xs font-bold text-rose-300">
@@ -986,6 +1232,12 @@ function LoupGarouHostArena({
               {alivePlayers.map((player) => {
                 const hasVoted = Boolean(player.hasVotedDay || player.dayVoteTargetId !== null);
                 const inRunoff = runoffIds ? runoffIds.includes(player.id) : false;
+                const liveTargetName =
+                  isPublicLive && player.dayVoteTargetId
+                    ? player.dayVoteTargetId === 'skip'
+                      ? 'Blanc'
+                      : lg.players.find((x) => x.id === player.dayVoteTargetId)?.name ?? '?'
+                    : null;
                 return (
                   <div
                     key={player.id}
@@ -1013,7 +1265,11 @@ function LoupGarouHostArena({
                           : 'bg-slate-800 text-slate-400'
                       }`}
                     >
-                      {hasVoted ? '✅ Bulletin déposé' : '⏳ En réflexion'}
+                      {hasVoted
+                        ? liveTargetName
+                          ? `→ ${liveTargetName}`
+                          : '✅ Bulletin déposé'
+                        : '⏳ En réflexion'}
                     </span>
                   </div>
                 );
@@ -1266,9 +1522,11 @@ function LoupGarouHostArena({
 
 function QuiSuisJeHostArena({
   qs,
+  serverOffsetMs = 0,
   onSend,
 }: {
   qs: QuiSuisJePublicState;
+  serverOffsetMs?: number;
   onSend: (msg: ClientMessage) => void;
 }) {
   const orderedPlayers = qs.turnOrder
@@ -1280,6 +1538,13 @@ function QuiSuisJeHostArena({
   const activePlayer = qs.activePlayerId
     ? qs.players.find((p) => p.id === qs.activePlayerId) ?? null
     : null;
+  const turnSecLeft = useLiveCountdownSec(
+    qs.stage === 'PLAYING' ? qs.stageEndsAt : null,
+    serverOffsetMs
+  );
+  const categoryLabel = qs.categoryGroup
+    ? QS_CATEGORY_GROUPS.find((c) => c.id === qs.categoryGroup)?.label ?? qs.categoryGroup
+    : null;
 
   const sortedByScore = [...qs.players].sort((a, b) => b.score - a.score);
   const winners = qs.winnerIds
@@ -1290,13 +1555,31 @@ function QuiSuisJeHostArena({
     <div className="flex-1 flex flex-col gap-6">
       {/* Top Status */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/90 border border-violet-500/35 rounded-2xl px-5 py-3.5">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="text-2xl" aria-hidden="true">
             🎭
           </span>
           <span className="font-display text-lg font-extrabold text-white">
-            Qui Suis-Je ? · Manche {qs.roundNumber}
+            Qui Suis-Je ? · Tour {qs.roundNumber}
+            {qs.maxRounds && qs.maxRounds > 0 ? ` / ${qs.maxRounds}` : ''}
           </span>
+          {categoryLabel && (
+            <span className="px-2.5 py-0.5 rounded-lg bg-violet-500/15 border border-violet-400/35 text-xs font-semibold text-violet-200">
+              {categoryLabel}
+            </span>
+          )}
+          {turnSecLeft !== null && (
+            <span
+              className={`px-2.5 py-0.5 rounded-lg border font-mono text-xs font-extrabold tabular-nums inline-flex items-center gap-1 ${
+                turnSecLeft <= 5
+                  ? 'bg-rose-500/20 border-rose-400/60 text-rose-200 animate-pulse'
+                  : 'bg-amber-400/15 border-amber-400/40 text-amber-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{turnSecLeft} s</span>
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span className="font-mono text-sm font-bold text-violet-300 tabular-nums">
@@ -1566,7 +1849,547 @@ function QuiSuisJeHostArena({
   );
 }
 
-export function PartyHostStage({ roomState, onSend }: PartyHostStageProps) {
+function ImposteurHostArena({
+  imp,
+  serverOffsetMs = 0,
+  onSend,
+}: {
+  imp: ImposteurPublicState;
+  serverOffsetMs?: number;
+  onSend: (msg: ClientMessage) => void;
+}) {
+  const [hostGuess, setHostGuess] = useState('');
+  const alivePlayers = imp.players.filter((p) => p.alive);
+  const ackedCount = alivePlayers.filter((p) => p.roleAcked).length;
+  const activeCluePlayer = imp.activePlayerId
+    ? imp.players.find((p) => p.id === imp.activePlayerId) ?? null
+    : null;
+  const pendingMrWhite = imp.pendingMrWhiteId
+    ? imp.players.find((p) => p.id === imp.pendingMrWhiteId) ?? null
+    : null;
+  const voteSecLeft = useLiveCountdownSec(
+    imp.stage === 'DISCUSSION_VOTE' ? imp.stageEndsAt : null,
+    serverOffsetMs
+  );
+  const sortedScores = [...imp.players].sort((a, b) => b.score - a.score);
+
+  useEffect(() => {
+    setHostGuess('');
+  }, [imp.stage, imp.matchRound]);
+
+  return (
+    <div className="flex-1 flex flex-col gap-6">
+      {/* Top Status */}
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/90 border border-cyan-500/35 rounded-2xl px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-2xl" aria-hidden="true">
+            🕵️‍♂️
+          </span>
+          <span className="font-display text-lg font-extrabold text-white">
+            L’Imposteur · Manche {imp.matchRound} / {imp.roundsToWin}
+          </span>
+          <span className="px-2.5 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-xs font-semibold text-cyan-200">
+            {imp.theme}
+          </span>
+          {voteSecLeft !== null && (
+            <span
+              className={`px-2.5 py-0.5 rounded-lg border font-mono text-xs font-extrabold tabular-nums inline-flex items-center gap-1 ${
+                voteSecLeft <= 10
+                  ? 'bg-rose-500/20 border-rose-400/60 text-rose-200 animate-pulse'
+                  : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{voteSecLeft} s</span>
+            </span>
+          )}
+        </div>
+        <span className="font-mono text-sm font-bold text-cyan-300 tabular-nums">
+          {alivePlayers.length} / {imp.players.length} en jeu · Indices{' '}
+          {imp.clueMode === 'oral' ? 'oraux' : 'écrits'}
+        </span>
+      </div>
+
+      {/* WORD_REVEAL */}
+      {imp.stage === 'WORD_REVEAL' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-10 text-center space-y-6">
+          <div>
+            <p className="text-xs font-mono font-bold text-cyan-400">
+              Distribution secrète des mots · {imp.theme}
+            </p>
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white mt-2">
+              Regardez votre mot en cachette sur votre téléphone !
+            </h1>
+            <p className="text-sm text-slate-300 mt-2 max-w-xl mx-auto">
+              Maintenez le bouclier sur votre téléphone pour mémoriser votre mot secret
+              (ou découvrir que vous êtes Mr. White sans aucun mot).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-w-4xl mx-auto">
+            {imp.players.map((p) => (
+              <div
+                key={p.id}
+                className={`px-3.5 py-3 rounded-2xl border flex items-center gap-2.5 ${
+                  p.roleAcked
+                    ? 'bg-emerald-950/50 border-emerald-500/60 text-white'
+                    : 'bg-slate-950/70 border-slate-800 text-slate-400'
+                }`}
+              >
+                <PlayerAvatar avatar={p.avatar} alt={p.name} size="sm" />
+                <span className="text-xs font-bold truncate flex-1 text-left">
+                  {p.name}
+                </span>
+                {p.roleAcked && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSend({ type: 'imp_start_clues' })}
+            className="min-h-[52px] px-7 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <ArrowRight className="w-5 h-5" />
+            <span>
+              Lancer le tour d’indices ({ackedCount}/{alivePlayers.length} prêts)
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* CLUE_ROUND */}
+      {imp.stage === 'CLUE_ROUND' && (
+        <div className="space-y-5">
+          <div className="bg-slate-900 border border-cyan-500/40 rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="flex items-center gap-4">
+              {activeCluePlayer && (
+                <PlayerAvatar
+                  avatar={activeCluePlayer.avatar}
+                  alt={activeCluePlayer.name}
+                  size="lg"
+                />
+              )}
+              <div className="space-y-1">
+                <p className="text-xs font-mono font-bold text-cyan-300">
+                  Tour d’indices n°{imp.clueRoundNumber} · Mode{' '}
+                  {imp.clueMode === 'oral' ? 'Oral' : 'Écrit sur téléphone'}
+                </p>
+                <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white">
+                  {activeCluePlayer
+                    ? `À ${activeCluePlayer.name} de donner un indice !`
+                    : 'Tour d’indices en cours…'}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-300">
+                  {imp.clueMode === 'oral'
+                    ? 'Le joueur annonce 1 mot ou courte expression à voix haute puis valide.'
+                    : 'Le joueur tape son indice sur son téléphone : il apparaît ci-dessous en direct.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              {activeCluePlayer && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSend({
+                      type: 'imp_submit_clue',
+                      clue:
+                        imp.clueMode === 'oral'
+                          ? '🗣️ Indice donné à l’oral'
+                          : '🗣️ Indice validé à la table',
+                    })
+                  }
+                  className="min-h-[48px] px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Valider / Joueur suivant</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'imp_open_vote' })}
+                className="min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white cursor-pointer"
+              >
+                Ouvrir le vote maintenant
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <h2 className="font-display text-base font-bold text-white">
+              Indices déjà donnés ({imp.clues.length})
+            </h2>
+            {imp.clues.length === 0 ? (
+              <p className="text-sm text-slate-400 py-4 text-center">
+                En attente du premier indice…
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {imp.clues.map((c, i) => (
+                  <div
+                    key={`${c.playerId}-${c.round}-${i}`}
+                    className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-center gap-3"
+                  >
+                    <PlayerAvatar avatar={c.playerAvatar} alt={c.playerName} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-400 truncate">
+                        {c.playerName} · Tour {c.round}
+                      </p>
+                      <p className="font-display text-base font-extrabold text-cyan-300 truncate">
+                        « {c.text} »
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* DISCUSSION_VOTE */}
+      {imp.stage === 'DISCUSSION_VOTE' && (() => {
+        const votedCount = alivePlayers.filter((p) => p.hasVoted).length;
+        const isRunoff = imp.voteRound >= 2 && Boolean(imp.voteRunoffIds?.length);
+        const runoffNames = imp.voteRunoffIds
+          ? alivePlayers.filter((p) => imp.voteRunoffIds?.includes(p.id)).map((p) => p.name)
+          : [];
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/40 text-xs font-mono font-bold text-cyan-300 inline-flex items-center gap-1.5">
+                    <Vote className="w-3.5 h-3.5" />
+                    <span>
+                      {isRunoff ? '2e tour — Ballottage secret' : '1er tour — Bulletin secret'}
+                    </span>
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-slate-200 tabular-nums">
+                    {votedCount} / {alivePlayers.length} votes déposés
+                  </span>
+                </div>
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-white">
+                  {isRunoff ? 'Départage : qui est l’Imposteur ?' : 'Débat & Vote secret !'}
+                </h2>
+                {isRunoff && runoffNames.length > 0 && (
+                  <p className="text-xs font-bold text-cyan-300">
+                    ⚖️ En ballottage : {runoffNames.join(' · ')}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'imp_resolve_vote' })}
+                className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Scale className="w-4 h-4" />
+                <span>Clôturer &amp; dépouiller ({votedCount}/{alivePlayers.length})</span>
+              </button>
+            </div>
+
+            {imp.clues.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {imp.clues.map((c, i) => (
+                  <span
+                    key={`${c.playerId}-${i}`}
+                    className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200"
+                  >
+                    <strong>{c.playerName}</strong> :{' '}
+                    <span className="text-cyan-300 font-bold">« {c.text} »</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {alivePlayers.map((player) => (
+                <div
+                  key={player.id}
+                  className={`rounded-2xl p-4 border flex items-center justify-between gap-3 ${
+                    player.hasVoted
+                      ? 'bg-emerald-950/30 border-emerald-500/45'
+                      : 'bg-slate-950/75 border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <PlayerAvatar avatar={player.avatar} alt={player.name} size="sm" />
+                    <span className="font-bold text-white truncate">{player.name}</span>
+                  </div>
+                  <span
+                    className={`text-xs font-bold px-2.5 py-1 rounded-lg shrink-0 ${
+                      player.hasVoted
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {player.hasVoted ? '✅ A voté' : '⏳ Réfléchit'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* VOTE_REVEAL */}
+      {imp.stage === 'VOTE_REVEAL' && (() => {
+        const breakdown = imp.voteBreakdown ?? [];
+        const summary = imp.voteSummary;
+        const canRunoff = summary?.outcome === 'tie_runoff' && imp.voteRound < 2;
+        const tallyMap = new Map<string, { targetId: string; name: string; count: number }>();
+        for (const entry of breakdown) {
+          const ex = tallyMap.get(entry.targetId);
+          if (ex) ex.count += 1;
+          else tallyMap.set(entry.targetId, { targetId: entry.targetId, name: entry.targetName, count: 1 });
+        }
+        const sortedTallies = Array.from(tallyMap.values()).sort((a, b) => b.count - a.count);
+
+        return (
+          <div className="bg-slate-900 border border-amber-400/45 rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-mono font-bold text-amber-300">
+                  Dépouillement officiel · Tour {imp.voteRound}
+                </p>
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-white mt-1">
+                  {imp.voteResult ?? 'Résultat du scrutin'}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 shrink-0">
+                {canRunoff ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSend({ type: 'imp_continue_after_vote', action: 'runoff' })
+                      }
+                      className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Scale className="w-4 h-4" />
+                      <span>2e tour (ballottage)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSend({ type: 'imp_continue_after_vote', action: 'next_clues' })
+                      }
+                      className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm cursor-pointer"
+                    >
+                      Épargner &amp; tour d’indices suivant
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onSend({ type: 'imp_continue_after_vote' })}
+                    className="min-h-[50px] px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>
+                      {summary?.outcome === 'eliminated'
+                        ? '🔥 Appliquer l’élimination & continuer'
+                        : 'Tour d’indices suivant'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {sortedTallies.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {sortedTallies.map((t) => (
+                  <div
+                    key={t.targetId}
+                    className="rounded-2xl p-4 border bg-slate-950 border-cyan-500/35 flex items-center justify-between gap-3"
+                  >
+                    <span className="font-bold text-white truncate">{t.name}</span>
+                    <span className="font-mono text-sm font-extrabold text-amber-300 tabular-nums">
+                      {t.count} voix
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+              {breakdown.map((entry) => (
+                <div
+                  key={entry.voterId}
+                  className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2"
+                >
+                  <PlayerAvatar avatar={entry.voterAvatar} alt={entry.voterName} size="xs" />
+                  <span className="font-bold text-white truncate">{entry.voterName}</span>
+                  <span className="text-slate-500">→</span>
+                  <span className="font-bold text-cyan-300 truncate">{entry.targetName}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MR_WHITE_GUESS */}
+      {imp.stage === 'MR_WHITE_GUESS' && (
+        <div className="bg-slate-900 border border-rose-500/60 rounded-3xl p-8 sm:p-12 text-center space-y-5">
+          <div className="text-6xl" aria-hidden="true">
+            ❓
+          </div>
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white">
+            Dernière chance de Mr. White !
+          </h1>
+          <p className="text-base text-rose-200 max-w-xl mx-auto">
+            {pendingMrWhite
+              ? `${pendingMrWhite.name} vient d’être démasqué(e) comme Mr. White ! S’il/elle trouve le mot exact du village sur son téléphone, il/elle vole la victoire (+4 pts) !`
+              : 'Mr. White tente de deviner le mot du village…'}
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const g = hostGuess.trim();
+              if (!g) return;
+              onSend({ type: 'imp_mr_white_guess', guess: g });
+              setHostGuess('');
+            }}
+            className="max-w-md mx-auto flex gap-2 pt-2"
+          >
+            <input
+              type="text"
+              maxLength={50}
+              value={hostGuess}
+              onChange={(e) => setHostGuess(e.target.value)}
+              placeholder="Saisie secours animateur (si besoin)…"
+              className="flex-1 h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!hostGuess.trim()}
+              className="px-4 h-11 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
+            >
+              Valider
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* PODIUM */}
+      {imp.stage === 'PODIUM' && (
+        <div className="bg-slate-900 border border-cyan-400/50 rounded-3xl p-6 sm:p-10 text-center space-y-6">
+          <div className="flex justify-center">
+            <div className="w-16 h-16 rounded-2xl bg-cyan-500/20 text-cyan-300 flex items-center justify-center">
+              <Crown className="w-9 h-9" />
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs font-mono font-bold text-cyan-300">
+              Révélation · Manche {imp.matchRound} / {imp.roundsToWin}
+            </p>
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white mt-2">
+              {imp.winnerSide === 'civils'
+                ? '🍺 Victoire des Civils !'
+                : imp.winnerSide === 'mr_white'
+                  ? '❓ Hold-up de Mr. White !'
+                  : '🕵️‍♂️ Victoire des Imposteurs !'}
+            </h1>
+            {imp.winReason && (
+              <p className="text-base text-slate-300 mt-2">{imp.winReason}</p>
+            )}
+            {imp.mrWhiteGuessResult && (
+              <p className="text-sm font-bold text-rose-300 mt-1">{imp.mrWhiteGuessResult}</p>
+            )}
+          </div>
+
+          {(imp.villageWordOnPodium || imp.imposteurWordOnPodium) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl mx-auto">
+              <div className="p-4 rounded-2xl bg-emerald-950/45 border border-emerald-500/50">
+                <p className="text-xs font-bold text-emerald-300">Mot des Civils 🍺</p>
+                <p className="font-display text-2xl font-extrabold text-white mt-1">
+                  {imp.villageWordOnPodium ?? '—'}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-cyan-950/45 border border-cyan-500/50">
+                <p className="text-xs font-bold text-cyan-300">Mot de l’Imposteur 🕵️‍♂️</p>
+                <p className="font-display text-2xl font-extrabold text-white mt-1">
+                  {imp.imposteurWordOnPodium ?? '—'}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-w-4xl mx-auto text-left">
+            {sortedScores.map((p) => {
+              const roleMeta = p.revealedRole ? IMPOSTEUR_ROLES_META[p.revealedRole] : null;
+              return (
+                <div
+                  key={p.id}
+                  className="rounded-2xl p-4 border bg-slate-950/80 border-slate-800 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <PlayerAvatar avatar={p.avatar} alt={p.name} size="sm" />
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">
+                        {p.name} {!p.alive ? '💀' : ''}
+                      </p>
+                      <p className="text-xs text-cyan-300 font-semibold truncate">
+                        {roleMeta ? `${roleMeta.emoji} ${roleMeta.name}` : '—'}
+                        {p.revealedWord ? ` · « ${p.revealedWord} »` : ' · Aucun mot'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-mono text-sm font-extrabold text-amber-300 tabular-nums shrink-0">
+                    {p.score} pts
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            {imp.matchRound < imp.roundsToWin && (
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'imp_next_match_round' })}
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <ArrowRight className="w-4 h-4" />
+                <span>
+                  Manche suivante ({imp.matchRound + 1}/{imp.roundsToWin})
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'start_game' })}
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Rejouer L’Imposteur</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'restart_game' })}
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
+            >
+              Changer de jeu au salon
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PartyHostStage({
+  roomState,
+  serverOffsetMs = 0,
+  muted = false,
+  onSend,
+}: PartyHostStageProps) {
   const party = roomState.partyState;
   if (!party) {
     return (
@@ -1578,15 +2401,49 @@ export function PartyHostStage({ roomState, onSend }: PartyHostStageProps) {
   }
 
   if (party.game === 'mouton') {
-    return <MoutonHostArena roomState={roomState} m={party.mouton} onSend={onSend} />;
+    return (
+      <MoutonHostArena
+        roomState={roomState}
+        m={party.mouton}
+        serverOffsetMs={serverOffsetMs}
+        onSend={onSend}
+      />
+    );
   }
   if (party.game === 'codenames') {
     return (
-      <CodenamesHostArena roomState={roomState} cn={party.codenames} onSend={onSend} />
+      <CodenamesHostArena
+        roomState={roomState}
+        cn={party.codenames}
+        serverOffsetMs={serverOffsetMs}
+        onSend={onSend}
+      />
     );
   }
   if (party.game === 'qui_suis_je') {
-    return <QuiSuisJeHostArena qs={party.quiSuisJe} onSend={onSend} />;
+    return (
+      <QuiSuisJeHostArena
+        qs={party.quiSuisJe}
+        serverOffsetMs={serverOffsetMs}
+        onSend={onSend}
+      />
+    );
   }
-  return <LoupGarouHostArena lg={party.loupGarou} onSend={onSend} />;
+  if (party.game === 'imposteur') {
+    return (
+      <ImposteurHostArena
+        imp={party.imposteur}
+        serverOffsetMs={serverOffsetMs}
+        onSend={onSend}
+      />
+    );
+  }
+  return (
+    <LoupGarouHostArena
+      lg={party.loupGarou}
+      serverOffsetMs={serverOffsetMs}
+      muted={muted}
+      onSend={onSend}
+    />
+  );
 }

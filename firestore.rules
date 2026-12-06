@@ -86,7 +86,8 @@ service cloud.firestore {
           'doublePointsLastRound',
           'autoAdvance',
           'revealDurationSec',
-          'showIntermediateLeaderboard'
+          'showIntermediateLeaderboard',
+          'partyConfig'
         ])
         && s.categories is list
         && s.categories.size() >= 0
@@ -121,7 +122,8 @@ service cloud.firestore {
         && s.revealDurationSec is int
         && s.revealDurationSec >= 3
         && s.revealDurationSec <= 15
-        && s.showIntermediateLeaderboard is bool;
+        && s.showIntermediateLeaderboard is bool
+        && (!('partyConfig' in s) || s.partyConfig == null || s.partyConfig is map);
     }
 
     function isValidRoom(data, roomCode) {
@@ -175,7 +177,7 @@ service cloud.firestore {
         && data.roomCode == roomCode
         && isValidRoomCode(data.roomCode)
         && isValidId(data.hostUid)
-        && (!('activeGame' in data) || (data.activeGame is string && data.activeGame.size() <= 20 && data.activeGame in ['quiz', 'mouton', 'codenames', 'loup_garou', 'qui_suis_je']))
+        && (!('activeGame' in data) || (data.activeGame is string && data.activeGame.size() <= 20 && data.activeGame in ['quiz', 'mouton', 'codenames', 'loup_garou', 'qui_suis_je', 'imposteur']))
         && data.phase is string
         && data.phase.size() <= 24
         && data.phase in [
@@ -221,7 +223,7 @@ service cloud.firestore {
           && data.partyState.keys().hasAll(['game'])
           && data.partyState.game is string
           && data.partyState.game.size() <= 20
-          && data.partyState.game in ['mouton', 'codenames', 'loup_garou', 'qui_suis_je']
+          && data.partyState.game in ['mouton', 'codenames', 'loup_garou', 'qui_suis_je', 'imposteur']
           && (
             data.partyState.game != 'codenames'
             || !('codenames' in data.partyState)
@@ -241,7 +243,7 @@ service cloud.firestore {
 
     function isValidHostSecret(data, roomCode) {
       return data.keys().hasAll(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'updatedAt'])
-        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'lgSecrets', 'qsSecrets', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'lgSecrets', 'qsSecrets', 'impSecrets', 'updatedAt'])
         && data.roomCode == roomCode
         && isValidRoomCode(data.roomCode)
         && isValidId(data.hostUid)
@@ -256,6 +258,7 @@ service cloud.firestore {
         && (data.specialSchedule.size() == 0 || data.specialSchedule[0] is string)
         && (!('lgSecrets' in data) || data.lgSecrets == null || data.lgSecrets is map)
         && (!('qsSecrets' in data) || data.qsSecrets == null || data.qsSecrets is map)
+        && (!('impSecrets' in data) || data.impSecrets == null || data.impSecrets is map)
         && data.updatedAt is timestamp;
     }
 
@@ -341,6 +344,7 @@ service cloud.firestore {
           'lgPeekInfo',
           'lgLoverName',
           'lgWitchVictimName',
+          'lgWitchVictimIsSelf',
           'lgRoleAcked',
           'lgNightTargetId',
           'lgNightTarget2Id',
@@ -348,6 +352,7 @@ service cloud.firestore {
           'lgActionNonce',
           'lgWolfDraftTargetId',
           'lgWolfSignal',
+          'lgWolfDraftNote',
           'lgWolfProposeNonce',
           'lgWolfProposals',
           'lgWolfConsensus',
@@ -356,6 +361,15 @@ service cloud.firestore {
           'qsFoundWords',
           'qsActionType',
           'qsActionNonce',
+          'impSecretWord',
+          'impSecretRoleHint',
+          'impMyVoteTargetId',
+          'impRoleAcked',
+          'impClueText',
+          'impVoteTargetId',
+          'impMrWhiteGuess',
+          'impActionType',
+          'impActionNonce',
           'connected',
           'createdAt',
           'updatedAt'
@@ -406,11 +420,12 @@ service cloud.firestore {
         && (!('cnGuessIndex' in data) || data.cnGuessIndex == null || (data.cnGuessIndex is int && data.cnGuessIndex >= 0 && data.cnGuessIndex <= 24))
         && (!('cnActionNonce' in data) || data.cnActionNonce == null || data.cnActionNonce is number)
         && (!('cnActionType' in data) || data.cnActionType == null || (data.cnActionType is string && data.cnActionType.size() <= 16 && data.cnActionType in ['clue', 'guess', 'end_turn']))
-        && (!('lgSecretRole' in data) || data.lgSecretRole == null || (data.lgSecretRole is string && data.lgSecretRole.size() <= 20 && data.lgSecretRole in ['loup', 'voyante', 'sorciere', 'chasseur', 'cupidon', 'villageois']))
+        && (!('lgSecretRole' in data) || data.lgSecretRole == null || (data.lgSecretRole is string && data.lgSecretRole.size() <= 20 && data.lgSecretRole in ['loup', 'voyante', 'sorciere', 'chasseur', 'cupidon', 'salvateur', 'corbeau', 'ancien', 'petite_fille', 'villageois']))
         && (!('lgWolfAllies' in data) || data.lgWolfAllies == null || (data.lgWolfAllies is list && data.lgWolfAllies.size() <= 6 && (data.lgWolfAllies.size() == 0 || (data.lgWolfAllies[0] is string && data.lgWolfAllies[0].size() <= 24))))
-        && (!('lgPeekInfo' in data) || data.lgPeekInfo == null || (data.lgPeekInfo is string && data.lgPeekInfo.size() <= 160))
+        && (!('lgPeekInfo' in data) || data.lgPeekInfo == null || (data.lgPeekInfo is string && data.lgPeekInfo.size() <= 240))
         && (!('lgLoverName' in data) || data.lgLoverName == null || (data.lgLoverName is string && data.lgLoverName.size() <= 30))
         && (!('lgWitchVictimName' in data) || data.lgWitchVictimName == null || (data.lgWitchVictimName is string && data.lgWitchVictimName.size() <= 30))
+        && (!('lgWitchVictimIsSelf' in data) || data.lgWitchVictimIsSelf == null || data.lgWitchVictimIsSelf is bool)
         && (!('lgRoleAcked' in data) || data.lgRoleAcked == null || data.lgRoleAcked is bool)
         && (!('lgNightTargetId' in data) || data.lgNightTargetId == null || (data.lgNightTargetId is string && data.lgNightTargetId.size() <= 128))
         && (!('lgNightTarget2Id' in data) || data.lgNightTarget2Id == null || (data.lgNightTarget2Id is string && data.lgNightTarget2Id.size() <= 128))
@@ -418,6 +433,7 @@ service cloud.firestore {
         && (!('lgActionNonce' in data) || data.lgActionNonce == null || data.lgActionNonce is number)
         && (!('lgWolfDraftTargetId' in data) || data.lgWolfDraftTargetId == null || (data.lgWolfDraftTargetId is string && data.lgWolfDraftTargetId.size() <= 128))
         && (!('lgWolfSignal' in data) || data.lgWolfSignal == null || (data.lgWolfSignal is string && data.lgWolfSignal.size() <= 16 && data.lgWolfSignal in ['target', 'ok', 'risky', 'switch']))
+        && (!('lgWolfDraftNote' in data) || data.lgWolfDraftNote == null || (data.lgWolfDraftNote is string && data.lgWolfDraftNote.size() <= 60))
         && (!('lgWolfProposeNonce' in data) || data.lgWolfProposeNonce == null || data.lgWolfProposeNonce is number)
         && (!('lgWolfProposals' in data) || data.lgWolfProposals == null || (data.lgWolfProposals is list && data.lgWolfProposals.size() <= 6 && (data.lgWolfProposals.size() == 0 || data.lgWolfProposals[0] is map)))
         && (!('lgWolfConsensus' in data) || data.lgWolfConsensus == null || data.lgWolfConsensus is map)
@@ -426,6 +442,15 @@ service cloud.firestore {
         && (!('qsFoundWords' in data) || data.qsFoundWords == null || (data.qsFoundWords is list && data.qsFoundWords.size() <= 50 && (data.qsFoundWords.size() == 0 || (data.qsFoundWords[0] is string && data.qsFoundWords[0].size() <= 80))))
         && (!('qsActionType' in data) || data.qsActionType == null || (data.qsActionType is string && data.qsActionType.size() <= 20 && data.qsActionType in ['next_turn']))
         && (!('qsActionNonce' in data) || data.qsActionNonce == null || data.qsActionNonce is number)
+        && (!('impSecretWord' in data) || data.impSecretWord == null || (data.impSecretWord is string && data.impSecretWord.size() <= 80))
+        && (!('impSecretRoleHint' in data) || data.impSecretRoleHint == null || (data.impSecretRoleHint is string && data.impSecretRoleHint.size() <= 20 && data.impSecretRoleHint in ['civil', 'imposteur', 'mr_white', 'unknown']))
+        && (!('impMyVoteTargetId' in data) || data.impMyVoteTargetId == null || (data.impMyVoteTargetId is string && data.impMyVoteTargetId.size() <= 128))
+        && (!('impRoleAcked' in data) || data.impRoleAcked == null || data.impRoleAcked is bool)
+        && (!('impClueText' in data) || data.impClueText == null || (data.impClueText is string && data.impClueText.size() <= 80))
+        && (!('impVoteTargetId' in data) || data.impVoteTargetId == null || (data.impVoteTargetId is string && data.impVoteTargetId.size() <= 128))
+        && (!('impMrWhiteGuess' in data) || data.impMrWhiteGuess == null || (data.impMrWhiteGuess is string && data.impMrWhiteGuess.size() <= 80))
+        && (!('impActionType' in data) || data.impActionType == null || (data.impActionType is string && data.impActionType.size() <= 20 && data.impActionType in ['clue', 'vote', 'mr_white_guess']))
+        && (!('impActionNonce' in data) || data.impActionNonce == null || data.impActionNonce is number)
         && data.connected is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -575,6 +600,7 @@ service cloud.firestore {
             'specialSchedule',
             'lgSecrets',
             'qsSecrets',
+            'impSecrets',
             'updatedAt'
           ]);
 
@@ -699,6 +725,7 @@ service cloud.firestore {
                 'lgPeekInfo',
                 'lgLoverName',
                 'lgWitchVictimName',
+                'lgWitchVictimIsSelf',
                 'lgRoleAcked',
                 'lgNightTargetId',
                 'lgNightTarget2Id',
@@ -706,6 +733,7 @@ service cloud.firestore {
                 'lgActionNonce',
                 'lgWolfDraftTargetId',
                 'lgWolfSignal',
+                'lgWolfDraftNote',
                 'lgWolfProposeNonce',
                 'lgWolfProposals',
                 'lgWolfConsensus',
@@ -714,6 +742,15 @@ service cloud.firestore {
                 'qsFoundWords',
                 'qsActionType',
                 'qsActionNonce',
+                'impSecretWord',
+                'impSecretRoleHint',
+                'impMyVoteTargetId',
+                'impRoleAcked',
+                'impClueText',
+                'impVoteTargetId',
+                'impMrWhiteGuess',
+                'impActionType',
+                'impActionNonce',
                 'connected',
                 'updatedAt'
               ])
@@ -815,6 +852,7 @@ service cloud.firestore {
                 'lgActionNonce',
                 'lgWolfDraftTargetId',
                 'lgWolfSignal',
+                'lgWolfDraftNote',
                 'lgWolfProposeNonce',
                 'updatedAt'
               ])
@@ -827,6 +865,22 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'qsActionType',
                 'qsActionNonce',
+                'updatedAt'
+              ])
+            )
+            // Tier 2J: Player dispatches L'Imposteur role ack, clue, vote, or Mr. White guess from their phone
+            || (
+              playerId == request.auth.uid
+              && roomDoc(roomCode).data.phase == 'PARTY_ACTIVE'
+              && roomDoc(roomCode).data.activeGame == 'imposteur'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'impRoleAcked',
+                'impClueText',
+                'impVoteTargetId',
+                'impMyVoteTargetId',
+                'impMrWhiteGuess',
+                'impActionType',
+                'impActionNonce',
                 'updatedAt'
               ])
             )

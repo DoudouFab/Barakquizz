@@ -21,7 +21,13 @@ export type CategoryId =
   | 'harry_potter'
   | 'custom';
 
-export type PartyGameId = 'quiz' | 'mouton' | 'codenames' | 'loup_garou' | 'qui_suis_je';
+export type PartyGameId =
+  | 'quiz'
+  | 'mouton'
+  | 'codenames'
+  | 'loup_garou'
+  | 'qui_suis_je'
+  | 'imposteur';
 
 export interface CategoryMeta {
   id: CategoryId;
@@ -150,6 +156,56 @@ export const TEAMS_META: TeamMeta[] = [
 
 export type ReadyMode = 'off' | 'before_game' | 'every_question';
 
+export interface PartyConfig {
+  // Mouton Mouton
+  moutonRounds: number;
+  moutonTargetScore: number;
+  moutonTimerSec: number;
+  moutonBlackSheepEnabled: boolean;
+  moutonBlackSheepPenalty: 0 | -1;
+  moutonTheme: string;
+  // Code Name
+  codenamesTurnTimerSec: number;
+  codenamesAllowZeroClue: boolean;
+  codenamesBonusGuess: boolean;
+  codenamesAssassinMode: 'instant_loss' | 'penalty_2';
+  // Loup-Garou
+  lgRoles: {
+    voyante: boolean;
+    sorciere: boolean;
+    chasseur: boolean;
+    cupidon: boolean;
+    salvateur?: boolean;
+    corbeau?: boolean;
+    ancien?: boolean;
+    petite_fille?: boolean;
+  };
+  lgWolfCount: number; // 0 = auto
+  lgVoteSystem: 'secret_runoff' | 'secret_direct' | 'public_live';
+  lgRevealRoleOnDeath: boolean;
+  lgWitchCanSelfHeal: boolean;
+  lgPhaseTimerSec: number;
+  lgRitualEnabled?: boolean;
+  lgCloseCountdownSec?: number;
+  lgCloseWaitSec?: number;
+  lgRecloseWaitSec?: number;
+  lgReopenBetweenRoles?: boolean;
+  // Qui Suis-Je ?
+  qsTargetScore: number;
+  qsCategory: string;
+  qsTurnTimerSec: number;
+  qsAllowSelfNextTurn: boolean;
+  qsMaxRounds: number;
+  // L'Imposteur
+  imposteurCount: number; // 0 = auto
+  imposteurMrWhite: boolean;
+  imposteurKnowsRole: boolean;
+  imposteurClueMode: 'oral' | 'written';
+  imposteurTheme: string;
+  imposteurRoundsToWin: number;
+  imposteurVoteTimerSec: number;
+}
+
 export interface RoomSettings {
   categories: CategoryId[];
   difficulty: DifficultyFilter;
@@ -170,6 +226,7 @@ export interface RoomSettings {
   autoAdvance: boolean;
   revealDurationSec: number;
   showIntermediateLeaderboard: boolean;
+  partyConfig?: PartyConfig;
 }
 
 export interface Player {
@@ -267,6 +324,7 @@ export interface CodenamesPublicState {
   cards: CodenamesCardPublic[];
   fullColorsOnPodium: CodenamesCardColor[] | null;
   logs: CodenamesLogEntry[];
+  stageEndsAt?: number | null;
 }
 
 export type LoupGarouRoleId =
@@ -275,6 +333,10 @@ export type LoupGarouRoleId =
   | 'sorciere'
   | 'chasseur'
   | 'cupidon'
+  | 'salvateur'
+  | 'corbeau'
+  | 'ancien'
+  | 'petite_fille'
   | 'villageois';
 
 export type LgWolfSignal = 'target' | 'ok' | 'risky' | 'switch';
@@ -286,6 +348,7 @@ export interface LgWolfProposal {
   targetId: string | null;
   targetName: string | null;
   signal: LgWolfSignal | null;
+  note?: string | null;
   locked: boolean;
 }
 
@@ -300,14 +363,38 @@ export interface LgDayVoteBreakdownEntry {
 export type LoupGarouStage =
   | 'ROLE_REVEAL'
   | 'NIGHT_CUPIDON'
+  | 'NIGHT_SALVATEUR'
   | 'NIGHT_VOYANTE'
   | 'NIGHT_LOUPS'
   | 'NIGHT_SORCIERE'
+  | 'NIGHT_CORBEAU'
   | 'DAWN'
   | 'DAY_VOTE'
   | 'DAY_VOTE_REVEAL'
   | 'HUNTER_SHOT'
   | 'PODIUM';
+
+export type LgRitualBeat =
+  | 'PREP_CLOSE'
+  | 'EYES_CLOSED'
+  | 'ROLE_ACTIVE'
+  | 'RECLOSING_WAIT'
+  | 'INTERMISSION_REOPEN'
+  | 'DAWN_COUNTDOWN'
+  | 'DAWN_AWAKE';
+
+export type LgAudioCue = 'none' | 'bip_close' | 'bip_wake' | 'bip_reclose' | 'heavy_music';
+
+export interface LgRitualState {
+  beat: LgRitualBeat;
+  endsAt: number | null;
+  pendingTargetStage: LoupGarouStage | 'RESOLVE_DAWN';
+  announcementTitle: string;
+  announcementBody: string;
+  ouftiStoryLine: string;
+  audioCue: LgAudioCue;
+  cueSeq: number;
+}
 
 export interface LoupGarouPublicPlayer {
   id: string;
@@ -331,8 +418,15 @@ export interface LoupGarouPublicState {
     sorciere: boolean;
     chasseur: boolean;
     cupidon: boolean;
+    salvateur?: boolean;
+    corbeau?: boolean;
+    ancien?: boolean;
+    petite_fille?: boolean;
   };
   dawnEvents: string[];
+  storyBanner?: string | null;
+  corbeauPenaltyPlayerId?: string | null;
+  ritual?: LgRitualState | null;
   dayVoteResult: string | null;
   dayVoteRound?: number;
   dayVoteRunoffIds?: string[] | null;
@@ -348,6 +442,8 @@ export interface LoupGarouPublicState {
   winnerSide: 'village' | 'loups' | 'amoureux' | 'egalite' | null;
   winReason: string | null;
   stageEndsAt: number | null;
+  voteSystem?: 'secret_runoff' | 'secret_direct' | 'public_live';
+  revealRoleOnDeath?: boolean;
 }
 
 export interface QuiSuisJePlayerSummary {
@@ -389,6 +485,11 @@ export interface QuiSuisJePublicState {
   stage: 'PLAYING' | 'PODIUM';
   roundNumber: number;
   targetScore: number;
+  maxRounds?: number;
+  categoryGroup?: string;
+  turnTimerSec?: number;
+  stageEndsAt?: number | null;
+  allowSelfNextTurn?: boolean;
   turnOrder: string[];
   activePlayerId: string | null;
   players: QuiSuisJePlayerSummary[];
@@ -398,11 +499,84 @@ export interface QuiSuisJePublicState {
   podiumReveals?: QuiSuisJeRevealEntry[];
 }
 
+// =========================================================================
+// L'IMPOSTEUR (Undercover / Mr. White)
+// =========================================================================
+
+export type ImposteurRoleId = 'civil' | 'imposteur' | 'mr_white';
+
+export type ImposteurStage =
+  | 'WORD_REVEAL'
+  | 'CLUE_ROUND'
+  | 'DISCUSSION_VOTE'
+  | 'VOTE_REVEAL'
+  | 'MR_WHITE_GUESS'
+  | 'PODIUM';
+
+export interface ImposteurClueEntry {
+  playerId: string;
+  playerName: string;
+  playerAvatar: string;
+  text: string;
+  round: number;
+}
+
+export interface ImposteurVoteBreakdownEntry {
+  voterId: string;
+  voterName: string;
+  voterAvatar: string;
+  targetId: string | 'skip';
+  targetName: string;
+}
+
+export interface ImposteurPublicPlayer {
+  id: string;
+  name: string;
+  avatar: string;
+  alive: boolean;
+  score: number;
+  roleAcked: boolean;
+  hasVoted: boolean;
+  deathCause: string | null;
+  revealedRole: ImposteurRoleId | null;
+  revealedWord: string | null;
+}
+
+export interface ImposteurPublicState {
+  stage: ImposteurStage;
+  matchRound: number;
+  roundsToWin: number;
+  clueRoundNumber: number;
+  clueMode: 'oral' | 'written';
+  theme: string;
+  turnOrder: string[];
+  activePlayerId: string | null;
+  clues: ImposteurClueEntry[];
+  players: ImposteurPublicPlayer[];
+  voteRound: number;
+  voteRunoffIds: string[] | null;
+  voteBreakdown: ImposteurVoteBreakdownEntry[] | null;
+  voteResult: string | null;
+  voteSummary: {
+    outcome: 'eliminated' | 'tie_runoff' | 'spared';
+    eliminatedName?: string | null;
+    tiedNames?: string[];
+  } | null;
+  pendingMrWhiteId: string | null;
+  mrWhiteGuessResult: string | null;
+  villageWordOnPodium: string | null;
+  imposteurWordOnPodium: string | null;
+  winnerSide: 'civils' | 'imposteurs' | 'mr_white' | null;
+  winReason: string | null;
+  stageEndsAt: number | null;
+}
+
 export type PartyPublicState =
   | { game: 'mouton'; mouton: MoutonPublicState }
   | { game: 'codenames'; codenames: CodenamesPublicState }
   | { game: 'loup_garou'; loupGarou: LoupGarouPublicState }
-  | { game: 'qui_suis_je'; quiSuisJe: QuiSuisJePublicState };
+  | { game: 'qui_suis_je'; quiSuisJe: QuiSuisJePublicState }
+  | { game: 'imposteur'; imposteur: ImposteurPublicState };
 
 export interface PartyPrivateView {
   moutonMyAnswer?: string | null;
@@ -414,10 +588,14 @@ export interface PartyPrivateView {
   lgPeekInfo?: string | null;
   lgLoverName?: string | null;
   lgWitchVictimName?: string | null;
+  lgWitchVictimIsSelf?: boolean;
   lgMyNightDone?: boolean;
   lgMyDayVoteTargetId?: string | 'skip' | null;
   quiSuisJeOthers?: QuiSuisJeVisibleOther[];
   quiSuisJeMyFoundWords?: string[];
+  impMyWord?: string | null;
+  impMyRoleHint?: ImposteurRoleId | 'unknown' | null;
+  impMyVoteTargetId?: string | 'skip' | null;
 }
 
 export interface ReactionEvent {
@@ -668,7 +846,16 @@ export type ClientMessage =
       options?: {
         rounds?: number;
         qsTargetScore?: number;
-        lgRoles?: { voyante: boolean; sorciere: boolean; chasseur: boolean; cupidon: boolean };
+        lgRoles?: {
+          voyante: boolean;
+          sorciere: boolean;
+          chasseur: boolean;
+          cupidon: boolean;
+          salvateur?: boolean;
+          corbeau?: boolean;
+          ancien?: boolean;
+          petite_fille?: boolean;
+        };
       };
     }
   | { type: 'submit_answer'; questionIndex: number; answerIndex: 0 | 1 | 2 | 3 }
@@ -702,11 +889,12 @@ export type ClientMessage =
   // --- Loup-Garou ---
   | { type: 'lg_ack_role' }
   | { type: 'lg_start_night' }
+  | { type: 'lg_ritual_advance' }
   | { type: 'lg_night_action'; targetId: string; target2Id?: string }
   | { type: 'lg_witch_action'; action: 'save' | 'poison' | 'skip'; poisonTargetId?: string }
   | { type: 'lg_force_next_night' }
   | { type: 'lg_advance_dawn' }
-  | { type: 'lg_wolf_propose'; targetId: string | null; signal?: LgWolfSignal }
+  | { type: 'lg_wolf_propose'; targetId: string | null; signal?: LgWolfSignal; note?: string }
   | { type: 'lg_day_vote'; targetId: string | 'skip' }
   | { type: 'lg_resolve_day_vote' }
   | { type: 'lg_continue_after_vote'; action?: 'runoff' | 'night' | 'spare' }
@@ -716,7 +904,17 @@ export type ClientMessage =
   | { type: 'qs_set_turn'; playerId: string }
   | { type: 'qs_mark_found'; playerId: string }
   | { type: 'qs_reroll_character'; playerId: string }
-  | { type: 'qs_finish_game' };
+  | { type: 'qs_finish_game' }
+  // --- L'Imposteur ---
+  | { type: 'imp_ack_role' }
+  | { type: 'imp_start_clues' }
+  | { type: 'imp_submit_clue'; clue?: string }
+  | { type: 'imp_open_vote' }
+  | { type: 'imp_vote'; targetId: string | 'skip' }
+  | { type: 'imp_resolve_vote' }
+  | { type: 'imp_continue_after_vote'; action?: 'runoff' | 'next_clues' | 'spare' }
+  | { type: 'imp_mr_white_guess'; guess: string }
+  | { type: 'imp_next_match_round' };
 
 export type ServerMessage =
   | {

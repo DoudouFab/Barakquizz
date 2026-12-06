@@ -40,12 +40,13 @@
             "mouton",
             "codenames",
             "loup_garou",
-            "qui_suis_je"
+            "qui_suis_je",
+            "imposteur"
           ]
         },
         "partyState": {
           "type": "object",
-          "description": "Public state for Mouton Mouton, Code Name, Loup-Garou, or Qui Suis-Je without secret keys"
+          "description": "Public state for Mouton Mouton, Code Name, Loup-Garou, Qui Suis-Je, or L'Imposteur without secret keys"
         },
         "closed": {
           "type": "boolean",
@@ -53,7 +54,7 @@
         },
         "settings": {
           "type": "object",
-          "description": "Room game settings (categories, difficulty, timer, modes)"
+          "description": "Room game settings (categories, difficulty, timer, quiz modes, and Kahoot-style partyConfig variables)"
         },
         "customQuestionsCount": {
           "type": "integer",
@@ -194,6 +195,10 @@
         "qsSecrets": {
           "type": "object",
           "description": "Host-private Qui Suis-Je character assignments and remaining deck"
+        },
+        "impSecrets": {
+          "type": "object",
+          "description": "Host-private L'Imposteur secret words, roles, votes, and used word pairs"
         },
         "updatedAt": {
           "type": "string",
@@ -376,7 +381,8 @@
           "type": "string"
         },
         "lgSecretRole": {
-          "type": "string"
+          "type": "string",
+          "description": "Secret Loup-Garou Oufti role ID"
         },
         "lgWolfAllies": {
           "type": "array"
@@ -389,6 +395,9 @@
         },
         "lgWitchVictimName": {
           "type": "string"
+        },
+        "lgWitchVictimIsSelf": {
+          "type": "boolean"
         },
         "lgRoleAcked": {
           "type": "boolean"
@@ -410,6 +419,10 @@
         },
         "lgWolfSignal": {
           "type": "string"
+        },
+        "lgWolfDraftNote": {
+          "type": "string",
+          "description": "Short encrypted/silent whisper note shared only among fellow wolves during night concertation"
         },
         "lgWolfProposeNonce": {
           "type": "number"
@@ -438,6 +451,36 @@
           "type": "string"
         },
         "qsActionNonce": {
+          "type": "number"
+        },
+        "impSecretWord": {
+          "type": "string",
+          "description": "Secret word assigned to this player for L'Imposteur (null for Mr. White)"
+        },
+        "impSecretRoleHint": {
+          "type": "string",
+          "description": "Optional role hint revealed to this player if imposteurKnowsRole is enabled"
+        },
+        "impMyVoteTargetId": {
+          "type": "string",
+          "description": "Player's own secret vote target in L'Imposteur"
+        },
+        "impRoleAcked": {
+          "type": "boolean"
+        },
+        "impClueText": {
+          "type": "string"
+        },
+        "impVoteTargetId": {
+          "type": "string"
+        },
+        "impMrWhiteGuess": {
+          "type": "string"
+        },
+        "impActionType": {
+          "type": "string"
+        },
+        "impActionNonce": {
           "type": "number"
         },
         "connected": {

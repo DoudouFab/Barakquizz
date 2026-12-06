@@ -142,6 +142,42 @@ class SoundEngine {
     this.playTone(138.59, 0.30, 'triangle', 0.09, 0.68, 130.81);
     this.playTone(130.81, 0.92, 'triangle', 0.10, 1.02, 106.0);
   }
+
+  /** Bip 1 : tout le monde ferme les yeux (double bip grave enveloppant) */
+  public playNightBipClose() {
+    this.playTone(392.0, 0.22, 'sine', 0.16, 0.0);
+    this.playTone(293.66, 0.42, 'sine', 0.18, 0.24);
+    this.playTone(146.83, 0.55, 'triangle', 0.09, 0.24, undefined, 900);
+  }
+
+  /** Bip 2 : éveil ciblé d'un rôle nocturne */
+  public playNightBipWake() {
+    this.playTone(587.33, 0.14, 'triangle', 0.16, 0.0);
+    this.playTone(880.0, 0.32, 'sine', 0.17, 0.14);
+  }
+
+  /** Bip 3 : fin de tour / réouverture ou transition */
+  public playNightBipReclose() {
+    this.playTone(523.25, 0.11, 'triangle', 0.15, 0.0);
+    this.playTone(659.25, 0.11, 'triangle', 0.15, 0.13);
+    this.playTone(783.99, 0.28, 'triangle', 0.17, 0.26);
+  }
+
+  /** Gros bip / musique de réveil ou de reprise de la nuit Oufti */
+  public playNightHeavyCueMusic() {
+    const notes = [
+      { freq: 392.0, dur: 0.14, delay: 0.0 },
+      { freq: 493.88, dur: 0.14, delay: 0.13 },
+      { freq: 587.33, dur: 0.16, delay: 0.26 },
+      { freq: 783.99, dur: 0.52, delay: 0.41 },
+    ];
+    notes.forEach((n) => {
+      this.playTone(n.freq, n.dur, 'triangle', 0.18, n.delay);
+      this.playTone(n.freq * 0.5, n.dur, 'sine', 0.10, n.delay);
+    });
+    this.playTone(987.77, 0.52, 'sine', 0.09, 0.41);
+  }
 }
 
 export const soundEngine = new SoundEngine();
+

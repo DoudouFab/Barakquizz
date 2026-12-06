@@ -15,6 +15,10 @@ const LG_ROLE_ORDER: LoupGarouRoleId[] = [
   'sorciere',
   'chasseur',
   'cupidon',
+  'salvateur',
+  'corbeau',
+  'ancien',
+  'petite_fille',
   'villageois',
 ];
 
@@ -83,8 +87,8 @@ export function ModeRulesModal({
           </button>
         </div>
 
-        {/* 5 Game Rule Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
+        {/* 6 Game Rule Tabs */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
           {PARTY_GAMES_META.map((g) => {
             const isActive = g.id === activeTab;
             return (
@@ -233,11 +237,10 @@ export function ModeRulesModal({
               <section className="bg-indigo-950/40 border border-indigo-400/50 rounded-2xl p-4 space-y-2">
                 <div className="flex items-center gap-2 text-indigo-300 font-display text-base font-bold">
                   <Eye className="w-4 h-4 shrink-0" />
-                  <span>Règle spéciale : Yeux ouverts, Carnet secret &amp; Concertation des loups</span>
+                  <span>Rituel Bips &amp; Yeux Fermés + Voile anti-curieux &amp; Concertation secrète</span>
                 </div>
                 <p className="text-xs sm:text-sm text-indigo-100">
-                  Personne ne ferme les yeux ! La nuit, les non-actifs utilisent la même grille de joueurs pour noter leurs soupçons en privé (<strong className="text-white">Fiable / Louche / Loup</strong>) puis valident{' '}
-                  <strong className="text-white">« Je ne vote pas »</strong>, tandis que les Baraki-Garous se concertent par signaux secrets avant de verrouiller leur proie. Le jour : vote à bulletin secret, dépouillement nominatif et <strong className="text-white">2e tour (ballottage)</strong> en cas d’égalité !
+                  Par défaut, l’écran central orchestre toute la nuit : compte à rebours (« À 0, tout le monde ferme les yeux »), <strong className="text-white">Bip 1</strong> pour fermer les yeux (10 s), <strong className="text-white">Bip 2</strong> qui réveille uniquement le rôle appelé, puis <strong className="text-white">Bip 3</strong> &amp; gros bip / musique du coq wallon au réveil ! En option, le mode discret yeux ouverts permet à tous de garder un écran strictement identique protégé par un voile anti-curieux et un carnet de soupçons privé.
                 </p>
               </section>
             )}
@@ -268,12 +271,14 @@ export function ModeRulesModal({
                 <Users className="w-4 h-4 shrink-0" style={{ color: gameMeta.accentHex }} />
                 <h3 className="font-display text-base font-bold text-white">
                   {activeTab === 'loup_garou'
-                    ? '3. Les Rôles secrets de Barakiville'
+                    ? '3. Les 10 Rôles Oufti de Barakiville'
                     : activeTab === 'codenames'
                       ? '3. Rôles & Répartition des 25 cartes'
                       : activeTab === 'qui_suis_je'
                         ? '3. Points & Règle de Qui Suis-Je ?'
-                        : '3. Points & Règle du Mouton Noir'}
+                        : activeTab === 'imposteur'
+                          ? '3. Rôles & Points de L’Imposteur'
+                          : '3. Points & Règle du Mouton Noir'}
                 </h3>
               </div>
 

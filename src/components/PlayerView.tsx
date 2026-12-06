@@ -458,10 +458,10 @@ export function PlayerView({
               )}
             </div>
 
-            {/* Brief overview of the 5 games underneath */}
+            {/* Brief overview of the 6 games underneath */}
             <div className="space-y-2.5">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 px-1">
-                Les 5 jeux jouables sur cette table
+                Les 6 jeux jouables sur cette table
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {PARTY_GAMES_META.map((g) => {

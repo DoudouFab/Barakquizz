@@ -22,6 +22,12 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  IMPOSTEUR_THEMES,
+  MOUTON_THEME_GROUPS,
+  normalizePartyConfig,
+  QS_CATEGORY_GROUPS,
+} from '../../shared/partyData';
+import {
   CATEGORIES_META,
   TEAMS_META,
   type CatalogSummary,
@@ -29,6 +35,7 @@ import {
   type ClientMessage,
   type DifficultyFilter,
   type DifficultyLevel,
+  type PartyConfig,
   type Player,
   type ReactionEvent,
   type ReadyMode,
@@ -126,14 +133,6 @@ export function HostView({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogSummary | null>(null);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
-  const [moutonRounds, setMoutonRounds] = useState(8);
-  const [qsTargetScore, setQsTargetScore] = useState(5);
-  const [lgRoles, setLgRoles] = useState({
-    voyante: true,
-    sorciere: true,
-    chasseur: true,
-    cupidon: true,
-  });
 
   const lastTickSecRef = useRef<number | null>(null);
   const lastPhaseRef = useRef<string>(roomState.phase);
@@ -341,21 +340,31 @@ export function HostView({
   };
 
   const activeGame = roomState.activeGame ?? 'quiz';
+  const partyCfg = normalizePartyConfig(roomState.settings.partyConfig);
+
+  const updatePartyConfig = (patch: Partial<PartyConfig>) => {
+    onSend({
+      type: 'update_settings',
+      settings: {
+        partyConfig: {
+          ...partyCfg,
+          ...patch,
+        },
+      },
+    });
+  };
+
+  const updateLgRoles = (patch: Partial<PartyConfig['lgRoles']>) => {
+    updatePartyConfig({
+      lgRoles: {
+        ...partyCfg.lgRoles,
+        ...patch,
+      },
+    });
+  };
 
   const handleStartGame = () => {
     document.documentElement.requestFullscreen?.().catch(() => {});
-    if (activeGame === 'mouton') {
-      onSend({ type: 'start_game', options: { rounds: moutonRounds } });
-      return;
-    }
-    if (activeGame === 'loup_garou') {
-      onSend({ type: 'start_game', options: { lgRoles } });
-      return;
-    }
-    if (activeGame === 'qui_suis_je') {
-      onSend({ type: 'start_game', options: { qsTargetScore } });
-      return;
-    }
     onSend({ type: 'start_game' });
   };
 
@@ -512,9 +521,14 @@ export function HostView({
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-10 pt-2 pb-6 sm:py-6 flex flex-col">
-          {/* PARTY GAMES (Mouton Mouton / Code Name / Loup-Garou) */}
+          {/* PARTY GAMES (Mouton / Code Name / Loup-Garou / Qui Suis-Je / L'Imposteur) */}
           {roomState.phase === 'PARTY_ACTIVE' && roomState.partyState && (
-            <PartyHostStage roomState={roomState} onSend={onSend} />
+            <PartyHostStage
+              roomState={roomState}
+              serverOffsetMs={serverOffsetMs}
+              muted={muted}
+              onSend={onSend}
+            />
           )}
 
           {/* QUESTION INTRO */}
@@ -1415,7 +1429,7 @@ export function HostView({
               type="button"
               onClick={() => setRulesModalOpen(true)}
               className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-semibold text-slate-200 hover:text-amber-300 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Règles des 5 jeux"
+              title="Règles des 6 jeux"
             >
               <HelpCircle className="w-4 h-4 text-amber-400" />
               <span className="hidden sm:inline">Règles</span>
@@ -1582,7 +1596,7 @@ export function HostView({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-mono font-bold text-emerald-400">
-                      Mouton Mouton · Adaptation Belge &amp; Apéro
+                      Mouton Mouton · Paramètres &amp; Variables
                     </p>
                     <h2 className="font-display text-2xl font-extrabold text-white mt-1">
                       🐑 Mouton Baraki
@@ -1599,30 +1613,142 @@ export function HostView({
                 </div>
                 <p className="text-sm text-slate-300 leading-relaxed">
                   Chaque joueur écrit en secret sur son téléphone la réponse la plus évidente.
-                  Tu peux fusionner les réponses proches sur cet écran avant le verdict !
-                  Le joueur isolé chope le Mouton Noir 🖤.
+                  Tu peux fusionner les réponses proches avant le verdict !
                 </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Manches max
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[5, 8, 10, 12].map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => updatePartyConfig({ moutonRounds: r })}
+                          className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.moutonRounds === r
+                              ? 'bg-emerald-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Score objectif (victoire)
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[3, 5, 7, 10].map((pts) => (
+                        <button
+                          key={pts}
+                          type="button"
+                          onClick={() => updatePartyConfig({ moutonTargetScore: pts })}
+                          className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.moutonTargetScore === pts
+                              ? 'bg-emerald-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {pts} pts
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
 
                 <div>
                   <span className="block text-xs font-medium text-slate-400 mb-2">
-                    Nombre de manches
+                    Chrono d’écriture par question
                   </span>
-                  <div className="grid grid-cols-4 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
-                    {[5, 8, 10, 12].map((r) => (
+                  <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {[
+                      { v: 0, label: 'Libre' },
+                      { v: 20, label: '20s' },
+                      { v: 30, label: '30s' },
+                      { v: 45, label: '45s' },
+                      { v: 60, label: '60s' },
+                    ].map((opt) => (
                       <button
-                        key={r}
+                        key={opt.v}
                         type="button"
-                        onClick={() => setMoutonRounds(r)}
-                        className={`min-h-[40px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
-                          moutonRounds === r
+                        onClick={() => updatePartyConfig({ moutonTimerSec: opt.v })}
+                        className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                          partyCfg.moutonTimerSec === opt.v
                             ? 'bg-emerald-400 text-slate-950'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        {r} manches
+                        {opt.label}
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Paquet de thèmes
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {MOUTON_THEME_GROUPS.map((tg) => (
+                      <button
+                        key={tg.id}
+                        type="button"
+                        onClick={() => updatePartyConfig({ moutonTheme: tg.id })}
+                        className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
+                          partyCfg.moutonTheme === tg.id
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {tg.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePartyConfig({
+                        moutonBlackSheepEnabled: !partyCfg.moutonBlackSheepEnabled,
+                      })
+                    }
+                    className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                  >
+                    <span className="text-slate-200">🖤 Mouton Noir (bloque victoire)</span>
+                    <span
+                      className={
+                        partyCfg.moutonBlackSheepEnabled ? 'text-emerald-300 font-bold' : 'text-slate-500'
+                      }
+                    >
+                      {partyCfg.moutonBlackSheepEnabled ? 'Oui' : 'Non'}
+                    </span>
+                  </button>
+
+                  {partyCfg.moutonBlackSheepEnabled && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePartyConfig({
+                          moutonBlackSheepPenalty:
+                            partyCfg.moutonBlackSheepPenalty === -1 ? 0 : -1,
+                        })
+                      }
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                    >
+                      <span className="text-slate-200">Pénalité Mouton Noir</span>
+                      <span className="text-amber-300 font-bold">
+                        {partyCfg.moutonBlackSheepPenalty === -1 ? '-1 pt' : '0 pt (bloque)'}
+                      </span>
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -1646,7 +1772,7 @@ export function HostView({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-mono font-bold text-sky-400">
-                      Code Name · Gestion centrale des équipes
+                      Code Name · Équipes &amp; Variables
                     </p>
                     <h2 className="font-display text-2xl font-extrabold text-white mt-1">
                       🕵️ Code Barak
@@ -1671,12 +1797,11 @@ export function HostView({
                   </div>
                 </div>
                 <p className="text-sm text-slate-300">
-                  Attribue directement depuis cet écran central l’équipe (Rouge ou Bleue) et le
-                  Maître-Espion (🕶️) de chaque joueur. La clé colorée reste 100 % privée chez les 2 espions.
+                  Attribue l’équipe (Rouge ou Bleue) et le Maître-Espion (🕶️) de chaque joueur, puis ajuste les règles de manche.
                 </p>
 
                 {roomState.players.length > 0 && (
-                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                     {roomState.players.map((p) => {
                       const team = p.partyTeam ?? 'red';
                       const isSpy = p.partyRole === 'spymaster';
@@ -1749,6 +1874,88 @@ export function HostView({
                   </div>
                 )}
 
+                <div className="space-y-3 pt-2 border-t border-slate-800/80">
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Chrono par tour (Indice ou Déduction)
+                    </span>
+                    <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[
+                        { v: 0, label: 'Libre' },
+                        { v: 45, label: '45s' },
+                        { v: 60, label: '60s' },
+                        { v: 90, label: '90s' },
+                        { v: 120, label: '2 min' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => updatePartyConfig({ codenamesTurnTimerSec: opt.v })}
+                          className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.codenamesTurnTimerSec === opt.v
+                              ? 'bg-sky-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePartyConfig({
+                          codenamesBonusGuess: !partyCfg.codenamesBonusGuess,
+                        })
+                      }
+                      className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                    >
+                      <span className="text-slate-200">Essai bonus (+1)</span>
+                      <span className={partyCfg.codenamesBonusGuess ? 'text-sky-300 font-bold' : 'text-slate-500'}>
+                        {partyCfg.codenamesBonusGuess ? 'Oui (N+1)' : 'Strict (N)'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePartyConfig({
+                          codenamesAllowZeroClue: !partyCfg.codenamesAllowZeroClue,
+                        })
+                      }
+                      className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                    >
+                      <span className="text-slate-200">Indice « 0 » illimité</span>
+                      <span className={partyCfg.codenamesAllowZeroClue ? 'text-sky-300 font-bold' : 'text-slate-500'}>
+                        {partyCfg.codenamesAllowZeroClue ? 'Autorisé' : 'Désactivé'}
+                      </span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePartyConfig({
+                        codenamesAssassinMode:
+                          partyCfg.codenamesAssassinMode === 'instant_loss'
+                            ? 'penalty_2'
+                            : 'instant_loss',
+                      })
+                    }
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                  >
+                    <span className="text-slate-200">💀 Effet de la carte Assassin</span>
+                    <span className="text-amber-300 font-bold">
+                      {partyCfg.codenamesAssassinMode === 'instant_loss'
+                        ? 'Défaite immédiate'
+                        : 'Fin de tour (-2 pts/malus)'}
+                    </span>
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   disabled={roomState.players.length < 2}
@@ -1770,7 +1977,7 @@ export function HostView({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-mono font-bold text-rose-400">
-                      Loup-Garou · Yeux ouverts &amp; votes sur téléphone
+                      Loup-Garou · 10 rôles Oufti &amp; Rituel Bips / Yeux fermés
                     </p>
                     <h2 className="font-display text-2xl font-extrabold text-white mt-1">
                       🐺 Les Loups-Garous de Barakiville
@@ -1785,48 +1992,268 @@ export function HostView({
                     <span>Règles</span>
                   </button>
                 </div>
+
                 <p className="text-sm text-slate-300">
-                  Personne ne ferme les yeux : la nuit, les non-actifs remplissent un carnet de soupçons secret sur la même grille avant de valider{' '}
-                  <strong className="text-white">« Je ne vote pas »</strong>, et les loups se concertent en silence. Le jour : vote secret puis révélation nominative et 2e tour en cas d’égalité !
-                  Loups estimés pour {roomState.players.length} joueurs :{' '}
-                  <strong className="text-rose-300">
-                    {roomState.players.length >= 12
-                      ? 3
-                      : roomState.players.length >= 6
-                        ? 2
-                        : 1}
-                  </strong>
-                  .
+                  L’écran central dirige le rituel (compte à rebours + 3 bips + gros bip) et les loups se concertent en silence avec voile anti-curieux sur les téléphones.
                 </p>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  {(
-                    [
-                      { key: 'voyante', label: '🔮 Madame Irma (Voyante)' },
-                      { key: 'sorciere', label: '🧪 Tonton Pharmacien (Sorcière)' },
-                      { key: 'chasseur', label: '🔫 Garde-Chasse (Chasseur)' },
-                      { key: 'cupidon', label: '💘 Cupidon de Kermesse' },
-                    ] as const
-                  ).map((item) => {
-                    const enabled = lgRoles[item.key];
-                    return (
+                {/* 8 Toggleable Oufti Special Roles */}
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Rôles spéciaux actifs (en plus des Baraki-Garous &amp; Piliers de Comptoir)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(
+                      [
+                        { key: 'voyante', label: '🔮 Madame Irma (Voyante)' },
+                        { key: 'sorciere', label: '🧪 Tonton Pharmacien (Sorcière)' },
+                        { key: 'chasseur', label: '🔫 Garde-Chasse (Chasseur)' },
+                        { key: 'cupidon', label: '💘 Cupidon de Kermesse' },
+                        { key: 'salvateur', label: '🛡️ Le Videur du Carré (Salvateur)' },
+                        { key: 'corbeau', label: '🐦‍⬛ Le Corbeau de Wallonie' },
+                        { key: 'ancien', label: '👴 Le Doyen de la Batte (Ancien)' },
+                        { key: 'petite_fille', label: '👀 La Commère du Balcon (Petite Fille)' },
+                      ] as const
+                    ).map((item) => {
+                      const enabled = Boolean(partyCfg.lgRoles[item.key]);
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => updateLgRoles({ [item.key]: !enabled })}
+                          className={`min-h-[42px] px-3 py-2 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${
+                            enabled
+                              ? 'bg-rose-500/15 border-rose-400/60 text-white'
+                              : 'bg-slate-950 border-slate-800 text-slate-500'
+                          }`}
+                        >
+                          <span className="truncate">{item.label}</span>
+                          <span>{enabled ? 'Oui' : 'Non'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Wolf count + Vote System + Phase Timer */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Nombre de Baraki-Garous
+                    </span>
+                    <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[
+                        { v: 0, label: 'Auto' },
+                        { v: 1, label: '1' },
+                        { v: 2, label: '2' },
+                        { v: 3, label: '3' },
+                        { v: 4, label: '4' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => updatePartyConfig({ lgWolfCount: opt.v })}
+                          className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.lgWolfCount === opt.v
+                              ? 'bg-rose-500 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Chrono par phase (nuit / vote)
+                    </span>
+                    <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[
+                        { v: 0, label: 'Manuel' },
+                        { v: 30, label: '30s' },
+                        { v: 45, label: '45s' },
+                        { v: 60, label: '60s' },
+                        { v: 90, label: '90s' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => updatePartyConfig({ lgPhaseTimerSec: opt.v })}
+                          className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.lgPhaseTimerSec === opt.v
+                              ? 'bg-rose-500 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Système de vote du village
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {(
+                      [
+                        { id: 'secret_runoff', label: 'Bulletin secret + 2e tour' },
+                        { id: 'secret_direct', label: 'Secret (1 tour)' },
+                        { id: 'public_live', label: 'Public en direct' },
+                      ] as const
+                    ).map((opt) => (
                       <button
-                        key={item.key}
+                        key={opt.id}
                         type="button"
-                        onClick={() =>
-                          setLgRoles((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
-                        }
-                        className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${
-                          enabled
-                            ? 'bg-rose-500/15 border-rose-400/60 text-white'
-                            : 'bg-slate-950 border-slate-800 text-slate-500'
+                        onClick={() => updatePartyConfig({ lgVoteSystem: opt.id })}
+                        className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                          partyCfg.lgVoteSystem === opt.id
+                            ? 'bg-rose-500 text-white'
+                            : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        <span className="truncate">{item.label}</span>
-                        <span>{enabled ? 'Oui' : 'Non'}</span>
+                        {opt.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePartyConfig({
+                        lgRevealRoleOnDeath: !partyCfg.lgRevealRoleOnDeath,
+                      })
+                    }
+                    className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                  >
+                    <span className="text-slate-200">Révéler le rôle des morts</span>
+                    <span className={partyCfg.lgRevealRoleOnDeath ? 'text-rose-300 font-bold' : 'text-slate-500'}>
+                      {partyCfg.lgRevealRoleOnDeath ? 'Oui' : 'Caché'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePartyConfig({
+                        lgWitchCanSelfHeal: !partyCfg.lgWitchCanSelfHeal,
+                      })
+                    }
+                    className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                  >
+                    <span className="text-slate-200">Pharmacien : s’auto-sauver</span>
+                    <span className={partyCfg.lgWitchCanSelfHeal ? 'text-rose-300 font-bold' : 'text-slate-500'}>
+                      {partyCfg.lgWitchCanSelfHeal ? 'Oui' : 'Non'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Night Eyes-Closed Ritual Config */}
+                <div className="rounded-xl bg-slate-950/80 border border-indigo-500/35 p-3.5 space-y-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePartyConfig({ lgRitualEnabled: !partyCfg.lgRitualEnabled })
+                    }
+                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div>
+                      <p className="text-xs font-extrabold text-indigo-200">
+                        🔊 Rituel écran central (Yeux fermés + Compte à rebours + 3 Bips)
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {partyCfg.lgRitualEnabled
+                          ? 'Bip 1 ferme les yeux → attente → Bip 2 réveille le rôle → Bip 3 & gros bip'
+                          : 'Désactivé : mode discret yeux ouverts (carnet de soupçons pour tous)'}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 ${
+                        partyCfg.lgRitualEnabled
+                          ? 'bg-indigo-500/25 text-indigo-200'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {partyCfg.lgRitualEnabled ? 'Activé' : 'Yeux ouverts'}
+                    </span>
+                  </button>
+
+                  {partyCfg.lgRitualEnabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+                      <div>
+                        <span className="block text-[11px] text-slate-400 mb-1">
+                          Pause yeux fermés avant Bip 2
+                        </span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {[5, 10, 15].map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => updatePartyConfig({ lgCloseWaitSec: sec })}
+                              className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                                (partyCfg.lgCloseWaitSec ?? 10) === sec
+                                  ? 'bg-indigo-400 text-slate-950'
+                                  : 'bg-slate-900 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {sec}s
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="block text-[11px] text-slate-400 mb-1">
+                          Attente après rôle avant Bip 3
+                        </span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {[3, 5, 8].map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => updatePartyConfig({ lgRecloseWaitSec: sec })}
+                              className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                                (partyCfg.lgRecloseWaitSec ?? 5) === sec
+                                  ? 'bg-indigo-400 text-slate-950'
+                                  : 'bg-slate-900 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {sec}s
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePartyConfig({
+                            lgReopenBetweenRoles: !partyCfg.lgReopenBetweenRoles,
+                          })
+                        }
+                        className="sm:col-span-2 min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-[11px] font-semibold cursor-pointer"
+                      >
+                        <span className="text-slate-300">
+                          3e Bip : rouvrir les yeux entre chaque rôle (2e énoncé)
+                        </span>
+                        <span
+                          className={
+                            partyCfg.lgReopenBetweenRoles
+                              ? 'text-indigo-300 font-bold'
+                              : 'text-slate-500'
+                          }
+                        >
+                          {partyCfg.lgReopenBetweenRoles ? 'Oui' : 'Direct'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <button
@@ -1850,7 +2277,7 @@ export function HostView({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-mono font-bold text-violet-400">
-                      Qui Suis-Je ? · Post-It sur le Front
+                      Qui Suis-Je ? · Paramètres &amp; Post-It Front
                     </p>
                     <h2 className="font-display text-2xl font-extrabold text-white mt-1">
                       🎭 Post-It Barak
@@ -1866,33 +2293,130 @@ export function HostView({
                   </button>
                 </div>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Sur son téléphone, chaque joueur voit les personnages ou personnalités de{' '}
-                  <strong className="text-white">tous les autres</strong>… jamais le sien !
-                  Chacun pose une question à son tour. Dès qu’un joueur trouve qui il est, il marque{' '}
-                  <strong className="text-violet-300">+1 point</strong> et reçoit aussitôt un nouveau personnage pendant que la table continue.
+                  Chacun voit les personnages de <strong className="text-white">tous les autres</strong> sauf le sien, pose une question à son tour, marque +1 pt et tire un nouveau mot dès qu’il trouve !
                 </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Score objectif (victoire)
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[3, 5, 7, 10].map((pts) => (
+                        <button
+                          key={pts}
+                          type="button"
+                          onClick={() => updatePartyConfig({ qsTargetScore: pts })}
+                          className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.qsTargetScore === pts
+                              ? 'bg-violet-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {pts} pts
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Limite de tours
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[
+                        { v: 0, label: 'Illimité' },
+                        { v: 10, label: '10' },
+                        { v: 20, label: '20' },
+                        { v: 30, label: '30' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => updatePartyConfig({ qsMaxRounds: opt.v })}
+                          className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.qsMaxRounds === opt.v
+                              ? 'bg-violet-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
 
                 <div>
                   <span className="block text-xs font-medium text-slate-400 mb-2">
-                    Score objectif pour remporter la partie
+                    Chrono par question
                   </span>
-                  <div className="grid grid-cols-4 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
-                    {[3, 5, 7, 10].map((pts) => (
+                  <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {[
+                      { v: 0, label: 'Libre' },
+                      { v: 20, label: '20s' },
+                      { v: 30, label: '30s' },
+                      { v: 45, label: '45s' },
+                      { v: 60, label: '60s' },
+                    ].map((opt) => (
                       <button
-                        key={pts}
+                        key={opt.v}
                         type="button"
-                        onClick={() => setQsTargetScore(pts)}
-                        className={`min-h-[40px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
-                          qsTargetScore === pts
+                        onClick={() => updatePartyConfig({ qsTurnTimerSec: opt.v })}
+                        className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                          partyCfg.qsTurnTimerSec === opt.v
                             ? 'bg-violet-400 text-slate-950'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        {pts} pts
+                        {opt.label}
                       </button>
                     ))}
                   </div>
                 </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Catégorie de personnages
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {QS_CATEGORY_GROUPS.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => updatePartyConfig({ qsCategory: cat.id })}
+                        className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
+                          partyCfg.qsCategory === cat.id
+                            ? 'bg-violet-500/20 border-violet-400 text-violet-200'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePartyConfig({
+                      qsAllowSelfNextTurn: !partyCfg.qsAllowSelfNextTurn,
+                    })
+                  }
+                  className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                >
+                  <span className="text-slate-200">
+                    Autoriser le joueur actif à passer au tour suivant depuis son téléphone
+                  </span>
+                  <span
+                    className={
+                      partyCfg.qsAllowSelfNextTurn ? 'text-violet-300 font-bold' : 'text-slate-500'
+                    }
+                  >
+                    {partyCfg.qsAllowSelfNextTurn ? 'Oui' : 'Écran central'}
+                  </span>
+                </button>
 
                 <button
                   type="button"
@@ -1905,6 +2429,192 @@ export function HostView({
                     {roomState.players.length < 2
                       ? 'Attends au moins 2 joueurs'
                       : 'Distribuer les personnages'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {activeGame === 'imposteur' && (
+              <div className="bg-slate-900 border border-cyan-500/40 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-cyan-400">
+                      Undercover &amp; Mr. White · Paramètres
+                    </p>
+                    <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                      🕵️‍♂️ L’Imposteur (Barak)
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Règles</span>
+                  </button>
+                </div>
+
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Les Civils ont le même mot secret, L’Imposteur a un mot proche et Mr. White n’a rien du tout ! Donnez chacun un indice puis démasquez l’intrus.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Nombre d’Imposteurs
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[
+                        { v: 0, label: 'Auto' },
+                        { v: 1, label: '1' },
+                        { v: 2, label: '2' },
+                        { v: 3, label: '3' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => updatePartyConfig({ imposteurCount: opt.v })}
+                          className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.imposteurCount === opt.v
+                              ? 'bg-cyan-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Manches pour gagner
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[1, 2, 3, 5].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => updatePartyConfig({ imposteurRoundsToWin: m })}
+                          className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.imposteurRoundsToWin === m
+                              ? 'bg-cyan-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {m} {m === 1 ? 'manche' : 'manches'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Chrono de discussion &amp; vote
+                  </span>
+                  <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {[
+                      { v: 0, label: 'Libre' },
+                      { v: 45, label: '45s' },
+                      { v: 60, label: '60s' },
+                      { v: 90, label: '90s' },
+                      { v: 120, label: '2 min' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.v}
+                        type="button"
+                        onClick={() => updatePartyConfig({ imposteurVoteTimerSec: opt.v })}
+                        className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                          partyCfg.imposteurVoteTimerSec === opt.v
+                            ? 'bg-cyan-400 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Thématique des paires de mots
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {IMPOSTEUR_THEMES.map((th) => (
+                      <button
+                        key={th.id}
+                        type="button"
+                        onClick={() => updatePartyConfig({ imposteurTheme: th.id })}
+                        className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
+                          partyCfg.imposteurTheme === th.id
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {th.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePartyConfig({ imposteurMrWhite: !partyCfg.imposteurMrWhite })
+                    }
+                    className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                  >
+                    <span className="text-slate-200">❓ Mr. White (dès 4 j.)</span>
+                    <span className={partyCfg.imposteurMrWhite ? 'text-cyan-300 font-bold' : 'text-slate-500'}>
+                      {partyCfg.imposteurMrWhite ? 'Oui' : 'Non'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePartyConfig({ imposteurKnowsRole: !partyCfg.imposteurKnowsRole })
+                    }
+                    className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                  >
+                    <span className="text-slate-200">Révéler son rôle au joueur</span>
+                    <span className={partyCfg.imposteurKnowsRole ? 'text-cyan-300 font-bold' : 'text-slate-500'}>
+                      {partyCfg.imposteurKnowsRole ? 'Oui' : 'Secret'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePartyConfig({
+                        imposteurClueMode:
+                          partyCfg.imposteurClueMode === 'written' ? 'oral' : 'written',
+                      })
+                    }
+                    className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
+                  >
+                    <span className="text-slate-200">Indices</span>
+                    <span className="text-cyan-300 font-bold">
+                      {partyCfg.imposteurClueMode === 'written' ? 'Écrits' : 'À l’oral'}
+                    </span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={roomState.players.length < 3}
+                  onClick={handleStartGame}
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {roomState.players.length < 3
+                      ? 'Attends au moins 3 joueurs'
+                      : 'Distribuer les mots secrets'}
                   </span>
                 </button>
               </div>

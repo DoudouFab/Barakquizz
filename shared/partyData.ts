@@ -1,27 +1,210 @@
 import type {
   CodenamesCardColor,
+  ImposteurRoleId,
+  LgRitualBeat,
+  LgRitualState,
   LoupGarouRoleId,
+  LoupGarouStage,
   MoutonAnswerEntry,
   MoutonAnswerGroup,
+  PartyConfig,
   PartyGameId,
 } from './types';
 import {
   CODENAMES_WORDS_BANK,
+  IMPOSTEUR_WORDS_BANK,
   LOUP_GAROU_NARRATIVE_CATALOG,
   MOUTON_PROMPTS_BANK,
   QUI_SUIS_JE_CHARACTERS_BANK,
   pickLgRandomLine,
+  type ImposteurWordPairSeed,
   type MoutonPromptSeed as MoutonPromptItem,
   type QuiSuisJeCharacterItem,
 } from './banks/partyCatalogs';
 
 export {
+  IMPOSTEUR_WORDS_BANK,
   LOUP_GAROU_NARRATIVE_CATALOG,
   QUI_SUIS_JE_CHARACTERS_BANK,
   pickLgRandomLine,
+  type ImposteurWordPairSeed,
   type MoutonPromptItem,
   type QuiSuisJeCharacterItem,
 };
+
+export const DEFAULT_PARTY_CONFIG: PartyConfig = {
+  // Mouton Mouton
+  moutonRounds: 8,
+  moutonTargetScore: 5,
+  moutonTimerSec: 0,
+  moutonBlackSheepEnabled: true,
+  moutonBlackSheepPenalty: 0,
+  moutonTheme: 'mix',
+  // Code Name
+  codenamesTurnTimerSec: 0,
+  codenamesAllowZeroClue: true,
+  codenamesBonusGuess: true,
+  codenamesAssassinMode: 'instant_loss',
+  // Loup-Garou
+  lgRoles: {
+    voyante: true,
+    sorciere: true,
+    chasseur: true,
+    cupidon: true,
+    salvateur: true,
+    corbeau: true,
+    ancien: true,
+    petite_fille: true,
+  },
+  lgWolfCount: 0,
+  lgVoteSystem: 'secret_runoff',
+  lgRevealRoleOnDeath: true,
+  lgWitchCanSelfHeal: true,
+  lgPhaseTimerSec: 0,
+  lgRitualEnabled: true,
+  lgCloseCountdownSec: 5,
+  lgCloseWaitSec: 10,
+  lgRecloseWaitSec: 5,
+  lgReopenBetweenRoles: true,
+  // Qui Suis-Je ?
+  qsTargetScore: 5,
+  qsCategory: 'mix',
+  qsTurnTimerSec: 0,
+  qsAllowSelfNextTurn: false,
+  qsMaxRounds: 0,
+  // L'Imposteur
+  imposteurCount: 0,
+  imposteurMrWhite: true,
+  imposteurKnowsRole: false,
+  imposteurClueMode: 'written',
+  imposteurTheme: 'mix',
+  imposteurRoundsToWin: 1,
+  imposteurVoteTimerSec: 0,
+};
+
+export function normalizePartyConfig(raw?: Partial<PartyConfig> | null): PartyConfig {
+  const r = raw ?? {};
+  const clamp = (v: unknown, min: number, max: number, fallback: number): number => {
+    const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+  return {
+    moutonRounds: clamp(r.moutonRounds, 3, 20, DEFAULT_PARTY_CONFIG.moutonRounds),
+    moutonTargetScore: clamp(r.moutonTargetScore, 2, 15, DEFAULT_PARTY_CONFIG.moutonTargetScore),
+    moutonTimerSec: clamp(r.moutonTimerSec, 0, 120, DEFAULT_PARTY_CONFIG.moutonTimerSec),
+    moutonBlackSheepEnabled:
+      typeof r.moutonBlackSheepEnabled === 'boolean'
+        ? r.moutonBlackSheepEnabled
+        : DEFAULT_PARTY_CONFIG.moutonBlackSheepEnabled,
+    moutonBlackSheepPenalty: r.moutonBlackSheepPenalty === -1 ? -1 : 0,
+    moutonTheme:
+      typeof r.moutonTheme === 'string' && r.moutonTheme.trim()
+        ? r.moutonTheme
+        : DEFAULT_PARTY_CONFIG.moutonTheme,
+    codenamesTurnTimerSec: clamp(
+      r.codenamesTurnTimerSec,
+      0,
+      180,
+      DEFAULT_PARTY_CONFIG.codenamesTurnTimerSec
+    ),
+    codenamesAllowZeroClue:
+      typeof r.codenamesAllowZeroClue === 'boolean'
+        ? r.codenamesAllowZeroClue
+        : DEFAULT_PARTY_CONFIG.codenamesAllowZeroClue,
+    codenamesBonusGuess:
+      typeof r.codenamesBonusGuess === 'boolean'
+        ? r.codenamesBonusGuess
+        : DEFAULT_PARTY_CONFIG.codenamesBonusGuess,
+    codenamesAssassinMode: r.codenamesAssassinMode === 'penalty_2' ? 'penalty_2' : 'instant_loss',
+    lgRoles: {
+      voyante: r.lgRoles?.voyante ?? DEFAULT_PARTY_CONFIG.lgRoles.voyante,
+      sorciere: r.lgRoles?.sorciere ?? DEFAULT_PARTY_CONFIG.lgRoles.sorciere,
+      chasseur: r.lgRoles?.chasseur ?? DEFAULT_PARTY_CONFIG.lgRoles.chasseur,
+      cupidon: r.lgRoles?.cupidon ?? DEFAULT_PARTY_CONFIG.lgRoles.cupidon,
+      salvateur: r.lgRoles?.salvateur ?? DEFAULT_PARTY_CONFIG.lgRoles.salvateur,
+      corbeau: r.lgRoles?.corbeau ?? DEFAULT_PARTY_CONFIG.lgRoles.corbeau,
+      ancien: r.lgRoles?.ancien ?? DEFAULT_PARTY_CONFIG.lgRoles.ancien,
+      petite_fille: r.lgRoles?.petite_fille ?? DEFAULT_PARTY_CONFIG.lgRoles.petite_fille,
+    },
+    lgWolfCount: clamp(r.lgWolfCount, 0, 4, DEFAULT_PARTY_CONFIG.lgWolfCount),
+    lgVoteSystem:
+      r.lgVoteSystem === 'secret_direct' || r.lgVoteSystem === 'public_live'
+        ? r.lgVoteSystem
+        : 'secret_runoff',
+    lgRevealRoleOnDeath:
+      typeof r.lgRevealRoleOnDeath === 'boolean'
+        ? r.lgRevealRoleOnDeath
+        : DEFAULT_PARTY_CONFIG.lgRevealRoleOnDeath,
+    lgWitchCanSelfHeal:
+      typeof r.lgWitchCanSelfHeal === 'boolean'
+        ? r.lgWitchCanSelfHeal
+        : DEFAULT_PARTY_CONFIG.lgWitchCanSelfHeal,
+    lgPhaseTimerSec: clamp(r.lgPhaseTimerSec, 0, 180, DEFAULT_PARTY_CONFIG.lgPhaseTimerSec),
+    lgRitualEnabled:
+      typeof r.lgRitualEnabled === 'boolean'
+        ? r.lgRitualEnabled
+        : DEFAULT_PARTY_CONFIG.lgRitualEnabled,
+    lgCloseCountdownSec: clamp(
+      r.lgCloseCountdownSec,
+      2,
+      15,
+      DEFAULT_PARTY_CONFIG.lgCloseCountdownSec ?? 5
+    ),
+    lgCloseWaitSec: clamp(
+      r.lgCloseWaitSec,
+      3,
+      20,
+      DEFAULT_PARTY_CONFIG.lgCloseWaitSec ?? 10
+    ),
+    lgRecloseWaitSec: clamp(
+      r.lgRecloseWaitSec,
+      2,
+      15,
+      DEFAULT_PARTY_CONFIG.lgRecloseWaitSec ?? 5
+    ),
+    lgReopenBetweenRoles:
+      typeof r.lgReopenBetweenRoles === 'boolean'
+        ? r.lgReopenBetweenRoles
+        : DEFAULT_PARTY_CONFIG.lgReopenBetweenRoles,
+    qsTargetScore: clamp(r.qsTargetScore, 1, 20, DEFAULT_PARTY_CONFIG.qsTargetScore),
+    qsCategory:
+      typeof r.qsCategory === 'string' && r.qsCategory.trim()
+        ? r.qsCategory
+        : DEFAULT_PARTY_CONFIG.qsCategory,
+    qsTurnTimerSec: clamp(r.qsTurnTimerSec, 0, 120, DEFAULT_PARTY_CONFIG.qsTurnTimerSec),
+    qsAllowSelfNextTurn:
+      typeof r.qsAllowSelfNextTurn === 'boolean'
+        ? r.qsAllowSelfNextTurn
+        : DEFAULT_PARTY_CONFIG.qsAllowSelfNextTurn,
+    qsMaxRounds: clamp(r.qsMaxRounds, 0, 40, DEFAULT_PARTY_CONFIG.qsMaxRounds),
+    imposteurCount: clamp(r.imposteurCount, 0, 3, DEFAULT_PARTY_CONFIG.imposteurCount),
+    imposteurMrWhite:
+      typeof r.imposteurMrWhite === 'boolean'
+        ? r.imposteurMrWhite
+        : DEFAULT_PARTY_CONFIG.imposteurMrWhite,
+    imposteurKnowsRole:
+      typeof r.imposteurKnowsRole === 'boolean'
+        ? r.imposteurKnowsRole
+        : DEFAULT_PARTY_CONFIG.imposteurKnowsRole,
+    imposteurClueMode: r.imposteurClueMode === 'oral' ? 'oral' : 'written',
+    imposteurTheme:
+      typeof r.imposteurTheme === 'string' && r.imposteurTheme.trim()
+        ? r.imposteurTheme
+        : DEFAULT_PARTY_CONFIG.imposteurTheme,
+    imposteurRoundsToWin: clamp(
+      r.imposteurRoundsToWin,
+      1,
+      10,
+      DEFAULT_PARTY_CONFIG.imposteurRoundsToWin
+    ),
+    imposteurVoteTimerSec: clamp(
+      r.imposteurVoteTimerSec,
+      0,
+      180,
+      DEFAULT_PARTY_CONFIG.imposteurVoteTimerSec
+    ),
+  };
+}
 
 export interface PartyGameDetailedRules {
   overview: string;
@@ -195,47 +378,51 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     tabLabel: 'Loup-Garou',
     shortTitle: 'Barakiville',
     title: 'La nuit tombe sur Barakiville : qui dévore les piliers de comptoir ?',
-    subtitle: 'Yeux ouverts · Concertation des loups · Carnet de soupçons & 2e tour',
-    tagline: 'Bluff & déduction · Loups coordonnés en silence · Vote secret + ballottage',
+    subtitle: '10 rôles Oufti · Rituel Bips & Yeux fermés · Vote secret & Carnet anti-curieux',
+    tagline: 'Barakiville-sur-Meuse · Compte à rebours + Bips sonores · Concertation secrète & 2e tour',
     description:
-      'Personne ne ferme les yeux ! La nuit, les Baraki-Garous se concertent en silence sur leurs cibles pendant que tous les autres notent leurs soupçons sur le même écran de joueurs. Le jour, le village vote à bulletin secret avec dépouillement complet et 2e tour en cas d’égalité.',
+      'L’écran principal dirige toute la veillée à Barakiville-sur-Meuse ! Compte à rebours pour fermer les yeux, bips d’éveil ciblés, concertation silencieuse entre Baraki-Garous, carnet discret anti-curieux et tous les grands rôles du Loup-Garou revisités sauce Oufti.',
     shortRule:
-      'Yeux ouverts ! Les loups se concertent en silence la nuit pendant que chacun note ses soupçons sur les autres joueurs. Le jour, vote à bulletin secret et ballottage si égalité.',
+      'Suivez les bips de l’écran principal (fermez les yeux, éveil de chaque rôle au bip, gros bip du réveil) ou jouez en mode discret yeux ouverts. Vote secret du village au lever du jour !',
     minPlayersLabel: '3 à 20 joueurs',
     heroImage: './src/assets/images/hero_loupgarou_village_1796473398260.jpg',
     heroAlt: 'Place de village belge au clair de lune avec taverne, loups-garous, boule de cristal et potions',
     accentHex: '#F43F5E',
-    badgeText: 'Bluff & rôles secrets',
+    badgeText: 'Bluff & rituel Oufti',
     primaryBtnClass: 'bg-rose-500 hover:bg-rose-400 text-white',
     activeTabClass: 'bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-500/25',
     cardBorderClass: 'border-rose-400/35',
     highlights: [
-      { title: 'Concertation des loups', detail: 'Les Baraki-Garous proposent et alignent leur cible en silence avant de verrouiller.' },
-      { title: 'Carnet de soupçons', detail: 'La nuit, ceux qui n’agissent pas notent leurs soupçons sur les joueurs puis confirment.' },
-      { title: 'Vote secret & 2e tour', detail: 'Urne secrète, dépouillement nominatif et ballottage automatique en cas d’égalité.' },
+      { title: 'Rituel compte à rebours + bips', detail: 'Compte à rebours, pause 10 s, bip d’éveil du rôle, validation + 5 s puis 3e bip / musique de réveil.' },
+      { title: '10 rôles version Oufti', detail: 'Baraki-Garou, Irma, Tonton Pharmacien, Garde-Chasse, Cupidon, Videur, Corbeau, Doyen, Commère & Pilier.' },
+      { title: 'Écran camouflé & Carnet discret', detail: 'Voile anti-curieux sur chaque téléphone + concertation chuchotée des loups sans indice visuel.' },
     ],
     detailedRules: {
       overview:
-        'Un jeu de bluff et de déduction où personne n’a jamais besoin de fermer les yeux ni d’être maître du jeu. L’appli synchronise la concertation des loups, un carnet de soupçons discret pour toute la table, et un vote du village à bulletin secret.',
+        'Bienvenue à Barakiville-sur-Meuse ! L’écran principal orchestre le rituel complet avec compte à rebours et bips sonores distincts (ou mode discret sans fermer les yeux). Sur téléphone, un voile anti-curieux protège chaque rôle et chaque note.',
       setup:
-        'L’écran central active ou désactive les rôles spéciaux (Madame Irma, Tonton Pharmacien, Garde-Chasse, Cupidon) et lance la partie. Chaque joueur maintient le bouclier de son téléphone pour consulter son rôle en cachette.',
+        'L’animateur choisit les rôles Oufti actifs (jusqu’à 10 rôles), le mode de rituel (bips + yeux fermés ou mode discret), le système de vote et les chronos.',
       turnSteps: [
-        '1. Nuit — Concertation & Carnet : pendant les phases nocturnes, les loups voient les propositions et signaux tactiques de leurs alliés avant de verrouiller leur proie. Tous les autres joueurs vivants voient la même grille de joueurs pour y noter leurs soupçons (Fiable, Louche, Loup) puis valider « Je ne vote pas » au même rythme.',
-        '2. Aube : l’écran central révèle les victimes de la nuit (et le rôle des joueurs éliminés). Si le Garde-Chasse meurt, il tire immédiatement sur un suspect.',
-        '3. Vote secret du Village : personne ne voit qui vote pour qui pendant le scrutin. Chaque habitant peut ajuster son bulletin jusqu’au dépouillement.',
-        '4. Dépouillement & 2e tour : à la clôture, tous les bulletins sont révélés ! En cas d’égalité en tête, l’animateur peut lancer un 2e tour (ballottage) limité aux ex æquo ou passer à la nuit.',
+        '1. Endormissement (Bip 1) : compte à rebours sur l’écran principal -> à 0, tout le monde ferme les yeux pendant 10 secondes.',
+        '2. Éveil ciblé (Bip 2) : seul le rôle appelé (Cupidon, Videur, Irma, Baraki-Garous, Tonton Pharmacien ou Corbeau) ouvre les yeux, agit sur son téléphone (protégé par le voile) et valide pour refermer les yeux.',
+        '3. Transition (5 s -> Bip 3 & Gros Bip) : après 5 secondes yeux fermés, le 3e bip annonce soit le rôle suivant (2e énoncé après un nouveau compte à rebours + gros bip), soit le réveil général à l’Aube !',
+        '4. Aube & Vote secret : découverte de l’histoire du matin, tir réflexe si le Garde-Chasse tombe, puis scrutin secret avec ballottage en cas d’égalité.',
       ],
       scoringOrRoles: [
-        'Baraki-Garou 🐺 (Loups) : se concertent en silence chaque nuit (propositions + signaux 🎯/👍/⚠️/🔄) puis verrouillent leur victime.',
-        'Madame Irma 🔮 (Voyante) : découvre chaque nuit le rôle secret d’un joueur vivant.',
-        'Tonton Pharmacien 🧪 (Sorcière) : possède 1 Potion de Réanimation (sauve la cible des loups) et 1 Fiole Empoisonnée (élimine 1 joueur) pour toute la partie.',
-        'Garde-Chasse 🔫 : dès qu’il est éliminé, abat immédiatement le joueur de son choix.',
+        'Baraki-Garou 🐺 (Loups) : se concertent en silence chaque nuit (signaux + note discrète) puis verrouillent leur victime.',
+        'Madame Irma d’Outremeuse 🔮 (Voyante) : découvre chaque nuit le rôle secret d’un joueur vivant.',
+        'Tonton Pharmacien du Carré 🧪 (Sorcière) : 1 Potion Chouffe-Vie (sauve la cible) et 1 Spéciale Rincette (poison).',
+        'Garde-Chasse des Ardennes 🔫 (Chasseur) : dès qu’il est éliminé, abat immédiatement le joueur de son choix.',
         'Cupidon de Kermesse 💘 : unit 2 Amoureux la 1re nuit (si l’un meurt, l’autre meurt de chagrin).',
-        'Pilier de Comptoir 🍺 (Villageois) : tient son carnet de soupçons la nuit au même rythme que les autres et mène le vote le jour.',
+        'Le Videur du Carré 🛡️ (Salvateur) : protège 1 joueur chaque nuit contre les loups (jamais 2 fois de suite).',
+        'Le Corbeau de Wallonie 🐦‍⬛ : colle +2 voix de suspicion sur un joueur pour le vote du jour.',
+        'Le Doyen de la Batte 👴 (Ancien) : résiste à sa 1re attaque nocturne des loups !',
+        'La Commère du Balcon 👀 (Petite Fille) : reçoit un tuyau crypté de 2 suspects (dont 1 vrai loup) pendant la nuit des loups !',
+        'Pilier de Comptoir 🍺 (Villageois) : tient son carnet de soupçons et mène le vote du jour.',
       ],
       winCondition:
         'Le Village gagne dès que tous les Baraki-Garous sont éliminés. Les Loups gagnent dès qu’ils sont au moins aussi nombreux que les Villageois restants. Si 2 Amoureux de camps opposés survivent seuls ensemble, ils gagnent à deux !',
-      tips: 'Utilise le carnet de soupçons la nuit pour noter tes impressions sur les autres joueurs tout en gardant exactement le même rythme de tapotement que les loups !',
+      tips: 'Gardez le volume de l’écran principal bien audible pour entendre les 3 bips et la musique du réveil Oufti !',
     },
   },
   {
@@ -283,6 +470,51 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
       tips: 'Commence toujours par cibler large : Réel ou Fictif ? Vivant ou Mort ? Humain ou Animal ? Ciné, Sport ou Musique ?',
     },
   },
+  {
+    id: 'imposteur',
+    tabLabel: 'L’Imposteur',
+    shortTitle: 'Imposteur Barak',
+    title: 'Même mot pour presque tout le monde… qui bluffe autour de la table ?',
+    subtitle: '125+ paires secrètes · Indices tour par tour · Mr. White & vote secret',
+    tagline: 'Undercover belge · Mot piège discret · Indices écrits ou oraux · Dépouillement nominatif',
+    description:
+      'Presque toute la table reçoit le même mot secret (ex. « Fricadelle »), sauf L’Imposteur qui reçoit un mot très proche (« Cervelas ») et Mr. White qui n’a aucun mot ! Donne un indice crédible sans trop en révéler, puis démasque l’intrus.',
+    shortRule:
+      'Chacun reçoit un mot secret (sauf Mr. White qui improvise). Donnez 1 indice chacun votre tour puis votez à bulletin secret pour démasquer L’Imposteur.',
+    minPlayersLabel: '3 à 20 joueurs',
+    heroImage: './src/assets/images/hero_imposteur_barak_1796482743667.jpg',
+    heroAlt: 'Table de bistrot belge avec enveloppe secrète rouge et silhouette d’imposteur',
+    accentHex: '#06B6D4',
+    badgeText: 'Bluff & mot secret',
+    primaryBtnClass: 'bg-cyan-400 hover:bg-cyan-300 text-slate-950',
+    activeTabClass: 'bg-cyan-400 text-slate-950 border-cyan-300 shadow-lg shadow-cyan-500/20',
+    cardBorderClass: 'border-cyan-400/35',
+    highlights: [
+      { title: '125+ paires pièges', detail: 'Belgique, apéro, ciné, bouffe, quotidien et sports : mots proches garantis.' },
+      { title: 'Mode Undercover pur', detail: 'Tu peux cacher aux joueurs s’ils sont Civil ou Imposteur pour un bluff total.' },
+      { title: 'Dernier mot Mr. White', detail: 'Éliminé sans mot ? Mr. White peut encore voler la victoire s’il devine le mot !' },
+    ],
+    detailedRules: {
+      overview:
+        'Inspiré d’Undercover et Mr. White : les Civils ont tous le même mot, L’Imposteur a un mot cousin très proche, et Mr. White n’a rien du tout. Personne ne sait forcément dans quel camp il se trouve !',
+      setup:
+        'L’animateur règle le nombre d’imposteurs, la présence de Mr. White, le mode d’indices (écrit sur téléphone ou à l’oral) et la thématique.',
+      turnSteps: [
+        '1. Révélation secrète : maintiens ton téléphone caché pour lire ton mot secret (ou « Aucun mot — tu es Mr. White ! »).',
+        '2. Tour d’indices : chacun son tour, chaque joueur vivant donne un indice (1 mot ou courte expression) en lien avec son mot — ni trop vague (suspect), ni trop évident (cadeau pour Mr. White).',
+        '3. Vote à bulletin secret : toute la table vote contre le joueur le plus louche. En cas d’égalité, un 2e tour départage les ex æquo.',
+        '4. Dernière chance Mr. White : si Mr. White est éliminé, il a une tentative unique pour deviner le mot des Civils et voler la manche !',
+      ],
+      scoringOrRoles: [
+        'Civils 🍺 : éliminez tous les Imposteurs et Mr. White pour remporter +2 pts par manche.',
+        'Imposteur 🕵️‍♂️ : survivez jusqu’à égalité numérique avec les Civils (ou jusqu’à la fin à 2 survivants) pour marquer +3 pts.',
+        'Mr. White ❓ : n’a aucun mot ; gagne +4 pts s’il survit ou s’il devine le mot exact du village au moment d’être éliminé !',
+      ],
+      winCondition:
+        'Les Civils gagnent dès que tous les Imposteurs et Mr. White sont démasqués. Les Imposteurs gagnent dès qu’il ne reste plus assez de Civils (ou 2 joueurs finaux avec un Imposteur).',
+      tips: 'Ne donne jamais un indice trop précis au premier tour : s’il n’y a que 2 Civils de plus que toi, écoute d’abord les autres pour voir si ton mot colle !',
+    },
+  },
 ];
 
 // =========================================================================
@@ -290,6 +522,31 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
 // =========================================================================
 
 export const MOUTON_PROMPTS: MoutonPromptItem[] = MOUTON_PROMPTS_BANK;
+
+export const MOUTON_THEME_GROUPS: Array<{ id: string; label: string }> = [
+  { id: 'mix', label: 'Tout mélangé (240+ thèmes)' },
+  { id: 'apero_belgique', label: 'Friterie, Apéro & Belgique' },
+  { id: 'pop_cine', label: 'Ciné, Harry Potter, Disney & Pop' },
+  { id: 'quotidien', label: 'Bouffe, Vacances & Quotidien' },
+  { id: 'sport_nature', label: 'Sport, Animaux & Insolite' },
+];
+
+export function getMoutonPromptsByTheme(themeGroup: string): MoutonPromptItem[] {
+  if (!themeGroup || themeGroup === 'mix') return MOUTON_PROMPTS;
+  const groupRules: Record<string, RegExp> = {
+    apero_belgique: /friterie|apéro|baraki|belgique|soirée|barbecue/i,
+    pop_cine: /ciné|harry potter|disney|musique|tv|pop|mythologie|célébrités/i,
+    quotidien: /bouffe|vacances|voiture|quotidien|maison|courses|tech|travail|boulot|école|couple|café|restaurant|fête|vêtements|bricolage|santé/i,
+    sport_nature: /sport|animaux|nature|jeux|insolite|culture|argent|météo|transport|noël|halloween/i,
+  };
+  const regex = groupRules[themeGroup];
+  if (!regex) {
+    const exact = MOUTON_PROMPTS.filter((p) => p.theme === themeGroup);
+    return exact.length > 0 ? exact : MOUTON_PROMPTS;
+  }
+  const filtered = MOUTON_PROMPTS.filter((p) => regex.test(p.theme));
+  return filtered.length > 0 ? filtered : MOUTON_PROMPTS;
+}
 
 const FRENCH_STOPWORDS = new Set([
   'le',
@@ -662,15 +919,43 @@ function shufflePick<T>(arr: T[]): T[] {
   return copy;
 }
 
-export function shuffleQuiSuisJeDeck(excludeNames: Set<string> = new Set()): QuiSuisJeCharacterItem[] {
+export const QS_CATEGORY_GROUPS: Array<{ id: string; label: string }> = [
+  { id: 'mix', label: 'Tout mélangé (200+ personnages)' },
+  { id: 'belgique', label: 'Belgique, BD & Humour' },
+  { id: 'cine', label: 'Cinéma, Séries & SF' },
+  { id: 'disney', label: 'Disney, Pixar & Animation' },
+  { id: 'hp', label: 'Harry Potter & Fantasy' },
+  { id: 'musique', label: 'Musique & Chanteurs' },
+  { id: 'sport', label: 'Sport & Champions' },
+  { id: 'histoire', label: 'Histoire, Science & Web' },
+];
+
+export function shuffleQuiSuisJeDeck(
+  excludeNames: Set<string> = new Set(),
+  categoryGroup = 'mix'
+): QuiSuisJeCharacterItem[] {
+  const catRules: Record<string, RegExp> = {
+    belgique: /belgique|bd|dikkenek|ciné culte|humour/i,
+    cine: /ciné|star|série|fantasy|littérature|monstres|fiction|humour/i,
+    disney: /disney|pixar|animation|animé/i,
+    hp: /harry potter|animaux fantastiques|fantasy/i,
+    musique: /musique/i,
+    sport: /sport/i,
+    histoire: /histoire|art|science|espace|folklore|légende|jeux vidéo|cuisine|youtube/i,
+  };
+  const regex = categoryGroup && categoryGroup !== 'mix' ? catRules[categoryGroup] : undefined;
   const seen = new Set<string>();
-  const unique = QUI_SUIS_JE_CHARACTERS_BANK.filter((item) => {
+  const pool = QUI_SUIS_JE_CHARACTERS_BANK.filter((item) => {
     const key = item.name.toLowerCase();
     if (seen.has(key) || excludeNames.has(item.name)) return false;
+    if (regex && !regex.test(item.category)) return false;
     seen.add(key);
     return true;
   });
-  return shufflePick(unique);
+  if (pool.length === 0 && categoryGroup !== 'mix') {
+    return shuffleQuiSuisJeDeck(excludeNames, 'mix');
+  }
+  return shufflePick(pool);
 }
 
 export function generateCodenamesBoard(): {
@@ -722,37 +1007,37 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     camp: 'loups',
     accentClass: 'text-rose-300 border-rose-500/60 bg-rose-950/50',
     description:
-      'Chaque nuit, tu te concertes avec tes compères loups pour dévorer un habitant de Barakiville. Le jour, bluffe comme si de rien n’était !',
+      'Chaque nuit, tu te concertes en silence avec ta meute pour croquer un habitué de Barakiville. Le jour, bluffe devant ton verre comme si de rien n’était !',
   },
   voyante: {
     id: 'voyante',
-    name: 'Madame Irma',
+    name: 'Madame Irma d’Outremeuse',
     classicName: 'Voyante',
     emoji: '🔮',
     camp: 'village',
     accentClass: 'text-violet-300 border-violet-500/60 bg-violet-950/50',
     description:
-      'Chaque nuit, tu consultes ta boule de cristal pour découvrir le vrai rôle secret d’un joueur autour de la table.',
+      'Chaque nuit, tu consultes ta tasse de café liégeois pour découvrir le vrai rôle secret d’un joueur autour de la table.',
   },
   sorciere: {
     id: 'sorciere',
-    name: 'Tonton Pharmacien',
+    name: 'Tonton Pharmacien du Carré',
     classicName: 'Sorcière',
     emoji: '🧪',
     camp: 'village',
     accentClass: 'text-emerald-300 border-emerald-500/60 bg-emerald-950/50',
     description:
-      'Tu disposes pour toute la partie d’une Potion de Réanimation (pour sauver la victime des loups) et d’une Fiole Empoisonnée pour éliminer un suspect la nuit.',
+      'Tu possèdes 1 Potion Chouffe-Vie (pour réanimer la cible des loups) et 1 Spéciale Rincette empoisonnée pour éliminer un suspect la nuit.',
   },
   chasseur: {
     id: 'chasseur',
-    name: 'Garde-Chasse',
+    name: 'Garde-Chasse des Ardennes',
     classicName: 'Chasseur',
     emoji: '🔫',
     camp: 'village',
     accentClass: 'text-amber-300 border-amber-500/60 bg-amber-950/50',
     description:
-      'Si les loups ou le village te suppriment, tu dégaines dans ton dernier souffle pour emporter un joueur de ton choix dans la tombe !',
+      'Si les loups ou le tribunal du village te suppriment, tu dégaines dans ton dernier souffle pour emporter un joueur de ton choix !',
   },
   cupidon: {
     id: 'cupidon',
@@ -762,7 +1047,47 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     camp: 'village',
     accentClass: 'text-pink-300 border-pink-500/60 bg-pink-950/50',
     description:
-      'La 1re nuit, tu unis 2 joueurs par un coup de foudre : si l’un meurt, l’autre meurt de chagrin. S’ils viennent de camps opposés, leur objectif devient de survivre à deux !',
+      'La 1re nuit, tu unis 2 joueurs par un coup de foudre de la Foire d’Octobre : si l’un tombe, l’autre meurt de chagrin.',
+  },
+  salvateur: {
+    id: 'salvateur',
+    name: 'Le Videur du Carré',
+    classicName: 'Salvateur',
+    emoji: '🛡️',
+    camp: 'village',
+    accentClass: 'text-cyan-300 border-cyan-500/60 bg-cyan-950/50',
+    description:
+      'Chaque nuit avant les loups, tu places un joueur (même toi-même) sous ta protection contre la meute — mais jamais la même personne deux nuits de suite.',
+  },
+  corbeau: {
+    id: 'corbeau',
+    name: 'Le Corbeau de Wallonie',
+    classicName: 'Corbeau',
+    emoji: '🐦‍⬛',
+    camp: 'village',
+    accentClass: 'text-indigo-300 border-indigo-500/60 bg-indigo-950/50',
+    description:
+      'Chaque nuit, tu désignes un joueur suspect qui débutera le vote du village avec +2 voix de pénalité contre lui !',
+  },
+  ancien: {
+    id: 'ancien',
+    name: 'Le Doyen de la Batte',
+    classicName: 'Ancien',
+    emoji: '👴',
+    camp: 'village',
+    accentClass: 'text-orange-300 border-orange-500/60 bg-orange-950/50',
+    description:
+      'Ta carcasse légendaire encaisse automatiquement la 1re attaque nocturne des Baraki-Garous sans mourir ! Mais attention au vote du jour ou au poison.',
+  },
+  petite_fille: {
+    id: 'petite_fille',
+    name: 'La Commère du Balcon',
+    classicName: 'Petite Fille',
+    emoji: '👀',
+    camp: 'village',
+    accentClass: 'text-teal-300 border-teal-500/60 bg-teal-950/50',
+    description:
+      'Chaque nuit pendant le tour des Baraki-Garous, tu épies discrètement par la fenêtre et reçois un tuyau avec 2 suspects dont 1 vrai Loup !',
   },
   villageois: {
     id: 'villageois',
@@ -778,16 +1103,33 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
 
 export function assignLoupGarouRoles(
   playerIds: string[],
-  enabled: { voyante: boolean; sorciere: boolean; chasseur: boolean; cupidon: boolean }
+  enabled: {
+    voyante: boolean;
+    sorciere: boolean;
+    chasseur: boolean;
+    cupidon: boolean;
+    salvateur?: boolean;
+    corbeau?: boolean;
+    ancien?: boolean;
+    petite_fille?: boolean;
+  },
+  forcedWolfCount = 0
 ): Record<string, LoupGarouRoleId> {
   const n = playerIds.length;
-  const wolfCount = n >= 12 ? 3 : n >= 6 ? 2 : 1;
+  const defaultWolves = n >= 12 ? 3 : n >= 6 ? 2 : 1;
+  const maxAllowedWolves = Math.max(1, n - 1);
+  const wolfCount =
+    forcedWolfCount > 0 ? Math.min(maxAllowedWolves, forcedWolfCount) : defaultWolves;
   const deck: LoupGarouRoleId[] = Array<LoupGarouRoleId>(wolfCount).fill('loup');
 
   if (enabled.voyante && deck.length < n) deck.push('voyante');
   if (enabled.sorciere && deck.length < n) deck.push('sorciere');
   if (enabled.chasseur && deck.length < n && n >= 4) deck.push('chasseur');
   if (enabled.cupidon && deck.length < n && n >= 5) deck.push('cupidon');
+  if (enabled.salvateur && deck.length < n && n >= 5) deck.push('salvateur');
+  if (enabled.corbeau && deck.length < n && n >= 6) deck.push('corbeau');
+  if (enabled.ancien && deck.length < n && n >= 6) deck.push('ancien');
+  if (enabled.petite_fille && deck.length < n && n >= 7) deck.push('petite_fille');
 
   while (deck.length < n) {
     deck.push('villageois');
@@ -799,6 +1141,162 @@ export function assignLoupGarouRoles(
     result[pid] = shuffledRoles[idx];
   });
   return result;
+}
+
+export function buildLgPetiteFilleClue(
+  players: Array<{ id: string; name: string; alive: boolean }>,
+  roles: Record<string, LoupGarouRoleId>,
+  petiteFilleId: string
+): string | null {
+  const aliveWolves = players.filter((p) => p.alive && roles[p.id] === 'loup');
+  const aliveVillagers = players.filter(
+    (p) => p.alive && p.id !== petiteFilleId && roles[p.id] !== 'loup'
+  );
+  if (aliveWolves.length === 0) return null;
+  const wolf = aliveWolves[Math.floor(Math.random() * aliveWolves.length)];
+  if (aliveVillagers.length === 0) {
+    return `👀 Tuyau du Balcon : tu as entendu ${wolf.name} rôder près des poubelles !`;
+  }
+  const decoy = aliveVillagers[Math.floor(Math.random() * aliveVillagers.length)];
+  const pair = Math.random() < 0.5 ? [wolf.name, decoy.name] : [decoy.name, wolf.name];
+  return `👀 Tuyau du Balcon : tu as entendu craquer des griffes du côté de ${pair[0]} ou ${pair[1]} (l’un des deux est Baraki-Garou) !`;
+}
+
+export function lgStageRequiredRole(stage: LoupGarouStage): LoupGarouRoleId | null {
+  switch (stage) {
+    case 'NIGHT_CUPIDON':
+      return 'cupidon';
+    case 'NIGHT_SALVATEUR':
+      return 'salvateur';
+    case 'NIGHT_VOYANTE':
+      return 'voyante';
+    case 'NIGHT_LOUPS':
+      return 'loup';
+    case 'NIGHT_SORCIERE':
+      return 'sorciere';
+    case 'NIGHT_CORBEAU':
+      return 'corbeau';
+    default:
+      return null;
+  }
+}
+
+export function buildLgRitualState(
+  beat: LgRitualBeat,
+  targetStage: LoupGarouStage | 'RESOLVE_DAWN',
+  cfg: PartyConfig,
+  prevSeq = 0,
+  nightNumber = 1,
+  fromReopenMusic = false
+): LgRitualState {
+  const now = Date.now();
+  const stories = LOUP_GAROU_NARRATIVE_CATALOG.roleWakeStories;
+  const roleCopy =
+    targetStage !== 'RESOLVE_DAWN' && targetStage in stories
+      ? stories[targetStage as keyof typeof stories]
+      : {
+          roleLabel: 'Le village de Barakiville',
+          wakeTitle: '👁️ Ouverture des yeux',
+          wakeBody: 'Effectue ton choix sur ton téléphone puis valide pour refermer les yeux.',
+          ouftiStory:
+            'Dans le brouillard de la Meuse, un bruit feutré annonce qu’il se passe quelque chose à Barakiville…',
+        };
+
+  const closeCountdownMs = (cfg.lgCloseCountdownSec ?? 5) * 1000;
+  const closeWaitMs = (cfg.lgCloseWaitSec ?? 10) * 1000;
+  const recloseWaitMs = (cfg.lgRecloseWaitSec ?? 5) * 1000;
+  const seq = prevSeq + 1;
+
+  switch (beat) {
+    case 'PREP_CLOSE':
+      return {
+        beat: 'PREP_CLOSE',
+        endsAt: now + closeCountdownMs,
+        pendingTargetStage: targetStage,
+        announcementTitle: `🌙 Nuit ${nightNumber} à Barakiville : À 0, tout le monde ferme les yeux !`,
+        announcementBody:
+          'Préparez-vous autour de la table : dès le bip à 0, gardez tous les yeux bien fermés.',
+        ouftiStoryLine: pickLgRandomLine(
+          LOUP_GAROU_NARRATIVE_CATALOG.sleepPrompts,
+          'Tout Barakiville ferme les yeux…'
+        ),
+        audioCue: 'none',
+        cueSeq: seq,
+      };
+    case 'EYES_CLOSED':
+      return {
+        beat: 'EYES_CLOSED',
+        endsAt: now + closeWaitMs,
+        pendingTargetStage: targetStage,
+        announcementTitle: fromReopenMusic
+          ? '🙈 Gros Bip ! Tout le monde referme les yeux !'
+          : '🙈 Bip 1 ! Tout le monde ferme les yeux !',
+        announcementBody: `Chut… Silence total dans le Carré (${cfg.lgCloseWaitSec ?? 10} s). Au prochain bip, seul(e) ${roleCopy.roleLabel} ouvre les yeux.`,
+        ouftiStoryLine: roleCopy.ouftiStory,
+        audioCue: fromReopenMusic ? 'heavy_music' : 'bip_close',
+        cueSeq: seq,
+      };
+    case 'ROLE_ACTIVE':
+      return {
+        beat: 'ROLE_ACTIVE',
+        endsAt: cfg.lgPhaseTimerSec > 0 ? now + cfg.lgPhaseTimerSec * 1000 : null,
+        pendingTargetStage: targetStage,
+        announcementTitle: roleCopy.wakeTitle,
+        announcementBody: roleCopy.wakeBody,
+        ouftiStoryLine: roleCopy.ouftiStory,
+        audioCue: 'bip_wake',
+        cueSeq: seq,
+      };
+    case 'RECLOSING_WAIT':
+      return {
+        beat: 'RECLOSING_WAIT',
+        endsAt: now + recloseWaitMs,
+        pendingTargetStage: targetStage,
+        announcementTitle: `😌 Tour validé ! ${roleCopy.roleLabel} referme les yeux…`,
+        announcementBody: `Gardez tous la tête baissée : prochain bip dans ${cfg.lgRecloseWaitSec ?? 5} secondes.`,
+        ouftiStoryLine:
+          'Des pas silencieux s’éloignent sur les pavés humides de Barakiville… Plus personne ne bouge.',
+        audioCue: 'none',
+        cueSeq: seq,
+      };
+    case 'INTERMISSION_REOPEN':
+      return {
+        beat: 'INTERMISSION_REOPEN',
+        endsAt: now + closeCountdownMs,
+        pendingTargetStage: targetStage,
+        announcementTitle: '👀 3e Bip ! Tout le monde rouvre les yeux pour le 2e énoncé !',
+        announcementBody: `Prochain appel de la nuit : ${roleCopy.roleLabel}. Compte à rebours avant le gros bip pour refermer les yeux !`,
+        ouftiStoryLine: `Tout le village cligne des yeux avant de replonger dans l’ombre… Bientôt : ${roleCopy.roleLabel} !`,
+        audioCue: 'bip_reclose',
+        cueSeq: seq,
+      };
+    case 'DAWN_COUNTDOWN':
+      return {
+        beat: 'DAWN_COUNTDOWN',
+        endsAt: now + 4000,
+        pendingTargetStage: 'RESOLVE_DAWN',
+        announcementTitle: '🌅 3e Bip ! La nuit touche à sa fin…',
+        announcementBody:
+          'Préparez-vous à rouvrir les yeux au gros bip / musique du coq wallon !',
+        ouftiStoryLine:
+          'Les premières lueurs de l’aube pointent sur la Meuse… Le café et les boulets vont réchauffer les survivants !',
+        audioCue: 'bip_reclose',
+        cueSeq: seq,
+      };
+    case 'DAWN_AWAKE':
+    default:
+      return {
+        beat: 'DAWN_AWAKE',
+        endsAt: null,
+        pendingTargetStage: 'RESOLVE_DAWN',
+        announcementTitle: '🐓 Cocorico Oufti ! Tout le monde rouvre les yeux !',
+        announcementBody: 'Voici ce qu’il s’est passé cette nuit à Barakiville-sur-Meuse…',
+        ouftiStoryLine:
+          'Le jour se lève enfin sur la taverne ! Regardez qui a survécu autour de la table.',
+        audioCue: 'heavy_music',
+        cueSeq: seq,
+      };
+  }
 }
 
 export function evaluateLoupGarouVictory(
@@ -842,5 +1340,138 @@ export function evaluateLoupGarouVictory(
     };
   }
 
+  return null;
+}
+
+// =========================================================================
+// L'IMPOSTEUR (Undercover / Mr. White) — Word Pairs, Roles & Victory
+// =========================================================================
+
+export const IMPOSTEUR_THEMES: Array<{ id: string; label: string }> = [
+  { id: 'mix', label: 'Tout mélangé (125+ paires)' },
+  { id: 'Belgique, Friterie & Apéro', label: 'Belgique, Friterie & Apéro' },
+  { id: 'Ciné, Séries & Pop', label: 'Ciné, Séries & Pop' },
+  { id: 'Bouffe & Boissons', label: 'Bouffe & Boissons' },
+  { id: 'Vie Quotidienne & Objets', label: 'Vie Quotidienne & Objets' },
+  { id: 'Sports, Lieux & Animaux', label: 'Sports, Lieux & Animaux' },
+];
+
+export const IMPOSTEUR_ROLES_META: Record<
+  ImposteurRoleId,
+  { id: ImposteurRoleId; name: string; emoji: string; badgeClass: string; description: string }
+> = {
+  civil: {
+    id: 'civil',
+    name: 'Civil',
+    emoji: '🍺',
+    badgeClass: 'text-emerald-300 border-emerald-500/60 bg-emerald-950/50',
+    description:
+      'Tu possèdes le vrai mot du village ! Donne un indice assez clair pour tes alliés, mais pas trop évident pour éviter d’aider Mr. White.',
+  },
+  imposteur: {
+    id: 'imposteur',
+    name: 'L’Imposteur',
+    emoji: '🕵️‍♂️',
+    badgeClass: 'text-cyan-300 border-cyan-500/60 bg-cyan-950/50',
+    description:
+      'Ton mot est très proche de celui des Civils mais différent ! Écoute les indices autour de la table et fonds-toi dans le décor.',
+  },
+  mr_white: {
+    id: 'mr_white',
+    name: 'Mr. White',
+    emoji: '❓',
+    badgeClass: 'text-rose-300 border-rose-500/60 bg-rose-950/50',
+    description:
+      'Tu n’as AUCUN mot secret ! Bluffe grâce aux indices des autres. Si tu es éliminé, tu as 1 chance de deviner le mot du village pour voler la victoire !',
+  },
+};
+
+export function pickImposteurPair(
+  theme = 'mix',
+  excludeVillageWords: Set<string> = new Set()
+): ImposteurWordPairSeed {
+  const byTheme =
+    theme && theme !== 'mix'
+      ? IMPOSTEUR_WORDS_BANK.filter((p) => p.theme === theme)
+      : IMPOSTEUR_WORDS_BANK;
+  const basePool = byTheme.length > 0 ? byTheme : IMPOSTEUR_WORDS_BANK;
+  const freshPool = basePool.filter((p) => !excludeVillageWords.has(p.villageWord));
+  const pool = freshPool.length > 0 ? freshPool : basePool;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  // Randomly swap direction half the time for infinite replayability
+  if (Math.random() < 0.5) {
+    return {
+      theme: picked.theme,
+      villageWord: picked.imposteurWord,
+      imposteurWord: picked.villageWord,
+    };
+  }
+  return picked;
+}
+
+export function assignImposteurRoles(
+  playerIds: string[],
+  forcedImposteurCount = 0,
+  includeMrWhite = true
+): Record<string, ImposteurRoleId> {
+  const n = playerIds.length;
+  const defaultImpCount = n >= 7 ? 2 : 1;
+  let mrWhiteCount = includeMrWhite && n >= 4 ? 1 : 0;
+  const maxImp = Math.max(1, n - 1 - mrWhiteCount);
+  const impCount =
+    forcedImposteurCount > 0 ? Math.min(maxImp, forcedImposteurCount) : Math.min(maxImp, defaultImpCount);
+
+  if (impCount + mrWhiteCount >= n) {
+    mrWhiteCount = Math.max(0, n - impCount - 1);
+  }
+
+  const deck: ImposteurRoleId[] = [
+    ...Array<ImposteurRoleId>(impCount).fill('imposteur'),
+    ...Array<ImposteurRoleId>(mrWhiteCount).fill('mr_white'),
+  ];
+  while (deck.length < n) {
+    deck.push('civil');
+  }
+
+  const shuffled = shufflePick(deck);
+  const result: Record<string, ImposteurRoleId> = {};
+  playerIds.forEach((pid, idx) => {
+    result[pid] = shuffled[idx];
+  });
+  return result;
+}
+
+export function normalizeImposteurWord(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/œ/g, 'oe')
+    .replace(/æ/g, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function evaluateImposteurVictory(
+  players: Array<{ id: string; alive: boolean; role: ImposteurRoleId }>
+): { winnerSide: 'civils' | 'imposteurs'; winReason: string } | null {
+  const alive = players.filter((p) => p.alive);
+  const aliveCivils = alive.filter((p) => p.role === 'civil').length;
+  const aliveIntruders = alive.filter((p) => p.role !== 'civil').length;
+
+  if (aliveIntruders === 0) {
+    return {
+      winnerSide: 'civils',
+      winReason: 'Tous les Imposteurs et Mr. White ont été démasqués ! Le village l’emporte.',
+    };
+  }
+  if (aliveCivils <= 1 || aliveIntruders >= aliveCivils) {
+    return {
+      winnerSide: 'imposteurs',
+      winReason:
+        'Les Imposteurs ont réussi à passer sous le radar jusqu’à prendre la majorité autour de la table !',
+    };
+  }
   return null;
 }

@@ -14,6 +14,7 @@ const GAME_GLYPHS: Record<PartyGameId, string> = {
   codenames: '🕵️',
   loup_garou: '🐺',
   qui_suis_je: '🎭',
+  imposteur: '🕵️‍♂️',
 };
 
 export function GameTabsBar({
