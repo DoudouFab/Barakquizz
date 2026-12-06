@@ -850,8 +850,11 @@ export function LandingScreen({
       <QrScannerModal
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
-        onDetected={(detectedCode) => {
+        onDetected={(detectedCode, detectedMode) => {
           setScannerOpen(false);
+          if (detectedMode) {
+            onChangeTransport?.(detectedMode);
+          }
           setRoomCode(detectedCode);
           setQrDetectedCode(detectedCode);
           window.setTimeout(() => nameInputRef.current?.focus(), 60);

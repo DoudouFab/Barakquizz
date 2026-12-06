@@ -5,25 +5,36 @@ import { Camera, X } from 'lucide-react';
 interface QrScannerModalProps {
   open: boolean;
   onClose: () => void;
-  onDetected: (roomCode: string) => void;
+  onDetected: (roomCode: string, mode?: 'cloud' | 'ws') => void;
 }
 
-function extractRoomCode(raw: string): string | null {
+function extractQrTarget(
+  raw: string
+): { roomCode: string; mode?: 'cloud' | 'ws' } | null {
   const trimmed = raw.trim();
   if (/^\d{4,6}$/.test(trimmed)) {
-    return trimmed;
+    return { roomCode: trimmed };
   }
   try {
     const parsed = new URL(trimmed);
     const param = parsed.searchParams.get('room');
     if (param && /^\d{4,6}$/.test(param.trim())) {
-      return param.trim();
+      const modeParam = parsed.searchParams.get('mode');
+      const mode =
+        modeParam === 'cloud' || modeParam === 'ws' ? modeParam : undefined;
+      return { roomCode: param.trim(), mode };
     }
   } catch {
     // Fallback regex if URL constructor fails
   }
   const match = trimmed.match(/[?&]room=(\d{4,6})/);
-  return match ? match[1] : null;
+  if (!match) return null;
+  const modeMatch = trimmed.match(/[?&]mode=(cloud|ws)(?:&|$)/);
+  const mode =
+    modeMatch && (modeMatch[1] === 'cloud' || modeMatch[1] === 'ws')
+      ? modeMatch[1]
+      : undefined;
+  return { roomCode: match[1], mode };
 }
 
 export function QrScannerModal({ open, onClose, onDetected }: QrScannerModalProps) {
@@ -65,10 +76,10 @@ export function QrScannerModal({ open, onClose, onDetected }: QrScannerModalProp
               inversionAttempts: 'dontInvert',
             });
             if (decoded?.data) {
-              const roomCode = extractRoomCode(decoded.data);
-              if (roomCode) {
+              const target = extractQrTarget(decoded.data);
+              if (target) {
                 stopStream();
-                onDetected(roomCode);
+                onDetected(target.roomCode, target.mode);
                 return;
               }
             }

@@ -177,8 +177,90 @@ interface FirestorePlayerRecord extends Player {
   impMrWhiteGuess?: string | null;
   impActionType?: 'clue' | 'vote' | 'mr_white_guess' | null;
   impActionNonce?: number | null;
+  partyAction?: Record<string, unknown> | null;
+  partySecret?: Record<string, unknown> | null;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+const PARTY_ACTION_KEYS = new Set<string>([
+  'moutonAnswer',
+  'cnClueWord',
+  'cnClueCount',
+  'cnGuessIndex',
+  'cnActionNonce',
+  'cnActionType',
+  'lgRoleAcked',
+  'lgNightTargetId',
+  'lgNightTarget2Id',
+  'lgWitchAction',
+  'lgActionNonce',
+  'lgWolfDraftTargetId',
+  'lgWolfSignal',
+  'lgWolfDraftNote',
+  'lgWolfProposeNonce',
+  'lgMyDayVoteTargetId',
+  'qsActionType',
+  'qsActionNonce',
+  'impRoleAcked',
+  'impClueText',
+  'impVoteTargetId',
+  'impMyVoteTargetId',
+  'impMrWhiteGuess',
+  'impActionType',
+  'impActionNonce',
+]);
+
+const PARTY_SECRET_KEYS = new Set<string>([
+  'lgSecretRole',
+  'lgWolfAllies',
+  'lgPeekInfo',
+  'lgLoverName',
+  'lgWitchVictimName',
+  'lgWitchVictimIsSelf',
+  'lgWolfProposals',
+  'lgWolfConsensus',
+  'qsVisibleOthers',
+  'qsFoundWords',
+  'impSecretWord',
+  'impSecretRoleHint',
+]);
+
+function unpackPlayerDoc(id: string, raw: Record<string, unknown>): FirestorePlayerRecord {
+  const partySecret =
+    raw.partySecret && typeof raw.partySecret === 'object'
+      ? (raw.partySecret as Record<string, unknown>)
+      : null;
+  const partyAction =
+    raw.partyAction && typeof raw.partyAction === 'object'
+      ? (raw.partyAction as Record<string, unknown>)
+      : null;
+  return {
+    ...(raw as Omit<FirestorePlayerRecord, 'id'>),
+    ...(partySecret ?? {}),
+    ...(partyAction ?? {}),
+    id,
+  } as FirestorePlayerRecord;
+}
+
+function packPlayerPatch(patch: Record<string, unknown>): Record<string, unknown> {
+  const hasExplicitAction = Object.prototype.hasOwnProperty.call(patch, 'partyAction');
+  const hasExplicitSecret = Object.prototype.hasOwnProperty.call(patch, 'partySecret');
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (PARTY_ACTION_KEYS.has(k)) {
+      if (!hasExplicitAction) {
+        out[`partyAction.${k}`] = v;
+      }
+    } else if (PARTY_SECRET_KEYS.has(k)) {
+      if (!hasExplicitSecret) {
+        out[`partySecret.${k}`] = v;
+      }
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
 }
 
 interface FirestoreRoomDoc {
@@ -2249,7 +2331,7 @@ export function useFirestoreGame() {
           if (playerUpdates.size > 0) {
             const pBatch = writeBatch(db);
             playerUpdates.forEach((patch, pid) => {
-              pBatch.update(doc(db, 'rooms', code, 'players', pid), patch);
+              pBatch.update(doc(db, 'rooms', code, 'players', pid), packPlayerPatch(patch));
             });
             await pBatch.commit().catch(() => {});
           }
@@ -2318,11 +2400,8 @@ export function useFirestoreGame() {
         const patch: Record<string, unknown> = {
           ready: false,
           score: 0,
-          cnActionNonce: 0,
-          cnActionType: null,
-          cnClueWord: null,
-          cnClueCount: null,
-          cnGuessIndex: null,
+          partyAction: null,
+          partySecret: null,
           updatedAt: serverTimestamp(),
         };
         if (changedIds.has(p.id)) {
@@ -2539,15 +2618,11 @@ export function useFirestoreGame() {
         batch.update(doc(db, 'rooms', code, 'players', p.id), {
           score: p.score,
           ready: false,
-          impSecretWord: p.impSecretWord,
-          impSecretRoleHint: p.impSecretRoleHint,
-          impMyVoteTargetId: null,
-          impRoleAcked: false,
-          impClueText: null,
-          impVoteTargetId: null,
-          impMrWhiteGuess: null,
-          impActionType: null,
-          impActionNonce: 0,
+          partyAction: null,
+          partySecret: {
+            impSecretWord: p.impSecretWord ?? null,
+            impSecretRoleHint: p.impSecretRoleHint ?? null,
+          },
           updatedAt: serverTimestamp(),
         });
       }
@@ -2661,10 +2736,9 @@ export function useFirestoreGame() {
       onSnapshot(
         playersQ,
         (snapshot) => {
-          const list: FirestorePlayerRecord[] = snapshot.docs.map((d) => ({
-            ...(d.data() as FirestorePlayerRecord),
-            id: d.id,
-          }));
+          const list: FirestorePlayerRecord[] = snapshot.docs.map((d) =>
+            unpackPlayerDoc(d.id, d.data() as Record<string, unknown>)
+          );
           hostPlayersRef.current = list;
 
           const room = roomDocRef.current;
@@ -3654,7 +3728,7 @@ export function useFirestoreGame() {
                     playerUpdates.forEach((patch, pid) => {
                       pBatch.update(
                         doc(db, 'rooms', activeRoomCode, 'players', pid),
-                        patch
+                        packPlayerPatch(patch)
                       );
                     });
                     await pBatch.commit();
@@ -3980,7 +4054,7 @@ export function useFirestoreGame() {
                     impPlayerUpdates.forEach((patch, pid) => {
                       pBatch.update(
                         doc(db, 'rooms', activeRoomCode, 'players', pid),
-                        patch
+                        packPlayerPatch(patch)
                       );
                     });
                     await pBatch.commit();
@@ -4246,7 +4320,7 @@ export function useFirestoreGame() {
             return;
           }
           playerJoinedOnceRef.current = true;
-          const me = { ...(snap.data() as FirestorePlayerRecord), id: snap.id };
+          const me = unpackPlayerDoc(snap.id, snap.data() as Record<string, unknown>);
           myPlayerDocRef.current = me;
           rebuildPlayerViewState(roomDocRef.current, me);
         },
@@ -4500,10 +4574,7 @@ export function useFirestoreGame() {
             score: 0,
             streak: 0,
             lastPointsEarned: 0,
-            lastAnswerCorrect: null,
-            lastAnswerIndex: null,
             answeredCurrent: false,
-            answerAtMs: null,
             betDouble: false,
             betLocked: false,
             eliminated,
@@ -4513,32 +4584,6 @@ export function useFirestoreGame() {
             jokerShieldRemaining: room.settings.jokersEnabled ? 1 : 0,
             activeShieldCurrent: false,
             eliminatedOptionsCurrent: [],
-            joker5050RequestedQuestion: null,
-            jokerShieldRequestedQuestion: null,
-            answerHistory: [],
-            partyTeam: null,
-            partyRole: null,
-            lgWolfDraftTargetId: null,
-            lgWolfSignal: null,
-            lgWolfDraftNote: null,
-            lgWolfProposeNonce: 0,
-            lgWolfProposals: [],
-            lgWolfConsensus: null,
-            lgMyDayVoteTargetId: null,
-            lgWitchVictimIsSelf: false,
-            qsVisibleOthers: [],
-            qsFoundWords: [],
-            qsActionType: null,
-            qsActionNonce: 0,
-            impSecretWord: null,
-            impSecretRoleHint: null,
-            impMyVoteTargetId: null,
-            impRoleAcked: false,
-            impClueText: null,
-            impVoteTargetId: null,
-            impMrWhiteGuess: null,
-            impActionType: null,
-            impActionNonce: 0,
             connected: true,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -4694,34 +4739,8 @@ export function useFirestoreGame() {
                 answerHistory: [],
                 partyTeam: p.partyTeam ?? null,
                 partyRole: p.partyRole ?? null,
-                moutonAnswer: null,
-                lgSecretRole: null,
-                lgWolfAllies: [],
-                lgPeekInfo: null,
-                lgLoverName: null,
-                lgWitchVictimName: null,
-                lgWitchVictimIsSelf: false,
-                lgRoleAcked: false,
-                lgNightTargetId: null,
-                lgNightTarget2Id: null,
-                lgWitchAction: null,
-                lgWolfDraftTargetId: null,
-                lgWolfSignal: null,
-                lgWolfDraftNote: null,
-                lgWolfProposals: [],
-                lgWolfConsensus: null,
-                lgMyDayVoteTargetId: null,
-                qsVisibleOthers: [],
-                qsFoundWords: [],
-                qsActionType: null,
-                impSecretWord: null,
-                impSecretRoleHint: null,
-                impMyVoteTargetId: null,
-                impRoleAcked: false,
-                impClueText: null,
-                impVoteTargetId: null,
-                impMrWhiteGuess: null,
-                impActionType: null,
+                partyAction: null,
+                partySecret: null,
                 updatedAt: serverTimestamp(),
               });
             }
@@ -4969,7 +4988,8 @@ export function useFirestoreGame() {
                 batch.update(doc(db, 'rooms', code, 'players', p.id), {
                   score: 0,
                   ready: false,
-                  moutonAnswer: null,
+                  partyAction: null,
+                  partySecret: null,
                   updatedAt: serverTimestamp(),
                 });
               }
@@ -5120,24 +5140,17 @@ export function useFirestoreGame() {
                 batch.update(doc(db, 'rooms', code, 'players', p.id), {
                   score: 0,
                   ready: false,
-                  lgSecretRole: p.lgSecretRole,
-                  lgWolfAllies: p.lgWolfAllies,
-                  lgPeekInfo: null,
-                  lgLoverName: null,
-                  lgWitchVictimName: null,
-                  lgWitchVictimIsSelf: false,
-                  lgRoleAcked: false,
-                  lgNightTargetId: null,
-                  lgNightTarget2Id: null,
-                  lgWitchAction: null,
-                  lgActionNonce: 0,
-                  lgWolfDraftTargetId: null,
-                  lgWolfSignal: null,
-                  lgWolfDraftNote: null,
-                  lgWolfProposeNonce: 0,
-                  lgWolfProposals: [],
-                  lgWolfConsensus: null,
-                  lgMyDayVoteTargetId: null,
+                  partyAction: null,
+                  partySecret: {
+                    lgSecretRole: p.lgSecretRole,
+                    lgWolfAllies: p.lgWolfAllies,
+                    lgPeekInfo: null,
+                    lgLoverName: null,
+                    lgWitchVictimName: null,
+                    lgWitchVictimIsSelf: false,
+                    lgWolfProposals: [],
+                    lgWolfConsensus: null,
+                  },
                   updatedAt: serverTimestamp(),
                 });
               }
@@ -5263,10 +5276,11 @@ export function useFirestoreGame() {
                 batch.update(doc(db, 'rooms', code, 'players', p.id), {
                   score: 0,
                   ready: false,
-                  qsVisibleOthers: p.qsVisibleOthers,
-                  qsFoundWords: [],
-                  qsActionType: null,
-                  qsActionNonce: 0,
+                  partyAction: null,
+                  partySecret: {
+                    qsVisibleOthers: p.qsVisibleOthers,
+                    qsFoundWords: [],
+                  },
                   updatedAt: serverTimestamp(),
                 });
               }
@@ -5576,34 +5590,8 @@ export function useFirestoreGame() {
                 joker5050RequestedQuestion: null,
                 jokerShieldRequestedQuestion: null,
                 answerHistory: [],
-                moutonAnswer: null,
-                lgSecretRole: null,
-                lgWolfAllies: [],
-                lgPeekInfo: null,
-                lgLoverName: null,
-                lgWitchVictimName: null,
-                lgWitchVictimIsSelf: false,
-                lgRoleAcked: false,
-                lgNightTargetId: null,
-                lgNightTarget2Id: null,
-                lgWitchAction: null,
-                lgWolfDraftTargetId: null,
-                lgWolfSignal: null,
-                lgWolfDraftNote: null,
-                lgWolfProposals: [],
-                lgWolfConsensus: null,
-                lgMyDayVoteTargetId: null,
-                qsVisibleOthers: [],
-                qsFoundWords: [],
-                qsActionType: null,
-                impSecretWord: null,
-                impSecretRoleHint: null,
-                impMyVoteTargetId: null,
-                impRoleAcked: false,
-                impClueText: null,
-                impVoteTargetId: null,
-                impMrWhiteGuess: null,
-                impActionType: null,
+                partyAction: null,
+                partySecret: null,
                 updatedAt: serverTimestamp(),
               });
             }
@@ -5836,7 +5824,7 @@ export function useFirestoreGame() {
             const batch = writeBatch(db);
             const resetPlayers = hostPlayersRef.current.map((p) => {
               batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                moutonAnswer: null,
+                'partyAction.moutonAnswer': null,
                 updatedAt: serverTimestamp(),
               });
               return { ...p, moutonAnswer: null };
@@ -6193,22 +6181,25 @@ export function useFirestoreGame() {
             const pBatch = writeBatch(db);
             for (const p of lg.players) {
               const isWolf = secrets.roles[p.id] === 'loup';
-              pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                lgWolfProposals:
-                  initialWolfConcertation && isWolf ? initialWolfConcertation.proposals : [],
-                lgWolfConsensus:
-                  initialWolfConcertation && isWolf ? initialWolfConcertation.consensus : null,
-                lgWolfDraftTargetId: null,
-                lgWolfSignal: null,
-                lgWolfDraftNote: null,
-                lgMyDayVoteTargetId: null,
-                lgWitchVictimName: null,
-                lgWitchVictimIsSelf: false,
-                ...(petiteFillePatch && petiteFillePatch.playerId === p.id
-                  ? { lgPeekInfo: petiteFillePatch.clue }
-                  : {}),
-                updatedAt: serverTimestamp(),
-              });
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', p.id),
+                packPlayerPatch({
+                  lgWolfProposals:
+                    initialWolfConcertation && isWolf ? initialWolfConcertation.proposals : [],
+                  lgWolfConsensus:
+                    initialWolfConcertation && isWolf ? initialWolfConcertation.consensus : null,
+                  lgWolfDraftTargetId: null,
+                  lgWolfSignal: null,
+                  lgWolfDraftNote: null,
+                  lgMyDayVoteTargetId: null,
+                  lgWitchVictimName: null,
+                  lgWitchVictimIsSelf: false,
+                  ...(petiteFillePatch && petiteFillePatch.playerId === p.id
+                    ? { lgPeekInfo: petiteFillePatch.clue }
+                    : {}),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             }
             await pBatch.commit().catch(() => {});
 
@@ -6268,14 +6259,14 @@ export function useFirestoreGame() {
               const [id1, id2] = secrets.lovers;
               const n1 = lg.players.find((x) => x.id === id1)?.name.slice(0, 30) ?? '';
               const n2 = lg.players.find((x) => x.id === id2)?.name.slice(0, 30) ?? '';
-              pBatch.update(doc(db, 'rooms', code, 'players', id1), {
-                lgLoverName: n2,
-                updatedAt: serverTimestamp(),
-              });
-              pBatch.update(doc(db, 'rooms', code, 'players', id2), {
-                lgLoverName: n1,
-                updatedAt: serverTimestamp(),
-              });
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', id1),
+                packPlayerPatch({ lgLoverName: n2, updatedAt: serverTimestamp() })
+              );
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', id2),
+                packPlayerPatch({ lgLoverName: n1, updatedAt: serverTimestamp() })
+              );
               pBatchDirty = true;
             }
 
@@ -6283,35 +6274,44 @@ export function useFirestoreGame() {
               const concertation = lgBuildWolfConcertationFs(lg, secrets);
               for (const p of lg.players) {
                 if (secrets.roles[p.id] === 'loup') {
-                  pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                    lgWolfProposals: concertation.proposals,
-                    lgWolfConsensus: concertation.consensus,
-                    updatedAt: serverTimestamp(),
-                  });
+                  pBatch.update(
+                    doc(db, 'rooms', code, 'players', p.id),
+                    packPlayerPatch({
+                      lgWolfProposals: concertation.proposals,
+                      lgWolfConsensus: concertation.consensus,
+                      updatedAt: serverTimestamp(),
+                    })
+                  );
                   pBatchDirty = true;
                 }
               }
             } else if (prevStage === 'NIGHT_LOUPS' && lg.stage !== 'NIGHT_LOUPS') {
               for (const p of lg.players) {
                 if (secrets.roles[p.id] === 'loup') {
-                  pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                    lgWolfProposals: [],
-                    lgWolfConsensus: null,
-                    lgWolfDraftTargetId: null,
-                    lgWolfSignal: null,
-                    lgWolfDraftNote: null,
-                    updatedAt: serverTimestamp(),
-                  });
+                  pBatch.update(
+                    doc(db, 'rooms', code, 'players', p.id),
+                    packPlayerPatch({
+                      lgWolfProposals: [],
+                      lgWolfConsensus: null,
+                      lgWolfDraftTargetId: null,
+                      lgWolfSignal: null,
+                      lgWolfDraftNote: null,
+                      updatedAt: serverTimestamp(),
+                    })
+                  );
                   pBatchDirty = true;
                 }
               }
             }
 
             if (petiteFillePatch) {
-              pBatch.update(doc(db, 'rooms', code, 'players', petiteFillePatch.playerId), {
-                lgPeekInfo: petiteFillePatch.clue,
-                updatedAt: serverTimestamp(),
-              });
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', petiteFillePatch.playerId),
+                packPlayerPatch({
+                  lgPeekInfo: petiteFillePatch.clue,
+                  updatedAt: serverTimestamp(),
+                })
+              );
               pBatchDirty = true;
             }
 
@@ -6330,18 +6330,24 @@ export function useFirestoreGame() {
                         .find((x) => x.id === secrets.pendingVictimId)
                         ?.name.slice(0, 30) ?? null
                     : null;
-                pBatch.update(doc(db, 'rooms', code, 'players', witchId), {
-                  lgWitchVictimName: victimName,
-                  lgWitchVictimIsSelf: secrets.pendingVictimId === witchId,
-                  updatedAt: serverTimestamp(),
-                });
+                pBatch.update(
+                  doc(db, 'rooms', code, 'players', witchId),
+                  packPlayerPatch({
+                    lgWitchVictimName: victimName,
+                    lgWitchVictimIsSelf: secrets.pendingVictimId === witchId,
+                    updatedAt: serverTimestamp(),
+                  })
+                );
                 pBatchDirty = true;
               } else if (prevStage === 'NIGHT_SORCIERE' && lg.stage !== 'NIGHT_SORCIERE') {
-                pBatch.update(doc(db, 'rooms', code, 'players', witchId), {
-                  lgWitchVictimName: null,
-                  lgWitchVictimIsSelf: false,
-                  updatedAt: serverTimestamp(),
-                });
+                pBatch.update(
+                  doc(db, 'rooms', code, 'players', witchId),
+                  packPlayerPatch({
+                    lgWitchVictimName: null,
+                    lgWitchVictimIsSelf: false,
+                    updatedAt: serverTimestamp(),
+                  })
+                );
                 pBatchDirty = true;
               }
             }
@@ -6379,10 +6385,13 @@ export function useFirestoreGame() {
 
             const pBatch = writeBatch(db);
             for (const p of lg.players) {
-              pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                lgMyDayVoteTargetId: null,
-                updatedAt: serverTimestamp(),
-              });
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', p.id),
+                packPlayerPatch({
+                  lgMyDayVoteTargetId: null,
+                  updatedAt: serverTimestamp(),
+                })
+              );
             }
             await pBatch.commit().catch(() => {});
 
@@ -6542,13 +6551,16 @@ export function useFirestoreGame() {
             const clearVoteDocs = async (pfPatch?: { playerId: string; clue: string } | null) => {
               const pBatch = writeBatch(db);
               for (const p of lg.players) {
-                pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  lgMyDayVoteTargetId: null,
-                  ...(pfPatch && pfPatch.playerId === p.id
-                    ? { lgPeekInfo: pfPatch.clue }
-                    : {}),
-                  updatedAt: serverTimestamp(),
-                });
+                pBatch.update(
+                  doc(db, 'rooms', code, 'players', p.id),
+                  packPlayerPatch({
+                    lgMyDayVoteTargetId: null,
+                    ...(pfPatch && pfPatch.playerId === p.id
+                      ? { lgPeekInfo: pfPatch.clue }
+                      : {}),
+                    updatedAt: serverTimestamp(),
+                  })
+                );
               }
               await pBatch.commit().catch(() => {});
             };
@@ -6698,10 +6710,13 @@ export function useFirestoreGame() {
             }
 
             if (petiteFillePatch) {
-              await updateDoc(doc(db, 'rooms', code, 'players', petiteFillePatch.playerId), {
-                lgPeekInfo: petiteFillePatch.clue,
-                updatedAt: serverTimestamp(),
-              }).catch(() => {});
+              await updateDoc(
+                doc(db, 'rooms', code, 'players', petiteFillePatch.playerId),
+                packPlayerPatch({
+                  lgPeekInfo: petiteFillePatch.clue,
+                  updatedAt: serverTimestamp(),
+                })
+              ).catch(() => {});
             }
 
             lgSecretsRef.current = secrets;
@@ -6904,12 +6919,15 @@ export function useFirestoreGame() {
 
             const batch = writeBatch(db);
             for (const p of updatedPlayers) {
-              batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                score: p.score,
-                qsVisibleOthers: p.qsVisibleOthers,
-                qsFoundWords: p.qsFoundWords,
-                updatedAt: serverTimestamp(),
-              });
+              batch.update(
+                doc(db, 'rooms', code, 'players', p.id),
+                packPlayerPatch({
+                  score: p.score,
+                  qsVisibleOthers: p.qsVisibleOthers,
+                  qsFoundWords: p.qsFoundWords,
+                  updatedAt: serverTimestamp(),
+                })
+              );
             }
             const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
             const standings = buildPublicStandings(
@@ -6968,10 +6986,13 @@ export function useFirestoreGame() {
             for (const p of hostPlayersRef.current) {
               const vis = buildQsVisibleOthersForPlayer(p.id, qs.players, qsSecrets);
               p.qsVisibleOthers = vis;
-              batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                qsVisibleOthers: vis,
-                updatedAt: serverTimestamp(),
-              });
+              batch.update(
+                doc(db, 'rooms', code, 'players', p.id),
+                packPlayerPatch({
+                  qsVisibleOthers: vis,
+                  updatedAt: serverTimestamp(),
+                })
+              );
             }
             const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
             batch.update(doc(db, 'rooms', code), {
@@ -7083,10 +7104,13 @@ export function useFirestoreGame() {
               const pBatch = writeBatch(db);
               imp.players.forEach((p) => {
                 p.hasVoted = false;
-                pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  impMyVoteTargetId: null,
-                  updatedAt: serverTimestamp(),
-                });
+                pBatch.update(
+                  doc(db, 'rooms', code, 'players', p.id),
+                  packPlayerPatch({
+                    impMyVoteTargetId: null,
+                    updatedAt: serverTimestamp(),
+                  })
+                );
               });
               await pBatch.commit().catch(() => {});
               imp.voteRound = 1;
@@ -7127,10 +7151,13 @@ export function useFirestoreGame() {
             const pBatch = writeBatch(db);
             imp.players.forEach((p) => {
               p.hasVoted = false;
-              pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                impMyVoteTargetId: null,
-                updatedAt: serverTimestamp(),
-              });
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', p.id),
+                packPlayerPatch({
+                  impMyVoteTargetId: null,
+                  updatedAt: serverTimestamp(),
+                })
+              );
             });
             await pBatch.commit().catch(() => {});
             imp.voteRound = 1;
@@ -7240,10 +7267,13 @@ export function useFirestoreGame() {
             const clearImpVotes = async () => {
               const pBatch = writeBatch(db);
               for (const p of imp.players) {
-                pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  impMyVoteTargetId: null,
-                  updatedAt: serverTimestamp(),
-                });
+                pBatch.update(
+                  doc(db, 'rooms', code, 'players', p.id),
+                  packPlayerPatch({
+                    impMyVoteTargetId: null,
+                    updatedAt: serverTimestamp(),
+                  })
+                );
               }
               await pBatch.commit().catch(() => {});
             };
@@ -7328,11 +7358,14 @@ export function useFirestoreGame() {
                   );
                   const pBatch = writeBatch(db);
                   for (const up of hostPlayersRef.current) {
-                    pBatch.update(doc(db, 'rooms', code, 'players', up.id), {
-                      score: up.score,
-                      impMyVoteTargetId: null,
-                      updatedAt: serverTimestamp(),
-                    });
+                    pBatch.update(
+                      doc(db, 'rooms', code, 'players', up.id),
+                      packPlayerPatch({
+                        score: up.score,
+                        impMyVoteTargetId: null,
+                        updatedAt: serverTimestamp(),
+                      })
+                    );
                   }
                   await pBatch.commit().catch(() => {});
                   impSecretsRef.current = secrets;
@@ -7637,10 +7670,13 @@ export function useFirestoreGame() {
             const clean = String(msg.answer || '').trim().slice(0, 80);
             if (!clean) return;
             try {
-              await updateDoc(pRef, {
-                moutonAnswer: clean,
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  moutonAnswer: clean,
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7700,14 +7736,17 @@ export function useFirestoreGame() {
             if (!word) return;
             const count = Math.max(0, Math.min(9, Math.round(Number(msg.count) || 0)));
             try {
-              await updateDoc(pRef, {
-                cnClueWord: word,
-                cnClueCount: count,
-                cnGuessIndex: null,
-                cnActionType: 'clue',
-                cnActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  cnClueWord: word,
+                  cnClueCount: count,
+                  cnGuessIndex: null,
+                  cnActionType: 'clue',
+                  cnActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7724,14 +7763,17 @@ export function useFirestoreGame() {
             }
             if (msg.cardIndex < 0 || msg.cardIndex > 24) return;
             try {
-              await updateDoc(pRef, {
-                cnClueWord: null,
-                cnClueCount: null,
-                cnGuessIndex: msg.cardIndex,
-                cnActionType: 'guess',
-                cnActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  cnClueWord: null,
+                  cnClueCount: null,
+                  cnGuessIndex: msg.cardIndex,
+                  cnActionType: 'guess',
+                  cnActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7747,14 +7789,17 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                cnClueWord: null,
-                cnClueCount: null,
-                cnGuessIndex: null,
-                cnActionType: 'end_turn',
-                cnActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  cnClueWord: null,
+                  cnClueCount: null,
+                  cnGuessIndex: null,
+                  cnActionType: 'end_turn',
+                  cnActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7771,10 +7816,13 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                lgRoleAcked: true,
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  lgRoleAcked: true,
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7786,13 +7834,16 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                lgNightTargetId: msg.targetId,
-                lgNightTarget2Id: msg.target2Id ?? null,
-                lgWitchAction: null,
-                lgActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  lgNightTargetId: msg.targetId,
+                  lgNightTarget2Id: msg.target2Id ?? null,
+                  lgWitchAction: null,
+                  lgActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7808,13 +7859,16 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                lgWitchAction: msg.action,
-                lgNightTargetId: msg.poisonTargetId ?? null,
-                lgNightTarget2Id: null,
-                lgActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  lgWitchAction: msg.action,
+                  lgNightTargetId: msg.poisonTargetId ?? null,
+                  lgNightTarget2Id: null,
+                  lgActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7839,13 +7893,16 @@ export function useFirestoreGame() {
                 ? String(msg.note || '').trim().slice(0, 40) || null
                 : (me?.lgWolfDraftNote ?? null);
             try {
-              await updateDoc(pRef, {
-                lgWolfDraftTargetId: msg.targetId ?? null,
-                lgWolfSignal: nextSignal,
-                lgWolfDraftNote: nextNote,
-                lgWolfProposeNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  lgWolfDraftTargetId: msg.targetId ?? null,
+                  lgWolfSignal: nextSignal,
+                  lgWolfDraftNote: nextNote,
+                  lgWolfProposeNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7870,14 +7927,17 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                lgNightTargetId: msg.targetId,
-                lgNightTarget2Id: null,
-                lgWitchAction: null,
-                lgMyDayVoteTargetId: msg.targetId,
-                lgActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  lgNightTargetId: msg.targetId,
+                  lgNightTarget2Id: null,
+                  lgWitchAction: null,
+                  lgMyDayVoteTargetId: msg.targetId,
+                  lgActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7893,13 +7953,16 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                lgNightTargetId: msg.targetId,
-                lgNightTarget2Id: null,
-                lgWitchAction: null,
-                lgActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  lgNightTargetId: msg.targetId,
+                  lgNightTarget2Id: null,
+                  lgWitchAction: null,
+                  lgActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7921,11 +7984,14 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                qsActionType: 'next_turn',
-                qsActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  qsActionType: 'next_turn',
+                  qsActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7942,10 +8008,13 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                impRoleAcked: true,
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  impRoleAcked: true,
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7964,12 +8033,15 @@ export function useFirestoreGame() {
             const clean = String(msg.clue || '').trim().slice(0, 48);
             if (room.partyState.imposteur.clueMode === 'written' && !clean) return;
             try {
-              await updateDoc(pRef, {
-                impClueText: clean || '🗣️ Indice donné à l’oral',
-                impActionType: 'clue',
-                impActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  impClueText: clean || '🗣️ Indice donné à l’oral',
+                  impActionType: 'clue',
+                  impActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -7994,13 +8066,16 @@ export function useFirestoreGame() {
               return;
             }
             try {
-              await updateDoc(pRef, {
-                impVoteTargetId: msg.targetId,
-                impMyVoteTargetId: msg.targetId,
-                impActionType: 'vote',
-                impActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  impVoteTargetId: msg.targetId,
+                  impMyVoteTargetId: msg.targetId,
+                  impActionType: 'vote',
+                  impActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }
@@ -8019,12 +8094,15 @@ export function useFirestoreGame() {
             const guess = String(msg.guess || '').trim().slice(0, 50);
             if (!guess) return;
             try {
-              await updateDoc(pRef, {
-                impMrWhiteGuess: guess,
-                impActionType: 'mr_white_guess',
-                impActionNonce: nextPlayerNonce(),
-                updatedAt: serverTimestamp(),
-              });
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  impMrWhiteGuess: guess,
+                  impActionType: 'mr_white_guess',
+                  impActionNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
             } catch (err) {
               handleFirestoreError(err, OperationType.UPDATE, pPath);
             }

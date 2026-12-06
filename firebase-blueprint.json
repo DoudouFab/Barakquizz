@@ -362,126 +362,13 @@
         "partyRole": {
           "type": "string"
         },
-        "moutonAnswer": {
-          "type": "string"
-        },
-        "cnClueWord": {
-          "type": "string"
-        },
-        "cnClueCount": {
-          "type": "integer"
-        },
-        "cnGuessIndex": {
-          "type": "integer"
-        },
-        "cnActionNonce": {
-          "type": "number"
-        },
-        "cnActionType": {
-          "type": "string"
-        },
-        "lgSecretRole": {
-          "type": "string",
-          "description": "Secret Loup-Garou Oufti role ID"
-        },
-        "lgWolfAllies": {
-          "type": "array"
-        },
-        "lgPeekInfo": {
-          "type": "string"
-        },
-        "lgLoverName": {
-          "type": "string"
-        },
-        "lgWitchVictimName": {
-          "type": "string"
-        },
-        "lgWitchVictimIsSelf": {
-          "type": "boolean"
-        },
-        "lgRoleAcked": {
-          "type": "boolean"
-        },
-        "lgNightTargetId": {
-          "type": "string"
-        },
-        "lgNightTarget2Id": {
-          "type": "string"
-        },
-        "lgWitchAction": {
-          "type": "string"
-        },
-        "lgActionNonce": {
-          "type": "number"
-        },
-        "lgWolfDraftTargetId": {
-          "type": "string"
-        },
-        "lgWolfSignal": {
-          "type": "string"
-        },
-        "lgWolfDraftNote": {
-          "type": "string",
-          "description": "Short encrypted/silent whisper note shared only among fellow wolves during night concertation"
-        },
-        "lgWolfProposeNonce": {
-          "type": "number"
-        },
-        "lgWolfProposals": {
-          "type": "array",
-          "description": "Host-mirrored wolf concertation proposals visible only to fellow wolves"
-        },
-        "lgWolfConsensus": {
+        "partyAction": {
           "type": "object",
-          "description": "Host-mirrored wolf target consensus visible only to fellow wolves"
+          "description": "Player-dispatched party game action payload (Mouton, Code Name, Loup-Garou, Qui Suis-Je, Imposteur)."
         },
-        "lgMyDayVoteTargetId": {
-          "type": "string",
-          "description": "Player's own secret day vote target stored privately on their RoomPlayer doc"
-        },
-        "qsVisibleOthers": {
-          "type": "array",
-          "description": "List of all OTHER players' secret Qui Suis-Je characters (never the player's own)"
-        },
-        "qsFoundWords": {
-          "type": "array",
-          "description": "List of characters this player has already guessed correctly"
-        },
-        "qsActionType": {
-          "type": "string"
-        },
-        "qsActionNonce": {
-          "type": "number"
-        },
-        "impSecretWord": {
-          "type": "string",
-          "description": "Secret word assigned to this player for L'Imposteur (null for Mr. White)"
-        },
-        "impSecretRoleHint": {
-          "type": "string",
-          "description": "Optional role hint revealed to this player if imposteurKnowsRole is enabled"
-        },
-        "impMyVoteTargetId": {
-          "type": "string",
-          "description": "Player's own secret vote target in L'Imposteur"
-        },
-        "impRoleAcked": {
-          "type": "boolean"
-        },
-        "impClueText": {
-          "type": "string"
-        },
-        "impVoteTargetId": {
-          "type": "string"
-        },
-        "impMrWhiteGuess": {
-          "type": "string"
-        },
-        "impActionType": {
-          "type": "string"
-        },
-        "impActionNonce": {
-          "type": "number"
+        "partySecret": {
+          "type": "object",
+          "description": "Host-assigned private player state (Loup-Garou role/allies/proposals, Qui Suis-Je visible others, Imposteur secret word/hint)."
         },
         "connected": {
           "type": "boolean"
