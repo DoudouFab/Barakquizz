@@ -3360,7 +3360,11 @@ async function bootstrap() {
               const target = lg.players.find((p) => p.id === msg.targetId && p.alive);
               if (!target) return;
               secrets.wolfVotes[actor.id] = target.id;
-              secrets.wolfProposals[actor.id] = { targetId: target.id, signal: 'target' };
+              secrets.wolfProposals[actor.id] = {
+                targetId: target.id,
+                signal: 'target',
+                note: secrets.wolfProposals[actor.id]?.note ?? null,
+              };
               actor.nightActionDone = true;
               const aliveWolves = lg.players.filter(
                 (p) => p.alive && secrets.roles[p.id] === 'loup'
@@ -3484,7 +3488,7 @@ async function bootstrap() {
           const secrets = room.lgSecrets;
           if (lg.stage !== 'NIGHT_LOUPS') return;
           const actor = lg.players.find((p) => p.id === meta.playerId);
-          if (!actor || !actor.alive || secrets.roles[actor.id] !== 'loup' || actor.nightActionDone) {
+          if (!actor || !actor.alive || secrets.roles[actor.id] !== 'loup') {
             return;
           }
           if (msg.targetId !== null && !lg.players.some((p) => p.id === msg.targetId && p.alive)) {

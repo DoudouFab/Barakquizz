@@ -2190,7 +2190,17 @@ export function useFirestoreGame() {
             queuePatch(petiteFillePatch.playerId, { lgPeekInfo: petiteFillePatch.clue });
           }
 
-          if (prevStage === 'NIGHT_LOUPS' && lg.stage !== 'NIGHT_LOUPS') {
+          if (lg.stage === 'NIGHT_LOUPS' && prevStage !== 'NIGHT_LOUPS') {
+            const concertation = lgBuildWolfConcertationFs(lg, secrets);
+            for (const p of lg.players) {
+              if (secrets.roles[p.id] === 'loup') {
+                queuePatch(p.id, {
+                  lgWolfProposals: concertation.proposals,
+                  lgWolfConsensus: concertation.consensus,
+                });
+              }
+            }
+          } else if (prevStage === 'NIGHT_LOUPS' && lg.stage !== 'NIGHT_LOUPS') {
             for (const p of lg.players) {
               if (secrets.roles[p.id] === 'loup') {
                 queuePatch(p.id, {
@@ -3278,12 +3288,7 @@ export function useFirestoreGame() {
                     for (const actor of pendingLgWolfPropose) {
                       const lgActor = lg.players.find((x) => x.id === actor.id);
                       const myRole = secrets.roles[actor.id];
-                      if (
-                        !lgActor ||
-                        !lgActor.alive ||
-                        myRole !== 'loup' ||
-                        lgActor.nightActionDone
-                      ) {
+                      if (!lgActor || !lgActor.alive || myRole !== 'loup') {
                         continue;
                       }
                       const rawTarget = actor.lgWolfDraftTargetId ?? null;
@@ -3577,7 +3582,10 @@ export function useFirestoreGame() {
                   }
 
                   // Push private wolf concertation updates strictly to wolf players
-                  if (lg.stage === 'NIGHT_LOUPS' && wolfConcertationDirty) {
+                  if (
+                    lg.stage === 'NIGHT_LOUPS' &&
+                    (wolfConcertationDirty || prevStage !== 'NIGHT_LOUPS')
+                  ) {
                     const concertation = lgBuildWolfConcertationFs(lg, secrets);
                     for (const p of lg.players) {
                       if (secrets.roles[p.id] === 'loup') {
@@ -6169,11 +6177,19 @@ export function useFirestoreGame() {
             lgSecretsRef.current = secrets;
             await syncLgSecretsDoc(code, user.uid, secrets);
 
+            const enteredStage = lg.stage as LoupGarouStage;
+            const initialWolfConcertation =
+              enteredStage === 'NIGHT_LOUPS'
+                ? lgBuildWolfConcertationFs(lg, secrets)
+                : null;
             const pBatch = writeBatch(db);
             for (const p of lg.players) {
+              const isWolf = secrets.roles[p.id] === 'loup';
               pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
-                lgWolfProposals: [],
-                lgWolfConsensus: null,
+                lgWolfProposals:
+                  initialWolfConcertation && isWolf ? initialWolfConcertation.proposals : [],
+                lgWolfConsensus:
+                  initialWolfConcertation && isWolf ? initialWolfConcertation.consensus : null,
                 lgWolfDraftTargetId: null,
                 lgWolfSignal: null,
                 lgWolfDraftNote: null,
@@ -6255,7 +6271,19 @@ export function useFirestoreGame() {
               pBatchDirty = true;
             }
 
-            if (prevStage === 'NIGHT_LOUPS' && lg.stage !== 'NIGHT_LOUPS') {
+            if (lg.stage === 'NIGHT_LOUPS' && prevStage !== 'NIGHT_LOUPS') {
+              const concertation = lgBuildWolfConcertationFs(lg, secrets);
+              for (const p of lg.players) {
+                if (secrets.roles[p.id] === 'loup') {
+                  pBatch.update(doc(db, 'rooms', code, 'players', p.id), {
+                    lgWolfProposals: concertation.proposals,
+                    lgWolfConsensus: concertation.consensus,
+                    updatedAt: serverTimestamp(),
+                  });
+                  pBatchDirty = true;
+                }
+              }
+            } else if (prevStage === 'NIGHT_LOUPS' && lg.stage !== 'NIGHT_LOUPS') {
               for (const p of lg.players) {
                 if (secrets.roles[p.id] === 'loup') {
                   pBatch.update(doc(db, 'rooms', code, 'players', p.id), {

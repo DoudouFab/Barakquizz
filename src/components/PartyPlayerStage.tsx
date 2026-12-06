@@ -758,21 +758,92 @@ function LoupGarouPlayerStage({
         return (
           <div className="bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 space-y-4">
             {priv?.lgMyNightDone ? (
-              <div className="text-center py-6 space-y-3">
-                <div className="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 flex items-center justify-center mx-auto">
-                  <Check className="w-6 h-6" />
+              <div className="space-y-4">
+                <div className="text-center py-4 space-y-2.5">
+                  <div className="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 flex items-center justify-center mx-auto">
+                    <Check className="w-6 h-6" />
+                  </div>
+                  <p className="font-display text-lg font-extrabold text-white">
+                    Validation enregistrée
+                  </p>
+                  <p className="text-xs text-slate-300">
+                    {lg.ritual
+                      ? 'Referme les yeux si le rituel est actif : le prochain bip arrive !'
+                      : 'En attente que toute la table valide cette phase…'}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Ton volet « Mon rôle secret » en haut reste consultable à tout moment.
+                  </p>
                 </div>
-                <p className="font-display text-lg font-extrabold text-white">
-                  Validation enregistrée
-                </p>
-                <p className="text-xs text-slate-300">
-                  {lg.ritual
-                    ? 'Referme les yeux si le rituel est actif : le prochain bip arrive !'
-                    : 'En attente que toute la table valide cette phase…'}
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  Ton volet « Mon rôle secret » en haut reste consultable à tout moment.
-                </p>
+
+                {lg.stage === 'NIGHT_LOUPS' && myRole === 'loup' && (priv?.lgWolfProposals?.length ?? 0) > 1 && (
+                  <div className="space-y-2 border-t border-slate-800 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setWolfPanelOpen((v) => !v)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-950 border border-indigo-400/35 flex items-center justify-between gap-2 text-xs font-bold text-indigo-200 cursor-pointer"
+                    >
+                      <span>
+                        {wolfPanelOpen
+                          ? 'Masquer la concertation de la meute'
+                          : '🐺 Suivre ou ajuster la concertation'}
+                      </span>
+                      {wolfPanelOpen ? (
+                        <EyeOff className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <Eye className="w-4 h-4 shrink-0" />
+                      )}
+                    </button>
+
+                    {wolfPanelOpen && (
+                      <div className="rounded-xl bg-slate-950/80 border border-indigo-400/35 p-3 space-y-2">
+                        <p className="text-xs font-bold text-indigo-200">
+                          {priv?.lgWolfConsensus?.aligned && priv.lgWolfConsensus.targetName
+                            ? `✅ Meute alignée sur ${priv.lgWolfConsensus.targetName}`
+                            : '⚖️ Meute en cours d’accord…'}
+                        </p>
+                        {(priv?.lgWolfProposals ?? []).map((prop) => (
+                          <div
+                            key={prop.wolfId}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] flex items-center justify-between gap-2"
+                          >
+                            <span className="font-bold text-white truncate">
+                              {prop.wolfName} →{' '}
+                              <span className="text-amber-300">
+                                {prop.targetName ?? 'Réfléchit…'}
+                              </span>
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {prop.targetId && prop.wolfId !== playerId && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextTarget = prop.targetId;
+                                    if (!nextTarget) return;
+                                    setSelected1(nextTarget);
+                                    onSend({
+                                      type: 'lg_wolf_propose',
+                                      targetId: nextTarget,
+                                      signal: 'ok',
+                                    });
+                                    onSend({
+                                      type: 'lg_night_action',
+                                      targetId: nextTarget,
+                                    });
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-200 font-bold cursor-pointer"
+                                >
+                                  Rallier
+                                </button>
+                              )}
+                              {prop.locked && <span className="text-emerald-300">🔒</span>}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             ) : !isActingRole ? (
               <>
@@ -972,41 +1043,108 @@ function LoupGarouPlayerStage({
             ) : lg.stage === 'NIGHT_LOUPS' ? (() => {
               const proposals = priv?.lgWolfProposals ?? [];
               const consensus = priv?.lgWolfConsensus ?? null;
+              const quickWhisperPresets = ['Discret', 'Trop grillé', 'Voyante ?', 'On change'];
+              const lockTargetId = selected1 ?? consensus?.targetId ?? null;
+              const lockTargetName = lockTargetId
+                ? targetPool.find((x) => x.id === lockTargetId)?.name ??
+                  alivePlayers.find((x) => x.id === lockTargetId)?.name ??
+                  null
+                : null;
+
+              const sendWolfProposal = (
+                nextTargetId: string | null,
+                nextSignal: LgWolfSignal,
+                nextNote?: string
+              ) => {
+                onSend({
+                  type: 'lg_wolf_propose',
+                  targetId: nextTargetId,
+                  signal: nextSignal,
+                  note: nextNote !== undefined ? nextNote.trim() || undefined : wolfNote.trim() || undefined,
+                });
+              };
+
               return (
                 <>
-                  {/* Anti-shoulder-surfing veil so bystanders don't spot a wolf panel */}
-                  <button
-                    type="button"
-                    onClick={() => setWolfPanelOpen((v) => !v)}
-                    className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-indigo-400/40 flex items-center justify-between gap-2 text-left cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Lock className="w-4 h-4 text-indigo-300 shrink-0" />
-                      <span className="text-xs font-bold text-white">
-                        {wolfPanelOpen
-                          ? '🐺 Concertation secrète (toucher pour masquer)'
-                          : '🌙 Voile anti-curieux · Toucher pour ouvrir ton choix'}
-                      </span>
-                    </div>
-                    {wolfPanelOpen ? (
-                      <EyeOff className="w-4 h-4 text-slate-400 shrink-0" />
-                    ) : (
-                      <Eye className="w-4 h-4 text-indigo-300 shrink-0" />
-                    )}
-                  </button>
-
-                  {wolfPanelOpen && (
+                  {!wolfPanelOpen ? (
                     <>
-                      <div className="space-y-1">
-                        <p className="text-xs font-mono font-bold text-indigo-300">
-                          🌙 Phase nocturne · Concertation chuchotée
-                        </p>
-                        <h2 className="font-display text-lg font-extrabold text-white">
-                          🐺 Accorder la proie en silence
-                        </h2>
-                        <p className="text-xs text-slate-300">
-                          Propose une cible + un signal ou note rapide (visible uniquement par la meute) puis verrouille.
-                        </p>
+                      {/* Identical decoy suspicion grid while veiled so bystanders cannot spot a wolf screen */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <p className="text-xs font-mono font-bold text-indigo-300 flex items-center gap-1.5">
+                            <NotebookPen className="w-3.5 h-3.5" />
+                            <span>🌙 Phase nocturne · Carnet &amp; validation</span>
+                          </p>
+                          <h2 className="font-display text-lg font-extrabold text-white">
+                            Note tes soupçons (100 % privé)
+                          </h2>
+                          <p className="text-xs text-slate-300">
+                            Touche un joueur pour noter ton intuition en local, ou ouvre ton choix secret ci-dessous.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setWolfPanelOpen(true)}
+                          title="Ouvrir la concertation secrète"
+                          className="shrink-0 min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-indigo-400/45 text-[11px] font-bold text-indigo-200 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Choix</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        {targetPool.map((p) => {
+                          const mark = suspicionMarks[p.id] ?? 'neutral';
+                          const meta = SUSPICION_META[mark];
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => cycleSuspicionMark(p.id)}
+                              className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${meta.cardClass}`}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <PlayerAvatar avatar={p.avatar} alt={p.name} size="xs" />
+                                <span className="truncate">{p.name}</span>
+                              </div>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${meta.badgeClass}`}
+                              >
+                                {meta.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setWolfPanelOpen(true)}
+                        className="w-full min-h-[48px] rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-display font-extrabold text-sm cursor-pointer"
+                      >
+                        Ouvrir ma concertation / choix secret 🌙
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-mono font-bold text-indigo-300">
+                            🌙 Phase nocturne · Concertation chuchotée
+                          </p>
+                          <h2 className="font-display text-lg font-extrabold text-white">
+                            🐺 Accorder la proie en silence
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setWolfPanelOpen(false)}
+                          className="shrink-0 min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Masquer</span>
+                        </button>
                       </div>
 
                       {/* Concertation panel visible strictly to wolves */}
@@ -1015,54 +1153,77 @@ function LoupGarouPlayerStage({
                           <span className="font-bold text-indigo-200">
                             {consensus?.aligned && consensus.targetName
                               ? `✅ Meute alignée sur ${consensus.targetName}`
-                              : '⚖️ Concertation en cours entre loups'}
+                              : consensus?.targetName
+                                ? `⚖️ Tendance actuelle : ${consensus.targetName}`
+                                : '⚖️ Concertation en cours entre loups'}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {proposals.filter((pr) => pr.locked).length}/{Math.max(1, proposals.length)} 🔒
                           </span>
                         </div>
 
                         {proposals.length > 0 && (
                           <div className="space-y-1.5">
-                            {proposals.map((prop) => (
-                              <div
-                                key={prop.wolfId}
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] space-y-1"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <PlayerAvatar
-                                      avatar={prop.wolfAvatar}
-                                      alt={prop.wolfName}
-                                      size="xs"
-                                    />
-                                    <span className="font-bold text-white truncate">
-                                      {prop.wolfName}
-                                    </span>
-                                    <span className="text-slate-500">→</span>
-                                    <span className="font-bold text-amber-300 truncate">
-                                      {prop.targetName ?? 'Réfléchit…'}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    {prop.signal && (
-                                      <span
-                                        className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${
-                                          WOLF_SIGNAL_META[prop.signal].chip
-                                        }`}
-                                      >
-                                        {WOLF_SIGNAL_META[prop.signal].label}
+                            {proposals.map((prop) => {
+                              const canAlign = Boolean(prop.targetId && prop.wolfId !== playerId);
+                              return (
+                                <button
+                                  key={prop.wolfId}
+                                  type="button"
+                                  disabled={!canAlign}
+                                  onClick={() => {
+                                    if (!prop.targetId || prop.wolfId === playerId) return;
+                                    setSelected1(prop.targetId);
+                                    setWolfSignal('ok');
+                                    sendWolfProposal(prop.targetId, 'ok');
+                                  }}
+                                  className={`w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] space-y-1 ${
+                                    canAlign ? 'hover:border-indigo-400/60 cursor-pointer' : 'cursor-default'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <PlayerAvatar
+                                        avatar={prop.wolfAvatar}
+                                        alt={prop.wolfName}
+                                        size="xs"
+                                      />
+                                      <span className="font-bold text-white truncate">
+                                        {prop.wolfName}
                                       </span>
-                                    )}
-                                    {prop.locked && (
-                                      <span className="text-emerald-300 font-bold">🔒</span>
-                                    )}
+                                      <span className="text-slate-500">→</span>
+                                      <span className="font-bold text-amber-300 truncate">
+                                        {prop.targetName ?? 'Réfléchit…'}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {canAlign && (
+                                        <span className="text-[10px] text-indigo-300 font-bold">
+                                          Rallier
+                                        </span>
+                                      )}
+                                      {prop.signal && (
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${
+                                            WOLF_SIGNAL_META[prop.signal].chip
+                                          }`}
+                                        >
+                                          {WOLF_SIGNAL_META[prop.signal].label}
+                                        </span>
+                                      )}
+                                      {prop.locked && (
+                                        <span className="text-emerald-300 font-bold">🔒</span>
+                                      )}
+                                    </div>
                                   </div>
-                                </div>
-                                {prop.note && (
-                                  <p className="text-[11px] italic text-slate-300 pl-6">
-                                    « {prop.note} »
-                                  </p>
-                                )}
-                              </div>
-                            ))}
+                                  {prop.note && (
+                                    <p className="text-[11px] italic text-slate-300 pl-6">
+                                      « {prop.note} »
+                                    </p>
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
 
@@ -1073,12 +1234,7 @@ function LoupGarouPlayerStage({
                               type="button"
                               onClick={() => {
                                 setWolfSignal(sig);
-                                onSend({
-                                  type: 'lg_wolf_propose',
-                                  targetId: selected1,
-                                  signal: sig,
-                                  note: wolfNote.trim() || undefined,
-                                });
+                                sendWolfProposal(selected1, sig);
                               }}
                               className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
                                 wolfSignal === sig
@@ -1087,6 +1243,22 @@ function LoupGarouPlayerStage({
                               }`}
                             >
                               {WOLF_SIGNAL_META[sig].label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex flex-wrap gap-1">
+                          {quickWhisperPresets.map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => {
+                                setWolfNote(preset);
+                                sendWolfProposal(selected1, wolfSignal, preset);
+                              }}
+                              className="px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300 cursor-pointer"
+                            >
+                              {preset}
                             </button>
                           ))}
                         </div>
@@ -1102,14 +1274,7 @@ function LoupGarouPlayerStage({
                           />
                           <button
                             type="button"
-                            onClick={() =>
-                              onSend({
-                                type: 'lg_wolf_propose',
-                                targetId: selected1,
-                                signal: wolfSignal,
-                                note: wolfNote.trim() || undefined,
-                              })
-                            }
+                            onClick={() => sendWolfProposal(selected1, wolfSignal)}
                             className="px-3 h-9 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/50 text-xs font-bold text-indigo-200 cursor-pointer"
                           >
                             Dire
@@ -1122,21 +1287,18 @@ function LoupGarouPlayerStage({
                           const proposalCount = proposals.filter(
                             (pr) => pr.targetId === p.id
                           ).length;
+                          const mark = suspicionMarks[p.id] ?? 'neutral';
+                          const isSelected = selected1 === p.id;
                           return (
                             <button
                               key={p.id}
                               type="button"
                               onClick={() => {
                                 setSelected1(p.id);
-                                onSend({
-                                  type: 'lg_wolf_propose',
-                                  targetId: p.id,
-                                  signal: wolfSignal,
-                                  note: wolfNote.trim() || undefined,
-                                });
+                                sendWolfProposal(p.id, wolfSignal);
                               }}
                               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${
-                                selected1 === p.id
+                                isSelected
                                   ? 'bg-indigo-500/25 border-indigo-400 text-white'
                                   : 'bg-slate-950 border-slate-800 text-slate-300'
                               }`}
@@ -1145,11 +1307,18 @@ function LoupGarouPlayerStage({
                                 <PlayerAvatar avatar={p.avatar} alt={p.name} size="xs" />
                                 <span className="truncate">{p.name}</span>
                               </div>
-                              {proposalCount > 0 && (
-                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 text-indigo-200 text-[10px] font-mono shrink-0">
-                                  🐺{proposalCount}
-                                </span>
-                              )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                {mark !== 'neutral' && (
+                                  <span className="text-[11px]" title="Ta note">
+                                    {mark === 'safe' ? '😇' : mark === 'sus' ? '🤔' : '🐺'}
+                                  </span>
+                                )}
+                                {proposalCount > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 text-indigo-200 text-[10px] font-mono">
+                                    🐺{proposalCount}
+                                  </span>
+                                )}
+                              </div>
                             </button>
                           );
                         })}
@@ -1157,13 +1326,21 @@ function LoupGarouPlayerStage({
 
                       <button
                         type="button"
-                        disabled={!selected1}
-                        onClick={() =>
-                          selected1 && onSend({ type: 'lg_night_action', targetId: selected1 })
-                        }
+                        disabled={!lockTargetId}
+                        onClick={() => {
+                          if (!lockTargetId) return;
+                          if (wolfNote.trim()) {
+                            sendWolfProposal(lockTargetId, wolfSignal);
+                          }
+                          onSend({ type: 'lg_night_action', targetId: lockTargetId });
+                        }}
                         className="w-full min-h-[48px] rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:bg-slate-800 disabled:text-slate-500 text-white font-display font-extrabold text-sm cursor-pointer"
                       >
-                        🔒 Verrouiller cette proie
+                        {!selected1 && consensus?.targetId && lockTargetName
+                          ? `🔒 Suivre la meute (${lockTargetName})`
+                          : lockTargetName
+                            ? `🔒 Verrouiller cette proie (${lockTargetName})`
+                            : '🔒 Choisis une proie ci-dessus'}
                       </button>
                     </>
                   )}

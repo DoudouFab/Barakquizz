@@ -850,6 +850,7 @@ service cloud.firestore {
                 'lgWolfSignal',
                 'lgWolfDraftNote',
                 'lgWolfProposeNonce',
+                'lgMyDayVoteTargetId',
                 'updatedAt'
               ])
             )
