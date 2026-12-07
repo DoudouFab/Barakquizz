@@ -38,6 +38,7 @@ import type {
   RoomPublicState,
 } from '../../shared/types';
 import { soundEngine } from '../lib/sound';
+import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { PlayerAvatar } from './PlayerAvatar';
 
@@ -600,6 +601,8 @@ function CodenamesHostArena({
   readOnlyTv?: boolean;
   onSend: (msg: ClientMessage) => void;
 }) {
+  const [cbGuideOpen, setCbGuideOpen] = useState(false);
+  const [cbGuideTab, setCbGuideTab] = useState<CbGuideTab>('walkthrough');
   const redPlayers = roomState.players.filter((p) => p.partyTeam === 'red');
   const bluePlayers = roomState.players.filter((p) => p.partyTeam === 'blue');
   const turnSecondsLeft = useLiveCountdownSec(
@@ -612,6 +615,37 @@ function CodenamesHostArena({
 
   return (
     <div className="flex-1 flex flex-col gap-5">
+      {/* Top Bar with Demo & Rules access */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-sky-500/35 rounded-2xl px-5 py-3">
+        <span className="font-display text-base sm:text-lg font-extrabold text-white">
+          🕵️ Code Barak · Grille 5×5
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setCbGuideTab('walkthrough');
+              setCbGuideOpen(true);
+            }}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-xs font-extrabold text-sky-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5 text-sky-300" />
+            <span>Partie explicative</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCbGuideTab('roles');
+              setCbGuideOpen(true);
+            }}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+            <span>Rôles &amp; Cartes</span>
+          </button>
+        </div>
+      </div>
+
       {/* Top Scoreboard & Active Clue Bar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         <div className="lg:col-span-3 bg-rose-950/50 border border-rose-500/50 rounded-2xl px-5 py-3.5 flex items-center justify-between">
@@ -876,6 +910,12 @@ function CodenamesHostArena({
           </div>
         </div>
       </div>
+
+      <CodeBarakGuideModal
+        open={cbGuideOpen}
+        onClose={() => setCbGuideOpen(false)}
+        initialTab={cbGuideTab}
+      />
     </div>
   );
 }

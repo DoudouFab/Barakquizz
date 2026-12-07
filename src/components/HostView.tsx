@@ -97,6 +97,7 @@ function getTeamMeta(player: Player) {
 }
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { CastTvModal } from './CastTvModal';
+import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { GameTabsBar } from './GameTabsBar';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { ModeRulesModal } from './ModeRulesModal';
@@ -144,11 +145,18 @@ export function HostView({
   const [lgGuideOpen, setLgGuideOpen] = useState(false);
   const [lgGuideTab, setLgGuideTab] = useState<LgGuideTab>('walkthrough');
   const [lgGuideRole, setLgGuideRole] = useState<LoupGarouRoleId>('loup');
+  const [cbGuideOpen, setCbGuideOpen] = useState(false);
+  const [cbGuideTab, setCbGuideTab] = useState<CbGuideTab>('walkthrough');
 
   const openLgGuide = (tab: LgGuideTab = 'walkthrough', role: LoupGarouRoleId = 'loup') => {
     setLgGuideTab(tab);
     setLgGuideRole(role);
     setLgGuideOpen(true);
+  };
+
+  const openCbGuide = (tab: CbGuideTab = 'walkthrough') => {
+    setCbGuideTab(tab);
+    setCbGuideOpen(true);
   };
 
   const lastTickSecRef = useRef<number | null>(null);
@@ -1891,7 +1899,15 @@ export function HostView({
                       🕵️ Code Barak
                     </h2>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openCbGuide('walkthrough')}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/60 text-xs font-extrabold text-sky-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 text-sky-300" />
+                      <span>Partie explicative</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setRulesModalOpen(true)}
@@ -3829,6 +3845,12 @@ export function HostView({
         onClose={() => setLgGuideOpen(false)}
         initialTab={lgGuideTab}
         initialRole={lgGuideRole}
+      />
+
+      <CodeBarakGuideModal
+        open={cbGuideOpen}
+        onClose={() => setCbGuideOpen(false)}
+        initialTab={cbGuideTab}
       />
 
       <CastTvModal

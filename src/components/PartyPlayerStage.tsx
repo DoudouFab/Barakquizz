@@ -35,6 +35,7 @@ import type {
   QuiSuisJePublicState,
   RoomPublicState,
 } from '../../shared/types';
+import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { PlayerAvatar } from './PlayerAvatar';
 
@@ -266,6 +267,8 @@ function CodenamesPlayerStage({
   const [clueWord, setClueWord] = useState('');
   const [clueCount, setClueCount] = useState(2);
   const [showSpyKey, setShowSpyKey] = useState(false);
+  const [cbGuideOpen, setCbGuideOpen] = useState(false);
+  const [cbGuideTab, setCbGuideTab] = useState<CbGuideTab>('walkthrough');
 
   const me = roomState.players.find((p) => p.id === playerId);
   const myTeam = me?.partyTeam ?? 'red';
@@ -513,6 +516,37 @@ function CodenamesPlayerStage({
           })}
         </div>
       </div>
+
+      <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setCbGuideTab('roles');
+            setCbGuideOpen(true);
+          }}
+          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+          <span>Rôles &amp; Cartes</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setCbGuideTab('walkthrough');
+            setCbGuideOpen(true);
+          }}
+          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-sky-200 inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <HelpCircle className="w-3.5 h-3.5 text-sky-300" />
+          <span>Partie explicative</span>
+        </button>
+      </div>
+
+      <CodeBarakGuideModal
+        open={cbGuideOpen}
+        onClose={() => setCbGuideOpen(false)}
+        initialTab={cbGuideTab}
+      />
     </div>
   );
 }

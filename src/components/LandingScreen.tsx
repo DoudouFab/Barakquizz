@@ -28,6 +28,7 @@ import {
 } from '../../shared/types';
 import type { TransportMode } from '../App';
 import { soundEngine } from '../lib/sound';
+import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { GameTabsBar } from './GameTabsBar';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { ModeRulesModal } from './ModeRulesModal';
@@ -103,6 +104,8 @@ export function LandingScreen({
   const [rulesModalGame, setRulesModalGame] = useState<PartyGameId>('quiz');
   const [lgGuideOpen, setLgGuideOpen] = useState(false);
   const [lgGuideTab, setLgGuideTab] = useState<LgGuideTab>('walkthrough');
+  const [cbGuideOpen, setCbGuideOpen] = useState(false);
+  const [cbGuideTab, setCbGuideTab] = useState<CbGuideTab>('walkthrough');
   const [qrDetectedCode, setQrDetectedCode] = useState<string | null>(
     initialRoomCode || null
   );
@@ -171,6 +174,11 @@ export function LandingScreen({
   const openLgGuide = (tab: LgGuideTab = 'walkthrough') => {
     setLgGuideTab(tab);
     setLgGuideOpen(true);
+  };
+
+  const openCbGuide = (tab: CbGuideTab = 'walkthrough') => {
+    setCbGuideTab(tab);
+    setCbGuideOpen(true);
   };
 
   const triggerPartyBlast = () => {
@@ -788,6 +796,27 @@ export function LandingScreen({
                   </div>
                 )}
 
+                {selectedGame === 'codenames' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openCbGuide('walkthrough')}
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/60 text-sky-100 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Play className="w-4 h-4 text-sky-300" />
+                      <span>Partie explicative</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openCbGuide('roles')}
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Users className="w-4 h-4 text-amber-300" />
+                      <span>Rôles &amp; Cartes</span>
+                    </button>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -886,6 +915,16 @@ export function LandingScreen({
                         <span>Démo</span>
                       </button>
                     )}
+                    {g.id === 'codenames' && (
+                      <button
+                        type="button"
+                        onClick={() => openCbGuide('walkthrough')}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-xs font-bold text-sky-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        <Play className="w-3 h-3" />
+                        <span>Démo</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -936,6 +975,12 @@ export function LandingScreen({
         open={lgGuideOpen}
         onClose={() => setLgGuideOpen(false)}
         initialTab={lgGuideTab}
+      />
+
+      <CodeBarakGuideModal
+        open={cbGuideOpen}
+        onClose={() => setCbGuideOpen(false)}
+        initialTab={cbGuideTab}
       />
     </div>
   );

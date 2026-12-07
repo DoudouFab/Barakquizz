@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, Eye, HelpCircle, Play, Sparkles, Trophy, Users, X } from 'lucide-react';
 import { LOUP_GAROU_ROLES_META, PARTY_GAMES_META } from '../../shared/partyData';
 import type { LoupGarouRoleId, PartyGameId } from '../../shared/types';
+import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 
 interface ModeRulesModalProps {
@@ -32,12 +33,15 @@ export function ModeRulesModal({
   const [lgGuideOpen, setLgGuideOpen] = useState(false);
   const [lgGuideTab, setLgGuideTab] = useState<LgGuideTab>('walkthrough');
   const [lgGuideRole, setLgGuideRole] = useState<LoupGarouRoleId>('loup');
+  const [cbGuideOpen, setCbGuideOpen] = useState(false);
+  const [cbGuideTab, setCbGuideTab] = useState<CbGuideTab>('walkthrough');
 
   useEffect(() => {
     if (open) {
       setActiveTab(initialGame);
     } else {
       setLgGuideOpen(false);
+      setCbGuideOpen(false);
     }
   }, [open, initialGame]);
 
@@ -277,6 +281,43 @@ export function ModeRulesModal({
               </section>
             )}
 
+            {activeTab === 'codenames' && (
+              <section className="bg-sky-950/35 border border-sky-400/50 rounded-2xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sky-300 font-display text-base font-bold">
+                    <Eye className="w-4 h-4 shrink-0" />
+                    <span>Démo visuelle TV + Téléphones &amp; Clé Secrète</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCbGuideTab('walkthrough');
+                        setCbGuideOpen(true);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Voir une partie explicative</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCbGuideTab('roles');
+                        setCbGuideOpen(true);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      Rôles &amp; Cartes
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-sky-100">
+                  Découvre en 6 étapes comment la grille 5×5 s’affiche sur l’écran central pendant que les Maîtres-Espions consultent leur carte colorée secrète sur leur téléphone pour envoyer un indice en 1 mot + chiffre.
+                </p>
+              </section>
+            )}
+
             {/* Turn Steps */}
             <section className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
               <div className="flex items-center gap-2">
@@ -401,6 +442,12 @@ export function ModeRulesModal({
         onClose={() => setLgGuideOpen(false)}
         initialTab={lgGuideTab}
         initialRole={lgGuideRole}
+      />
+
+      <CodeBarakGuideModal
+        open={cbGuideOpen}
+        onClose={() => setCbGuideOpen(false)}
+        initialTab={cbGuideTab}
       />
     </div>
   );
