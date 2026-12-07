@@ -164,6 +164,7 @@ export interface PartyConfig {
   moutonBlackSheepEnabled: boolean;
   moutonBlackSheepPenalty: 0 | -1;
   moutonTheme: string;
+  moutonThemes?: string[];
   // Code Name
   codenamesTurnTimerSec: number;
   codenamesAllowZeroClue: boolean;

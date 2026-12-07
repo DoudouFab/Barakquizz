@@ -40,6 +40,7 @@ export const DEFAULT_PARTY_CONFIG: PartyConfig = {
   moutonBlackSheepEnabled: true,
   moutonBlackSheepPenalty: 0,
   moutonTheme: 'mix',
+  moutonThemes: [],
   // Code Name
   codenamesTurnTimerSec: 0,
   codenamesAllowZeroClue: true,
@@ -97,10 +98,24 @@ export function normalizePartyConfig(raw?: Partial<PartyConfig> | null): PartyCo
         ? r.moutonBlackSheepEnabled
         : DEFAULT_PARTY_CONFIG.moutonBlackSheepEnabled,
     moutonBlackSheepPenalty: r.moutonBlackSheepPenalty === -1 ? -1 : 0,
-    moutonTheme:
-      typeof r.moutonTheme === 'string' && r.moutonTheme.trim()
-        ? r.moutonTheme
-        : DEFAULT_PARTY_CONFIG.moutonTheme,
+    ...(() => {
+      const rawList = Array.isArray(r.moutonThemes)
+        ? r.moutonThemes
+        : typeof r.moutonTheme === 'string' && r.moutonTheme.trim() && r.moutonTheme !== 'mix'
+          ? r.moutonTheme.split(',')
+          : [];
+      const cleaned = Array.from(
+        new Set(
+          rawList
+            .map((t) => (typeof t === 'string' ? t.trim() : ''))
+            .filter((t) => t && t !== 'mix')
+        )
+      );
+      return {
+        moutonThemes: cleaned,
+        moutonTheme: cleaned.length > 0 ? cleaned.join(',') : 'mix',
+      };
+    })(),
     codenamesTurnTimerSec: clamp(
       r.codenamesTurnTimerSec,
       0,
@@ -524,28 +539,60 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
 export const MOUTON_PROMPTS: MoutonPromptItem[] = MOUTON_PROMPTS_BANK;
 
 export const MOUTON_THEME_GROUPS: Array<{ id: string; label: string }> = [
-  { id: 'mix', label: 'Tout mélangé (240+ thèmes)' },
+  { id: 'mix', label: 'Tout mélangé (360+ thèmes)' },
   { id: 'apero_belgique', label: 'Friterie, Apéro & Belgique' },
-  { id: 'pop_cine', label: 'Ciné, Harry Potter, Disney & Pop' },
-  { id: 'quotidien', label: 'Bouffe, Vacances & Quotidien' },
-  { id: 'sport_nature', label: 'Sport, Animaux & Insolite' },
+  { id: 'soiree_couple', label: 'Soirée, Potos & Humour' },
+  { id: 'harry_disney', label: 'Harry Potter, Disney & Magie' },
+  { id: 'pop_cine', label: 'Ciné, Séries, Musique & TV' },
+  { id: 'bouffe', label: 'Bouffe, Café & Resto' },
+  { id: 'quotidien', label: 'Quotidien, Vacances & Boulot' },
+  { id: 'sport_nature', label: 'Sport, Animaux & Nature' },
+  { id: 'culture_insolite', label: 'Culture G, Fêtes & Insolite' },
 ];
 
-export function getMoutonPromptsByTheme(themeGroup: string): MoutonPromptItem[] {
-  if (!themeGroup || themeGroup === 'mix') return MOUTON_PROMPTS;
-  const groupRules: Record<string, RegExp> = {
-    apero_belgique: /friterie|apéro|baraki|belgique|soirée|barbecue/i,
-    pop_cine: /ciné|harry potter|disney|musique|tv|pop|mythologie|célébrités/i,
-    quotidien: /bouffe|vacances|voiture|quotidien|maison|courses|tech|travail|boulot|école|couple|café|restaurant|fête|vêtements|bricolage|santé/i,
-    sport_nature: /sport|animaux|nature|jeux|insolite|culture|argent|météo|transport|noël|halloween/i,
-  };
-  const regex = groupRules[themeGroup];
-  if (!regex) {
-    const exact = MOUTON_PROMPTS.filter((p) => p.theme === themeGroup);
-    return exact.length > 0 ? exact : MOUTON_PROMPTS;
+export const MOUTON_THEME_CATEGORIES = MOUTON_THEME_GROUPS.filter((g) => g.id !== 'mix');
+
+const MOUTON_GROUP_RULES: Record<string, RegExp> = {
+  apero_belgique: /friterie|apéro|baraki|belgique|barbecue/i,
+  soiree_couple: /soirée|fête|couple|humour/i,
+  harry_disney: /harry potter|disney|mythologie|pop & magie/i,
+  pop_cine: /ciné|musique|tv|célébrités/i,
+  bouffe: /bouffe|café|restaurant/i,
+  quotidien:
+    /vacances|voiture|quotidien|maison|courses|tech|travail|boulot|école|vêtements|bricolage|santé|transport/i,
+  sport_nature: /\bsport|animaux|nature|jeux/i,
+  culture_insolite: /insolite|culture|argent|météo|noël|halloween/i,
+};
+
+export function getMoutonPromptsByTheme(themeInput: string | string[]): MoutonPromptItem[] {
+  const tokens = (Array.isArray(themeInput)
+    ? themeInput
+    : typeof themeInput === 'string'
+      ? themeInput.split(',')
+      : []
+  )
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  if (tokens.length === 0 || tokens.includes('mix')) {
+    return MOUTON_PROMPTS;
   }
-  const filtered = MOUTON_PROMPTS.filter((p) => regex.test(p.theme));
-  return filtered.length > 0 ? filtered : MOUTON_PROMPTS;
+
+  const matched = new Set<MoutonPromptItem>();
+  for (const token of tokens) {
+    const regex = MOUTON_GROUP_RULES[token];
+    if (regex) {
+      for (const p of MOUTON_PROMPTS) {
+        if (regex.test(p.theme)) matched.add(p);
+      }
+    } else {
+      for (const p of MOUTON_PROMPTS) {
+        if (p.theme === token) matched.add(p);
+      }
+    }
+  }
+
+  return matched.size > 0 ? Array.from(matched) : MOUTON_PROMPTS;
 }
 
 const FRENCH_STOPWORDS = new Set([

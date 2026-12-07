@@ -24,8 +24,10 @@ import {
 } from 'lucide-react';
 import {
   getImposteurBalanceLimits,
+  getMoutonPromptsByTheme,
   IMPOSTEUR_THEMES,
-  MOUTON_THEME_GROUPS,
+  MOUTON_PROMPTS,
+  MOUTON_THEME_CATEGORIES,
   normalizePartyConfig,
   QS_CATEGORY_GROUPS,
 } from '../../shared/partyData';
@@ -1732,27 +1734,96 @@ export function HostView({
                   </div>
                 </div>
 
-                <div>
-                  <span className="block text-xs font-medium text-slate-400 mb-2">
-                    Paquet de thèmes
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {MOUTON_THEME_GROUPS.map((tg) => (
+                {(() => {
+                  const selectedMoutonThemes =
+                    partyCfg.moutonThemes && partyCfg.moutonThemes.length > 0
+                      ? partyCfg.moutonThemes
+                      : partyCfg.moutonTheme && partyCfg.moutonTheme !== 'mix'
+                        ? partyCfg.moutonTheme.split(',').map((t) => t.trim()).filter(Boolean)
+                        : [];
+                  const selectedPoolCount = getMoutonPromptsByTheme(selectedMoutonThemes).length;
+                  const toggleMoutonTheme = (themeId: string) => {
+                    const exists = selectedMoutonThemes.includes(themeId);
+                    const next = exists
+                      ? selectedMoutonThemes.filter((id) => id !== themeId)
+                      : [...selectedMoutonThemes, themeId];
+                    updatePartyConfig({
+                      moutonThemes: next,
+                      moutonTheme: next.length > 0 ? next.join(',') : 'mix',
+                    });
+                  };
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-slate-400">
+                          Catégories de thèmes (plusieurs possibles)
+                        </span>
+                        <span className="text-[11px] font-mono font-bold text-emerald-300 tabular-nums">
+                          {selectedMoutonThemes.length === 0
+                            ? `Tout mélangé · ${MOUTON_PROMPTS.length} thèmes`
+                            : `${selectedPoolCount} thèmes · ${selectedMoutonThemes.length} catégorie${selectedMoutonThemes.length > 1 ? 's' : ''}`}
+                        </span>
+                      </div>
+
                       <button
-                        key={tg.id}
                         type="button"
-                        onClick={() => updatePartyConfig({ moutonTheme: tg.id })}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
-                          partyCfg.moutonTheme === tg.id
-                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                        onClick={() =>
+                          updatePartyConfig({
+                            moutonThemes: [],
+                            moutonTheme: 'mix',
+                          })
+                        }
+                        className={`w-full min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                          selectedMoutonThemes.length === 0
+                            ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                            : 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-200'
                         }`}
                       >
-                        {tg.label}
+                        <Shuffle className="w-3.5 h-3.5" />
+                        <span>
+                          Tout mélanger ({MOUTON_PROMPTS.length} questions)
+                        </span>
                       </button>
-                    ))}
-                  </div>
-                </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {MOUTON_THEME_CATEGORIES.map((tg) => {
+                          const active = selectedMoutonThemes.includes(tg.id);
+                          const count = getMoutonPromptsByTheme(tg.id).length;
+                          return (
+                            <button
+                              key={tg.id}
+                              type="button"
+                              onClick={() => toggleMoutonTheme(tg.id)}
+                              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <span className="block text-xs font-bold truncate">
+                                  {tg.label}
+                                </span>
+                                <span className="block text-[11px] text-slate-400 tabular-nums">
+                                  {count} questions
+                                </span>
+                              </div>
+                              <span
+                                className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                                  active
+                                    ? 'bg-emerald-400 text-slate-950'
+                                    : 'bg-slate-800 text-transparent'
+                                }`}
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button

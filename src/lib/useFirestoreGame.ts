@@ -5206,7 +5206,11 @@ export function useFirestoreGame() {
                 3,
                 Math.min(20, msg.options?.rounds ?? cfg.moutonRounds)
               );
-              const poolItems = getMoutonPromptsByTheme(cfg.moutonTheme);
+              const poolItems = getMoutonPromptsByTheme(
+                cfg.moutonThemes && cfg.moutonThemes.length > 0
+                  ? cfg.moutonThemes
+                  : cfg.moutonTheme
+              );
               const poolIndices = poolItems
                 .map((item) => MOUTON_PROMPTS.indexOf(item))
                 .filter((idx) => idx >= 0);
