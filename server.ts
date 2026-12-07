@@ -119,6 +119,7 @@ interface ServerRoom {
   roomCode: string;
   hostToken: string;
   hostSocket: WebSocket | null;
+  tvSockets: Set<WebSocket>;
   activeGame: PartyGameId;
   phase: GamePhase;
   settings: RoomSettings;
@@ -148,7 +149,7 @@ interface ServerRoom {
 
 interface SocketMeta {
   roomCode: string | null;
-  role: 'host' | 'player' | null;
+  role: 'host' | 'player' | 'tv' | null;
   playerId: string | null;
 }
 
@@ -438,12 +439,22 @@ function buildPartyPrivateView(
       pendingVictimId
         ? room.players.get(pendingVictimId)?.name ?? null
         : null;
+    const salvateurBlockedName =
+      myRole === 'salvateur' &&
+      lg.stage === 'NIGHT_SALVATEUR' &&
+      secrets.lastSalvateurTargetId
+        ? lg.players.find((p) => p.id === secrets.lastSalvateurTargetId)?.name ?? null
+        : null;
+    const peekInfo =
+      salvateurBlockedName
+        ? `🛡️ Dernier protégé (bloqué cette nuit) : ${salvateurBlockedName}`
+        : (secrets.peekInfoByPlayer[viewerPlayerId] ?? null);
     const lgPubPlayer = lg.players.find((p) => p.id === viewerPlayerId);
     return {
       lgSecretRole: myRole,
       lgWolfAllies,
       ...(lgWolfProposals ? { lgWolfProposals, lgWolfConsensus } : {}),
-      lgPeekInfo: secrets.peekInfoByPlayer[viewerPlayerId] ?? null,
+      lgPeekInfo: peekInfo,
       lgLoverName,
       lgWitchVictimName,
       lgWitchVictimIsSelf:
@@ -552,10 +563,17 @@ function buildPublicState(
 
 function broadcastRoomState(room: ServerRoom) {
   room.lastActivityAt = Date.now();
+  const hostPublicState = buildPublicState(room, null);
   sendJson(room.hostSocket, {
     type: 'room_state',
-    state: buildPublicState(room, null),
+    state: hostPublicState,
   });
+  for (const tvSocket of room.tvSockets) {
+    sendJson(tvSocket, {
+      type: 'room_state',
+      state: hostPublicState,
+    });
+  }
   for (const player of room.players.values()) {
     sendJson(player.socket, {
       type: 'room_state',
@@ -566,6 +584,9 @@ function broadcastRoomState(room: ServerRoom) {
 
 function broadcastRoomEvent(room: ServerRoom, message: ServerMessage) {
   sendJson(room.hostSocket, message);
+  for (const tvSocket of room.tvSockets) {
+    sendJson(tvSocket, message);
+  }
   for (const player of room.players.values()) {
     sendJson(player.socket, message);
   }
@@ -1051,15 +1072,68 @@ function ensureCodenamesTeamsBalanced(room: ServerRoom, forceRebalance = false) 
       p.partyRole = 'agent';
     }
   }
+  if (list.length >= 2) {
+    const reds = list.filter((p) => p.partyTeam === 'red');
+    const blues = list.filter((p) => p.partyTeam === 'blue');
+    if (reds.length === 0 && blues.length >= 2) {
+      const mover = blues.find((p) => p.partyRole !== 'spymaster') ?? blues[blues.length - 1];
+      mover.partyTeam = 'red';
+      mover.partyRole = 'spymaster';
+    } else if (blues.length === 0 && reds.length >= 2) {
+      const mover = reds.find((p) => p.partyRole !== 'spymaster') ?? reds[reds.length - 1];
+      mover.partyTeam = 'blue';
+      mover.partyRole = 'spymaster';
+    }
+  }
   for (const team of ['red', 'blue'] as const) {
     const members = list.filter((p) => p.partyTeam === team);
-    if (members.length > 0 && !members.some((p) => p.partyRole === 'spymaster')) {
+    const spies = members.filter((p) => p.partyRole === 'spymaster');
+    if (members.length > 0 && spies.length === 0) {
       members[0].partyRole = 'spymaster';
+    } else if (spies.length > 1) {
+      spies.slice(1).forEach((s) => {
+        s.partyRole = 'agent';
+      });
     }
   }
 }
 
+function scheduleCodenamesTurnTimer(room: ServerRoom) {
+  clearRoomTimer(room);
+  if (!room.partyState || room.partyState.game !== 'codenames') return;
+  const cn = room.partyState.codenames;
+  if ((cn.stage !== 'CLUE' && cn.stage !== 'GUESS') || !cn.stageEndsAt) return;
+  const delay = Math.max(200, cn.stageEndsAt - Date.now());
+  room.phaseTimer = setTimeout(() => {
+    if (!room.partyState || room.partyState.game !== 'codenames') return;
+    const cur = room.partyState.codenames;
+    if (cur.stage !== 'CLUE' && cur.stage !== 'GUESS') return;
+    const cfg = normalizePartyConfig(room.settings.partyConfig);
+    cur.logs = [
+      {
+        team: cur.turnTeam,
+        type: 'pass' as const,
+        text: `⏱️ Temps écoulé ! ${cur.turnTeam === 'red' ? '🔴 Rouge' : '🔵 Bleu'} passe son tour.`,
+      },
+      ...cur.logs,
+    ].slice(0, 20);
+    cur.turnTeam = cur.turnTeam === 'red' ? 'blue' : 'red';
+    cur.clueWord = null;
+    cur.clueCount = null;
+    cur.guessesUsedThisTurn = 0;
+    cur.maxGuessesThisTurn = 1;
+    cur.stage = 'CLUE';
+    cur.stageEndsAt =
+      cfg.codenamesTurnTimerSec > 0
+        ? Date.now() + cfg.codenamesTurnTimerSec * 1000
+        : null;
+    scheduleCodenamesTurnTimer(room);
+    broadcastRoomState(room);
+  }, delay);
+}
+
 function startCodenamesBoard(room: ServerRoom) {
+  clearRoomTimer(room);
   ensureCodenamesTeamsBalanced(room, false);
   const cfg = normalizePartyConfig(room.settings.partyConfig);
   const board = generateCodenamesBoard();
@@ -1077,7 +1151,7 @@ function startCodenamesBoard(room: ServerRoom) {
       clueWord: null,
       clueCount: null,
       guessesUsedThisTurn: 0,
-      maxGuessesThisTurn: 0,
+      maxGuessesThisTurn: 1,
       winnerTeam: null,
       winReason: null,
       cards: board.words.map((word, index) => ({
@@ -1101,6 +1175,7 @@ function startCodenamesBoard(room: ServerRoom) {
           : null,
     },
   };
+  scheduleCodenamesTurnTimer(room);
   broadcastRoomState(room);
 }
 
@@ -1299,7 +1374,7 @@ function lgEnterRoleActive(
       lg.ritual?.cueSeq ?? 0,
       lg.nightNumber
     );
-    if (fromContinuousBip3) {
+    if (fromContinuousBip3 && targetStage !== 'NIGHT_LOUPS') {
       nextRitual.audioCue = 'bip_reclose';
     }
     lg.ritual = nextRitual;
@@ -1557,6 +1632,7 @@ function lgBeginNight(room: ServerRoom, incrementNight: boolean) {
   secrets.lastSalvateurTargetId = secrets.salvateurTargetId;
   secrets.salvateurTargetId = null;
   secrets.corbeauTargetId = null;
+  secrets.peekInfoByPlayer = {};
   lg.corbeauPenaltyPlayerId = null;
   lg.dawnEvents = [];
   lg.dayVoteResult = null;
@@ -1877,6 +1953,7 @@ async function bootstrap() {
             roomCode,
             hostToken,
             hostSocket: ws,
+            tvSockets: new Set(),
             activeGame: initialGame,
             phase: 'LOBBY',
             settings: {
@@ -2102,6 +2179,30 @@ async function bootstrap() {
             state: buildPublicState(room, found.id),
           });
           broadcastRoomState(room);
+          break;
+        }
+
+        case 'watch_tv': {
+          const code = msg.roomCode.trim();
+          const room = rooms.get(code);
+          if (!room) {
+            sendJson(ws, {
+              type: 'error',
+              message: `Aucune table trouvée avec le code ${code}.`,
+            });
+            return;
+          }
+          room.tvSockets.add(ws);
+          socketMeta.set(ws, {
+            roomCode: room.roomCode,
+            role: 'tv',
+            playerId: null,
+          });
+          sendJson(ws, {
+            type: 'tv_joined',
+            roomCode: room.roomCode,
+            state: buildPublicState(room, null),
+          });
           break;
         }
 
@@ -3086,6 +3187,7 @@ async function bootstrap() {
             },
             ...cn.logs,
           ].slice(0, 20);
+          scheduleCodenamesTurnTimer(room);
           broadcastRoomState(room);
           break;
         }
@@ -3164,15 +3266,18 @@ async function bootstrap() {
                 cn.fullColorsOnPodium = [...room.codenamesColors];
                 cn.stageEndsAt = null;
                 cn.stage = 'PODIUM';
+                clearRoomTimer(room);
               } else {
                 cn.turnTeam = otherTeam;
                 cn.clueWord = null;
                 cn.clueCount = null;
+                cn.guessesUsedThisTurn = 0;
                 cn.stage = 'CLUE';
                 cn.stageEndsAt =
                   cfg.codenamesTurnTimerSec > 0
                     ? Date.now() + cfg.codenamesTurnTimerSec * 1000
                     : null;
+                scheduleCodenamesTurnTimer(room);
               }
               broadcastRoomState(room);
               break;
@@ -3182,6 +3287,7 @@ async function bootstrap() {
             cn.fullColorsOnPodium = [...room.codenamesColors];
             cn.stageEndsAt = null;
             cn.stage = 'PODIUM';
+            clearRoomTimer(room);
             broadcastRoomState(room);
             break;
           }
@@ -3192,6 +3298,7 @@ async function bootstrap() {
             cn.fullColorsOnPodium = [...room.codenamesColors];
             cn.stageEndsAt = null;
             cn.stage = 'PODIUM';
+            clearRoomTimer(room);
             broadcastRoomState(room);
             break;
           }
@@ -3202,21 +3309,25 @@ async function bootstrap() {
               cn.turnTeam = cn.turnTeam === 'red' ? 'blue' : 'red';
               cn.clueWord = null;
               cn.clueCount = null;
+              cn.guessesUsedThisTurn = 0;
               cn.stage = 'CLUE';
               cn.stageEndsAt =
                 cfg.codenamesTurnTimerSec > 0
                   ? Date.now() + cfg.codenamesTurnTimerSec * 1000
                   : null;
+              scheduleCodenamesTurnTimer(room);
             }
           } else {
             cn.turnTeam = cn.turnTeam === 'red' ? 'blue' : 'red';
             cn.clueWord = null;
             cn.clueCount = null;
+            cn.guessesUsedThisTurn = 0;
             cn.stage = 'CLUE';
             cn.stageEndsAt =
               cfg.codenamesTurnTimerSec > 0
                 ? Date.now() + cfg.codenamesTurnTimerSec * 1000
                 : null;
+            scheduleCodenamesTurnTimer(room);
           }
           broadcastRoomState(room);
           break;
@@ -3227,7 +3338,7 @@ async function bootstrap() {
           const room = rooms.get(meta.roomCode);
           if (!room || room.partyState?.game !== 'codenames') return;
           const cn = room.partyState.codenames;
-          if (cn.stage !== 'GUESS') return;
+          if (cn.stage !== 'GUESS' && cn.stage !== 'CLUE') return;
           if (meta.role === 'player' && meta.playerId) {
             const p = room.players.get(meta.playerId);
             if (!p || p.partyTeam !== cn.turnTeam) return;
@@ -3235,22 +3346,27 @@ async function bootstrap() {
             return;
           }
           const cfg = normalizePartyConfig(room.settings.partyConfig);
+          const wasClue = cn.stage === 'CLUE';
           cn.logs = [
             {
               team: cn.turnTeam,
               type: 'pass' as const,
-              text: `${cn.turnTeam === 'red' ? '🔴 Rouge' : '🔵 Bleu'} termine son tour.`,
+              text: wasClue
+                ? `⏭️ ${cn.turnTeam === 'red' ? '🔴 Rouge' : '🔵 Bleu'} passe son tour.`
+                : `${cn.turnTeam === 'red' ? '🔴 Rouge' : '🔵 Bleu'} termine son tour.`,
             },
             ...cn.logs,
           ].slice(0, 20);
           cn.turnTeam = cn.turnTeam === 'red' ? 'blue' : 'red';
           cn.clueWord = null;
           cn.clueCount = null;
+          cn.guessesUsedThisTurn = 0;
           cn.stage = 'CLUE';
           cn.stageEndsAt =
             cfg.codenamesTurnTimerSec > 0
               ? Date.now() + cfg.codenamesTurnTimerSec * 1000
               : null;
+          scheduleCodenamesTurnTimer(room);
           broadcastRoomState(room);
           break;
         }
@@ -3339,12 +3455,18 @@ async function bootstrap() {
 
           if (lg.stage === 'NIGHT_VOYANTE') {
             if (myRole === 'voyante') {
-              const target = lg.players.find((p) => p.id === msg.targetId && p.alive);
-              if (!target || target.id === actor.id) return;
-              const roleMeta = LOUP_GAROU_ROLES_META[secrets.roles[target.id]];
-              secrets.peekInfoByPlayer[actor.id] =
-                `🔮 ${target.name} est ${roleMeta.emoji} ${roleMeta.name}`;
-              actor.nightActionDone = true;
+              if (msg.targetId === 'confirm_peek') {
+                actor.nightActionDone = true;
+              } else {
+                const target = lg.players.find((p) => p.id === msg.targetId && p.alive);
+                if (!target || target.id === actor.id) return;
+                const roleMeta = LOUP_GAROU_ROLES_META[secrets.roles[target.id]];
+                secrets.peekInfoByPlayer[actor.id] =
+                  `🔮 ${target.name} est ${roleMeta.emoji} ${roleMeta.name}`;
+                if (msg.target2Id !== 'peek') {
+                  actor.nightActionDone = true;
+                }
+              }
             } else if (msg.targetId === 'decoy') {
               actor.nightActionDone = true;
             } else {
@@ -4441,6 +4563,8 @@ async function bootstrap() {
 
       if (meta.role === 'host' && room.hostSocket === ws) {
         room.hostSocket = null;
+      } else if (meta.role === 'tv') {
+        room.tvSockets.delete(ws);
       } else if (meta.role === 'player' && meta.playerId) {
         const player = room.players.get(meta.playerId);
         if (player && player.socket === ws) {

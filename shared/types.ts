@@ -828,6 +828,7 @@ export type ClientMessage =
   | { type: 'reconnect_host'; roomCode: string; hostToken: string }
   | { type: 'join_room'; roomCode: string; name: string; avatar: string }
   | { type: 'reconnect_player'; roomCode: string; playerToken: string }
+  | { type: 'watch_tv'; roomCode: string }
   | { type: 'switch_game'; game: PartyGameId }
   | { type: 'update_settings'; settings: Partial<RoomSettings> }
   | { type: 'select_team'; teamId: TeamId }
@@ -928,6 +929,11 @@ export type ServerMessage =
       roomCode: string;
       playerId: string;
       playerToken: string;
+      state: RoomPublicState;
+    }
+  | {
+      type: 'tv_joined';
+      roomCode: string;
       state: RoomPublicState;
     }
   | { type: 'room_state'; state: RoomPublicState }

@@ -7,7 +7,7 @@ import type {
   ServerMessage,
 } from '../../shared/types';
 
-export type SessionRole = 'none' | 'host' | 'player';
+export type SessionRole = 'none' | 'host' | 'player' | 'tv';
 
 interface SavedHostSession {
   role: 'host';
@@ -22,7 +22,12 @@ interface SavedPlayerSession {
   playerToken: string;
 }
 
-type SavedSession = SavedHostSession | SavedPlayerSession;
+interface SavedTvSession {
+  role: 'tv';
+  roomCode: string;
+}
+
+type SavedSession = SavedHostSession | SavedPlayerSession | SavedTvSession;
 
 const STORAGE_KEY = 'aperoquiz_session_v1';
 
@@ -54,6 +59,7 @@ export function useGameSocket() {
   const connectTimeoutRef = useRef<number | null>(null);
   const manualExitRef = useRef(false);
   const pendingCreateGameRef = useRef<PartyGameId | undefined | null>(null);
+  const pendingWatchTvCodeRef = useRef<string | null>(null);
 
   const [connected, setConnected] = useState(false);
   const [serverUnreachable, setServerUnreachable] = useState(false);
@@ -134,6 +140,18 @@ export function useGameSocket() {
         return;
       }
 
+      if (pendingWatchTvCodeRef.current) {
+        const queuedTvCode = pendingWatchTvCodeRef.current;
+        pendingWatchTvCodeRef.current = null;
+        ws.send(
+          JSON.stringify({
+            type: 'watch_tv',
+            roomCode: queuedTvCode,
+          } satisfies ClientMessage)
+        );
+        return;
+      }
+
       // Attempt auto-reconnect to existing table session
       const saved = loadSession();
       if (saved && !manualExitRef.current) {
@@ -156,6 +174,14 @@ export function useGameSocket() {
           );
           setRole('player');
           setPlayerId(saved.playerId);
+        } else if (saved.role === 'tv') {
+          ws.send(
+            JSON.stringify({
+              type: 'watch_tv',
+              roomCode: saved.roomCode,
+            } satisfies ClientMessage)
+          );
+          setRole('tv');
         }
       }
     };
@@ -198,6 +224,22 @@ export function useGameSocket() {
           roomCode: data.roomCode,
           playerId: data.playerId,
           playerToken: data.playerToken,
+        });
+        return;
+      }
+
+      if (data.type === 'tv_joined') {
+        manualExitRef.current = false;
+        pendingWatchTvCodeRef.current = null;
+        setCreatingRoom(false);
+        setRole('tv');
+        setPlayerId(null);
+        setRoomState(data.state);
+        setServerOffsetMs(data.state.serverNow - Date.now());
+        setErrorMessage(null);
+        saveSession({
+          role: 'tv',
+          roomCode: data.roomCode,
         });
         return;
       }
@@ -311,9 +353,28 @@ export function useGameSocket() {
     [connect, sendMessage]
   );
 
+  const watchTv = useCallback(
+    (roomCode: string) => {
+      const code = roomCode.trim().replace(/[^0-9]/g, '');
+      if (!code) {
+        setErrorMessage('Saisis un code de table valide.');
+        return;
+      }
+      manualExitRef.current = false;
+      setErrorMessage(null);
+      if (sendMessage({ type: 'watch_tv', roomCode: code })) {
+        return;
+      }
+      pendingWatchTvCodeRef.current = code;
+      connect();
+    },
+    [connect, sendMessage]
+  );
+
   const leaveTable = useCallback(() => {
     manualExitRef.current = true;
     pendingCreateGameRef.current = null;
+    pendingWatchTvCodeRef.current = null;
     setCreatingRoom(false);
     saveSession(null);
     setRole('none');
@@ -344,6 +405,7 @@ export function useGameSocket() {
     reactions,
     createRoom,
     joinRoom,
+    watchTv,
     leaveTable,
     sendMessage,
     clearError,

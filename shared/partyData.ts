@@ -62,7 +62,7 @@ export const DEFAULT_PARTY_CONFIG: PartyConfig = {
   lgWitchCanSelfHeal: true,
   lgPhaseTimerSec: 0,
   lgRitualEnabled: true,
-  lgCloseCountdownSec: 5,
+  lgCloseCountdownSec: 7,
   lgCloseWaitSec: 10,
   lgRecloseWaitSec: 5,
   lgReopenBetweenRoles: true,
@@ -148,7 +148,7 @@ export function normalizePartyConfig(raw?: Partial<PartyConfig> | null): PartyCo
       r.lgCloseCountdownSec,
       2,
       15,
-      DEFAULT_PARTY_CONFIG.lgCloseCountdownSec ?? 5
+      DEFAULT_PARTY_CONFIG.lgCloseCountdownSec ?? 7
     ),
     lgCloseWaitSec: clamp(
       r.lgCloseWaitSec,
@@ -403,9 +403,9 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
       setup:
         'L’animateur choisit les rôles Oufti actifs (jusqu’à 10 rôles), le mode de rituel (bips + yeux fermés ou mode discret), le système de vote et les chronos.',
       turnSteps: [
-        '1. Endormissement (Bip 1) : compte à rebours sur l’écran principal -> à 0, tout le monde ferme les yeux pendant 10 secondes.',
-        '2. Éveil ciblé (Bip 2) : seul le rôle appelé (Cupidon, Videur, Irma, Baraki-Garous, Tonton Pharmacien ou Corbeau) ouvre les yeux, agit sur son téléphone (protégé par le voile) et valide pour refermer les yeux.',
-        '3. Transition (5 s -> Bip 3 & Gros Bip) : après 5 secondes yeux fermés, le 3e bip annonce soit le rôle suivant (2e énoncé après un nouveau compte à rebours + gros bip), soit le réveil général à l’Aube !',
+        '1. Annonce avant 1er Bip : l’écran principal affiche clairement quel rôle sera réveillé au 2e Bip pour que toute la table le lise avant le 1er Bip (fermeture des yeux).',
+        '2. Éveil ciblé au 2e Bip : seul le rôle appelé (Cupidon, Videur, Irma, Baraki-Garous, Tonton Pharmacien ou Corbeau) ouvre les yeux, agit et valide uniquement depuis son téléphone.',
+        '3. 3e Bip & prochain rôle : après validation sur téléphone et courte pause yeux fermés, le 3e Bip rouvre les yeux pour lire sur la télé le prochain rôle qui agira au 2e Bip (ou annonce l’Aube).',
         '4. Aube & Vote secret : découverte de l’histoire du matin, tir réflexe si le Garde-Chasse tombe, puis scrutin secret avec ballottage en cas d’égalité.',
       ],
       scoringOrRoles: [
@@ -506,13 +506,13 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
         '4. Dernière chance Mr. White : si Mr. White est éliminé, il a une tentative unique pour deviner le mot des Civils et voler la manche !',
       ],
       scoringOrRoles: [
-        'Civils 🍺 : éliminez tous les Imposteurs et Mr. White pour remporter +2 pts par manche.',
-        'Imposteur 🕵️‍♂️ : survivez jusqu’à égalité numérique avec les Civils (ou jusqu’à la fin à 2 survivants) pour marquer +3 pts.',
-        'Mr. White ❓ : n’a aucun mot ; gagne +4 pts s’il survit ou s’il devine le mot exact du village au moment d’être éliminé !',
+        'Civils 🍺 (minimum 2 joueurs) : éliminez tous les Imposteurs et Mr. White pour remporter +2 pts par manche.',
+        'Imposteur 🕵️‍♂️ : au maximum 1 intrus de moins que de Civils au départ ; survivez jusqu’à égalité numérique avec les Civils pour marquer +3 pts.',
+        'Mr. White ❓ (activé dès 5 joueurs) : n’a aucun mot ; gagne +4 pts s’il survit ou s’il devine le mot exact du village au moment d’être éliminé !',
       ],
       winCondition:
-        'Les Civils gagnent dès que tous les Imposteurs et Mr. White sont démasqués. Les Imposteurs gagnent dès qu’il ne reste plus assez de Civils (ou 2 joueurs finaux avec un Imposteur).',
-      tips: 'Ne donne jamais un indice trop précis au premier tour : s’il n’y a que 2 Civils de plus que toi, écoute d’abord les autres pour voir si ton mot colle !',
+        'Les Civils gagnent dès que tous les Imposteurs et Mr. White sont démasqués. Les Imposteurs gagnent dès qu’il reste au plus 1 Civil ou égalité numérique entre intrus et Civils.',
+      tips: 'Équilibre garanti : au moins 2 Civils et au maximum 1 intrus de moins que de Civils (ex. 4 joueurs = 3 Civils + 1 Imposteur, 5 joueurs = 3 Civils + 1 Imposteur + 1 Mr. White).',
     },
   },
 ];
@@ -994,6 +994,10 @@ export interface LoupGarouRoleMeta {
   classicName: string;
   emoji: string;
   camp: 'village' | 'loups';
+  campLabel: string;
+  whenActive: string;
+  phoneAction: string;
+  winTip: string;
   accentClass: string;
   description: string;
 }
@@ -1005,6 +1009,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Loup-Garou',
     emoji: '🐺',
     camp: 'loups',
+    campLabel: 'Camp des Loups (Meute)',
+    whenActive: 'Chaque nuit · Au 2e Bip des Baraki-Garous',
+    phoneAction:
+      'Tu ouvres les yeux, repères tes compères affichés sur ton téléphone, envoies si besoin un signal discret (Cible / Danger), puis valides une victime pour la nuit.',
+    winTip:
+      'Gagne quand le nombre de Baraki-Garous vivants devient supérieur ou égal au nombre de villageois restants. Le jour, ne sur-défends jamais un complice trop grillé.',
     accentClass: 'text-rose-300 border-rose-500/60 bg-rose-950/50',
     description:
       'Chaque nuit, tu te concertes en silence avec ta meute pour croquer un habitué de Barakiville. Le jour, bluffe devant ton verre comme si de rien n’était !',
@@ -1015,6 +1025,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Voyante',
     emoji: '🔮',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'Chaque nuit · Au 2e Bip de la Voyante',
+    phoneAction:
+      'Tu touches le nom d’un joueur, appuies sur « Consulter son vrai rôle », lis le résultat en secret sur ton écran, puis appuies sur « J’ai vu — Refermer les yeux ».',
+    winTip:
+      'Oriente le débat du jour grâce aux rôles découverts sans te dévoiler trop tôt, sinon les Baraki-Garous te viseront la nuit suivante.',
     accentClass: 'text-violet-300 border-violet-500/60 bg-violet-950/50',
     description:
       'Chaque nuit, tu consultes ta tasse de café liégeois pour découvrir le vrai rôle secret d’un joueur autour de la table.',
@@ -1025,6 +1041,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Sorcière',
     emoji: '🧪',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'Chaque nuit · Au 2e Bip du Pharmacien (après les Loups)',
+    phoneAction:
+      'Ton téléphone te montre qui les Loups viennent d’attaquer. Tu peux soit « Sauver » la victime (1 fois par partie), soit « Empoisonner » un suspect (1 fois par partie), soit « Ne rien faire ».',
+    winTip:
+      'Tu n’as qu’une seule potion de vie et une seule potion de poison pour toute la partie : garde-les pour sauver un rôle précieux ou éliminer un loup presque certain.',
     accentClass: 'text-emerald-300 border-emerald-500/60 bg-emerald-950/50',
     description:
       'Tu possèdes 1 Potion Chouffe-Vie (pour réanimer la cible des loups) et 1 Spéciale Rincette empoisonnée pour éliminer un suspect la nuit.',
@@ -1035,6 +1057,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Chasseur',
     emoji: '🔫',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'À ta mort uniquement (Nuit ou Vote du jour)',
+    phoneAction:
+      'Dès que tu es éliminé, la partie marque une pause et ton téléphone te propose de désigner un joueur vivant à abattre immédiatement dans ton dernier souffle.',
+    winTip:
+      'Observe bien les votes et les regards : même si on t’élimine, ton dernier tir peut renverser la partie en supprimant un Baraki-Garou.',
     accentClass: 'text-amber-300 border-amber-500/60 bg-amber-950/50',
     description:
       'Si les loups ou le tribunal du village te suppriment, tu dégaines dans ton dernier souffle pour emporter un joueur de ton choix !',
@@ -1045,6 +1073,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Cupidon',
     emoji: '💘',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'Nuit 1 uniquement · Au 2e Bip de Cupidon',
+    phoneAction:
+      'La 1re nuit, tu sélectionnes 2 joueurs différents (tu peux t’inclure) puis tu valides le couple. Les 2 amoureux reçoivent ensuite leur lien secret dans leur carte.',
+    winTip:
+      'Si un des deux amoureux meurt (de nuit ou au vote), l’autre meurt aussitôt de chagrin. Si tu unis un Loup et un Villageois, ils devront se protéger mutuellement !',
     accentClass: 'text-pink-300 border-pink-500/60 bg-pink-950/50',
     description:
       'La 1re nuit, tu unis 2 joueurs par un coup de foudre de la Foire d’Octobre : si l’un tombe, l’autre meurt de chagrin.',
@@ -1055,6 +1089,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Salvateur',
     emoji: '🛡️',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'Chaque nuit · Au 2e Bip du Videur (avant les Loups)',
+    phoneAction:
+      'Tu choisis un joueur vivant (ou toi-même) à protéger contre les Baraki-Garous pour cette nuit. La personne protégée la nuit précédente apparaît grisée et bloquée.',
+    winTip:
+      'Si tu devines qui la meute va cibler, son attaque échoue sans que le Pharmacien ait besoin de dépenser sa potion de vie.',
     accentClass: 'text-cyan-300 border-cyan-500/60 bg-cyan-950/50',
     description:
       'Chaque nuit avant les loups, tu places un joueur (même toi-même) sous ta protection contre la meute — mais jamais la même personne deux nuits de suite.',
@@ -1065,6 +1105,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Corbeau',
     emoji: '🐦‍⬛',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'Chaque nuit · Au 2e Bip du Corbeau (facultatif)',
+    phoneAction:
+      'Tu choisis un suspect à pénaliser pour le tribunal du matin (+2 voix contre lui dès l’ouverture du vote), ou tu appuies sur « Ne marquer personne » si tu veux passer.',
+    winTip:
+      'Pratique pour faire pencher la balance contre un suspect qui esquive les débats ou briser une égalité en faveur du village.',
     accentClass: 'text-indigo-300 border-indigo-500/60 bg-indigo-950/50',
     description:
       'Chaque nuit, tu désignes un joueur suspect qui débutera le vote du village avec +2 voix de pénalité contre lui !',
@@ -1075,6 +1121,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Ancien',
     emoji: '👴',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'Pouvoir passif · Aucun réveil nocturne',
+    phoneAction:
+      'Rien à valider la nuit : si les Baraki-Garous t’attaquent pour la 1re fois, tu survis automatiquement au réveil sans utiliser de potion !',
+    winTip:
+      'Ton bouclier de vie ne protège qu’une seule fois contre les Loups : il ne te sauve ni du poison du Pharmacien, ni du vote du village, ni d’une 2e attaque.',
     accentClass: 'text-orange-300 border-orange-500/60 bg-orange-950/50',
     description:
       'Ta carcasse légendaire encaisse automatiquement la 1re attaque nocturne des Baraki-Garous sans mourir ! Mais attention au vote du jour ou au poison.',
@@ -1085,6 +1137,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Petite Fille',
     emoji: '👀',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'Automatique pendant la nuit · À lire en secret dans ta carte',
+    phoneAction:
+      'Tu gardes les yeux fermés comme les villageois, puis au matin (ou en ouvrant discrètement ton voile secret) tu retrouves un tuyau citant 2 prénoms dont 1 vrai Baraki-Garou.',
+    winTip:
+      'Croise tes tuyaux nuit après nuit : si un prénom revient deux nuits de suite dans tes indices, tu tiens probablement un vrai Baraki-Garou !',
     accentClass: 'text-teal-300 border-teal-500/60 bg-teal-950/50',
     description:
       'Chaque nuit pendant le tour des Baraki-Garous, tu épies discrètement par la fenêtre et reçois un tuyau avec 2 suspects dont 1 vrai Loup !',
@@ -1095,6 +1153,12 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
     classicName: 'Simple Villageois',
     emoji: '🍺',
     camp: 'village',
+    campLabel: 'Camp du Village',
+    whenActive: 'Jour uniquement · Débat et vote au bûcher',
+    phoneAction:
+      'La nuit, tu gardes les yeux fermés. Le jour, tu utilises ton carnet de soupçons privé sur ton téléphone si tu veux, puis tu votes au bûcher.',
+    winTip:
+      'Pas besoin de pouvoir spécial pour gagner : repère les silences gênés, les votes coordonnés et protège les rôles clés lors des débats.',
     accentClass: 'text-sky-300 border-sky-500/60 bg-sky-950/50',
     description:
       'Aucun pouvoir nocturne, juste ton flair légendaire de comptoir, ton sens de l’observation et ton vote de jour pour débusquer les Baraki-Garous !',
@@ -1202,7 +1266,7 @@ export function buildLgRitualState(
             'Dans le brouillard de la Meuse, un bruit feutré annonce qu’il se passe quelque chose à Barakiville…',
         };
 
-  const closeCountdownMs = (cfg.lgCloseCountdownSec ?? 5) * 1000;
+  const closeCountdownMs = (cfg.lgCloseCountdownSec ?? 7) * 1000;
   const closeWaitMs = (cfg.lgCloseWaitSec ?? 10) * 1000;
   const recloseWaitMs = (cfg.lgRecloseWaitSec ?? 5) * 1000;
   const seq = prevSeq + 1;
@@ -1213,9 +1277,8 @@ export function buildLgRitualState(
         beat: 'PREP_CLOSE',
         endsAt: now + closeCountdownMs,
         pendingTargetStage: targetStage,
-        announcementTitle: `🌙 Nuit ${nightNumber} à Barakiville : À 0, tout le monde ferme les yeux !`,
-        announcementBody:
-          'Préparez-vous autour de la table : dès le bip à 0, gardez tous les yeux bien fermés.',
+        announcementTitle: `🌙 Nuit ${nightNumber} · À 0 (1er Bip), fermez tous les yeux !`,
+        announcementBody: `👀 Lisez bien avant le 1er Bip : au 2e Bip, seul(e) ${roleCopy.roleLabel} ouvrira les yeux et validera sur son téléphone.`,
         ouftiStoryLine: pickLgRandomLine(
           LOUP_GAROU_NARRATIVE_CATALOG.sleepPrompts,
           'Tout Barakiville ferme les yeux…'
@@ -1228,12 +1291,10 @@ export function buildLgRitualState(
         beat: 'EYES_CLOSED',
         endsAt: now + closeWaitMs,
         pendingTargetStage: targetStage,
-        announcementTitle: fromReopenMusic
-          ? '🙈 Gros Bip ! Tout le monde referme les yeux !'
-          : '🙈 Bip 1 ! Tout le monde ferme les yeux !',
-        announcementBody: `Chut… Silence total dans le Carré (${cfg.lgCloseWaitSec ?? 10} s). Au prochain bip, seul(e) ${roleCopy.roleLabel} ouvre les yeux.`,
+        announcementTitle: '🙈 1er Bip ! Tout le monde ferme les yeux !',
+        announcementBody: `Chut… Silence total (${cfg.lgCloseWaitSec ?? 10} s). Au 2e Bip, seul(e) ${roleCopy.roleLabel} ouvre les yeux et agit sur son téléphone.`,
         ouftiStoryLine: roleCopy.ouftiStory,
-        audioCue: fromReopenMusic ? 'heavy_music' : 'bip_close',
+        audioCue: 'bip_close',
         cueSeq: seq,
       };
     case 'ROLE_ACTIVE':
@@ -1242,7 +1303,7 @@ export function buildLgRitualState(
         endsAt: cfg.lgPhaseTimerSec > 0 ? now + cfg.lgPhaseTimerSec * 1000 : null,
         pendingTargetStage: targetStage,
         announcementTitle: roleCopy.wakeTitle,
-        announcementBody: roleCopy.wakeBody,
+        announcementBody: `${roleCopy.wakeBody} (Validation depuis le téléphone du rôle appelé.)`,
         ouftiStoryLine: roleCopy.ouftiStory,
         audioCue: 'bip_wake',
         cueSeq: seq,
@@ -1252,8 +1313,8 @@ export function buildLgRitualState(
         beat: 'RECLOSING_WAIT',
         endsAt: now + recloseWaitMs,
         pendingTargetStage: targetStage,
-        announcementTitle: `😌 Tour validé ! ${roleCopy.roleLabel} referme les yeux…`,
-        announcementBody: `Gardez tous la tête baissée : prochain bip dans ${cfg.lgRecloseWaitSec ?? 5} secondes.`,
+        announcementTitle: `🙈 Validé sur téléphone ! ${roleCopy.roleLabel} referme les yeux…`,
+        announcementBody: `Gardez tous les yeux fermés : 3e Bip dans ${cfg.lgRecloseWaitSec ?? 5} secondes.`,
         ouftiStoryLine:
           'Des pas silencieux s’éloignent sur les pavés humides de Barakiville… Plus personne ne bouge.',
         audioCue: 'none',
@@ -1264,9 +1325,9 @@ export function buildLgRitualState(
         beat: 'INTERMISSION_REOPEN',
         endsAt: now + closeCountdownMs,
         pendingTargetStage: targetStage,
-        announcementTitle: '👀 3e Bip ! Tout le monde rouvre les yeux pour le 2e énoncé !',
-        announcementBody: `Prochain appel de la nuit : ${roleCopy.roleLabel}. Compte à rebours avant le gros bip pour refermer les yeux !`,
-        ouftiStoryLine: `Tout le village cligne des yeux avant de replonger dans l’ombre… Bientôt : ${roleCopy.roleLabel} !`,
+        announcementTitle: `👀 3e Bip ! Rouvrez les yeux · Prochain rôle au 2e Bip : ${roleCopy.roleLabel}`,
+        announcementBody: `Tout le monde regarde l’écran et lit le prochain rôle qui agira au 2e Bip : ${roleCopy.roleLabel}. Compte à rebours avant le 1er Bip !`,
+        ouftiStoryLine: `Tout le village cligne des yeux pour lire la suite… Prochain réveil au 2e Bip : ${roleCopy.roleLabel} !`,
         audioCue: 'bip_reclose',
         cueSeq: seq,
       };
@@ -1277,7 +1338,7 @@ export function buildLgRitualState(
         pendingTargetStage: 'RESOLVE_DAWN',
         announcementTitle: '🌅 3e Bip ! La nuit touche à sa fin…',
         announcementBody:
-          'Préparez-vous à rouvrir les yeux au gros bip / musique du coq wallon !',
+          'Préparez-vous à rouvrir les yeux au chant du coq wallon pour découvrir les nouvelles du matin !',
         ouftiStoryLine:
           'Les premières lueurs de l’aube pointent sur la Meuse… Le café et les boulets vont réchauffer les survivants !',
         audioCue: 'bip_reclose',
@@ -1409,21 +1470,60 @@ export function pickImposteurPair(
   return picked;
 }
 
+export function getImposteurBalanceLimits(
+  playerCount: number,
+  forcedImposteurCount = 0,
+  includeMrWhite = true
+): {
+  civilCount: number;
+  impCount: number;
+  mrWhiteCount: number;
+  maxTotalIntruders: number;
+  canHaveMrWhite: boolean;
+} {
+  const n = Math.max(0, Math.floor(playerCount));
+  if (n < 3) {
+    return {
+      civilCount: n,
+      impCount: 0,
+      mrWhiteCount: 0,
+      maxTotalIntruders: 0,
+      canHaveMrWhite: false,
+    };
+  }
+  // Règle stricte : minimum 2 Civils ET au maximum 1 intrus (Imposteurs + Mr. White) de moins que de Civils.
+  const maxTotalIntruders = Math.max(1, Math.min(n - 2, Math.floor((n - 1) / 2)));
+  const defaultImpCount = n >= 7 ? 2 : 1;
+  const requestedImp = forcedImposteurCount > 0 ? forcedImposteurCount : defaultImpCount;
+  let impCount = Math.max(1, Math.min(maxTotalIntruders, requestedImp));
+  const mrWhiteAllowed = includeMrWhite && maxTotalIntruders >= 2;
+  let mrWhiteCount = mrWhiteAllowed && maxTotalIntruders - impCount >= 1 ? 1 : 0;
+  // Si Mr. White activé en mode auto alors que l'utilisateur a mis Auto, garder au moins 1 imp + 1 mr_white si maxTotalIntruders >= 2
+  if (forcedImposteurCount === 0 && mrWhiteAllowed && impCount + mrWhiteCount > maxTotalIntruders) {
+    impCount = Math.max(1, maxTotalIntruders - 1);
+    mrWhiteCount = 1;
+  }
+  const civilCount = n - impCount - mrWhiteCount;
+  return {
+    civilCount,
+    impCount,
+    mrWhiteCount,
+    maxTotalIntruders,
+    canHaveMrWhite: maxTotalIntruders >= 2,
+  };
+}
+
 export function assignImposteurRoles(
   playerIds: string[],
   forcedImposteurCount = 0,
   includeMrWhite = true
 ): Record<string, ImposteurRoleId> {
   const n = playerIds.length;
-  const defaultImpCount = n >= 7 ? 2 : 1;
-  let mrWhiteCount = includeMrWhite && n >= 4 ? 1 : 0;
-  const maxImp = Math.max(1, n - 1 - mrWhiteCount);
-  const impCount =
-    forcedImposteurCount > 0 ? Math.min(maxImp, forcedImposteurCount) : Math.min(maxImp, defaultImpCount);
-
-  if (impCount + mrWhiteCount >= n) {
-    mrWhiteCount = Math.max(0, n - impCount - 1);
-  }
+  const { impCount, mrWhiteCount } = getImposteurBalanceLimits(
+    n,
+    forcedImposteurCount,
+    includeMrWhite
+  );
 
   const deck: ImposteurRoleId[] = [
     ...Array<ImposteurRoleId>(impCount).fill('imposteur'),

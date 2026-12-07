@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   Clock,
   Crown,
   GitMerge,
   Mic,
   Moon,
+  Play,
   RefreshCw,
   RotateCcw,
   Scale,
@@ -36,12 +38,14 @@ import type {
   RoomPublicState,
 } from '../../shared/types';
 import { soundEngine } from '../lib/sound';
+import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { PlayerAvatar } from './PlayerAvatar';
 
 interface PartyHostStageProps {
   roomState: RoomPublicState;
   serverOffsetMs?: number;
   muted?: boolean;
+  readOnlyTv?: boolean;
   onSend: (msg: ClientMessage) => void;
 }
 
@@ -86,11 +90,13 @@ function MoutonHostArena({
   roomState,
   m,
   serverOffsetMs = 0,
+  readOnlyTv = false,
   onSend,
 }: {
   roomState: RoomPublicState;
   m: MoutonPublicState;
   serverOffsetMs?: number;
+  readOnlyTv?: boolean;
   onSend: (msg: ClientMessage) => void;
 }) {
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
@@ -104,7 +110,7 @@ function MoutonHostArena({
   const sortedPlayers = [...roomState.players].sort((a, b) => b.score - a.score);
 
   const handleGroupClick = (groupId: string) => {
-    if (m.stage !== 'GROUPING') return;
+    if (readOnlyTv || m.stage !== 'GROUPING') return;
     if (!selectedSourceId) {
       setSelectedSourceId(groupId);
       return;
@@ -207,20 +213,22 @@ function MoutonHostArena({
               })}
             </div>
 
-            <div className="pt-2 flex justify-center">
-              <button
-                type="button"
-                disabled={m.submittedPlayerIds.length === 0}
-                onClick={() => onSend({ type: 'mouton_open_grouping' })}
-                className="min-h-[50px] px-6 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <GitMerge className="w-5 h-5" />
-                <span>
-                  Passer au regroupement ({m.submittedPlayerIds.length}/
-                  {roomState.players.length})
-                </span>
-              </button>
-            </div>
+            {!readOnlyTv && (
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  disabled={m.submittedPlayerIds.length === 0}
+                  onClick={() => onSend({ type: 'mouton_open_grouping' })}
+                  className="min-h-[50px] px-6 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <GitMerge className="w-5 h-5" />
+                  <span>
+                    Passer au regroupement ({m.submittedPlayerIds.length}/
+                    {roomState.players.length})
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Live Scoreboard */}
@@ -268,29 +276,35 @@ function MoutonHostArena({
                 Arbitrage du troupeau · {m.prompt}
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-1">
-                Fusionne les réponses qui veulent dire la même chose
+                {readOnlyTv
+                  ? 'L’animateur regroupe les réponses identiques…'
+                  : 'Fusionne les réponses qui veulent dire la même chose'}
               </h2>
               <p className="text-sm text-slate-300 mt-1">
-                {selectedSourceId
-                  ? 'Clique sur une deuxième carte pour fusionner les deux réponses ensemble (ou reclique dessus pour annuler).'
-                  : 'Les orthographes différentes et mots quasi identiques sont déjà pré-regroupés. Clique deux cartes pour les fusionner ou ✂️ pour séparer.'}
+                {readOnlyTv
+                  ? 'Le verdict du troupeau va bientôt tomber sur le grand écran.'
+                  : selectedSourceId
+                    ? 'Clique sur une deuxième carte pour fusionner les deux réponses ensemble (ou reclique dessus pour annuler).'
+                    : 'Les orthographes différentes et mots quasi identiques sont déjà pré-regroupés. Clique deux cartes pour les fusionner ou ✂️ pour séparer.'}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedSourceId(null);
-                onSend({ type: 'mouton_finalize_round' });
-              }}
-              className="min-h-[50px] px-6 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Check className="w-5 h-5" />
-              <span>Valider les groupes &amp; révéler</span>
-            </button>
+            {!readOnlyTv && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSourceId(null);
+                  onSend({ type: 'mouton_finalize_round' });
+                }}
+                className="min-h-[50px] px-6 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Check className="w-5 h-5" />
+                <span>Valider les groupes &amp; révéler</span>
+              </button>
+            )}
           </div>
 
-          {mergeSuggestions.length > 0 && (
+          {!readOnlyTv && mergeSuggestions.length > 0 && (
             <div className="rounded-2xl bg-amber-950/35 border border-amber-400/45 p-4 space-y-2.5">
               <p className="text-xs font-bold text-amber-300">
                 Presque le même mot détecté — clique pour fusionner en 1 coup :
@@ -375,7 +389,7 @@ function MoutonHostArena({
                           {entry.rawAnswer !== grp.label && (
                             <span className="text-slate-400">({entry.rawAnswer})</span>
                           )}
-                          {grp.entries.length > 1 && (
+                          {!readOnlyTv && grp.entries.length > 1 && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -420,15 +434,17 @@ function MoutonHostArena({
               </h2>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'mouton_next_round' })}
-              className="min-h-[50px] px-6 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span>
-                {m.roundIndex + 1 >= m.totalRounds ? 'Voir le Podium' : 'Manche suivante'}
-              </span>
-            </button>
+            {!readOnlyTv && (
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'mouton_next_round' })}
+                className="min-h-[50px] px-6 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>
+                  {m.roundIndex + 1 >= m.totalRounds ? 'Voir le Podium' : 'Manche suivante'}
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -546,23 +562,25 @@ function MoutonHostArena({
             })}
           </div>
 
-          <div className="flex flex-wrap justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'start_game' })}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Rejouer Mouton Mouton</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'restart_game' })}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <span>Changer de jeu au salon</span>
-            </button>
-          </div>
+          {!readOnlyTv && (
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'start_game' })}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Rejouer Mouton Mouton</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'restart_game' })}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span>Changer de jeu au salon</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -573,11 +591,13 @@ function CodenamesHostArena({
   roomState,
   cn,
   serverOffsetMs = 0,
+  readOnlyTv = false,
   onSend,
 }: {
   roomState: RoomPublicState;
   cn: CodenamesPublicState;
   serverOffsetMs?: number;
+  readOnlyTv?: boolean;
   onSend: (msg: ClientMessage) => void;
 }) {
   const redPlayers = roomState.players.filter((p) => p.partyTeam === 'red');
@@ -626,30 +646,41 @@ function CodenamesHostArena({
               )}
             </>
           ) : cn.stage === 'CLUE' ? (
-            <>
-              <div className="flex items-center justify-center gap-2">
-                <p className="text-xs font-semibold text-slate-300">
-                  Tour de l’équipe{' '}
-                  <strong className={isRedTurn ? 'text-rose-300' : 'text-sky-300'}>
-                    {isRedTurn ? 'Rouge' : 'Bleue'}
-                  </strong>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-left flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-semibold text-slate-300">
+                    Tour de l’équipe{' '}
+                    <strong className={isRedTurn ? 'text-rose-300' : 'text-sky-300'}>
+                      {isRedTurn ? 'Rouge' : 'Bleue'}
+                    </strong>
+                  </p>
+                  {turnSecondsLeft !== null && (
+                    <span
+                      className={`px-2 py-0.5 rounded-md font-mono text-xs font-extrabold tabular-nums ${
+                        turnSecondsLeft <= 10
+                          ? 'bg-rose-500/25 text-rose-200'
+                          : 'bg-slate-800 text-amber-300'
+                      }`}
+                    >
+                      ⏱️ {turnSecondsLeft} s
+                    </span>
+                  )}
+                </div>
+                <p className="font-display text-xl font-extrabold text-white">
+                  Le Maître-Espion prépare son indice sur son téléphone…
                 </p>
-                {turnSecondsLeft !== null && (
-                  <span
-                    className={`px-2 py-0.5 rounded-md font-mono text-xs font-extrabold tabular-nums ${
-                      turnSecondsLeft <= 10
-                        ? 'bg-rose-500/25 text-rose-200'
-                        : 'bg-slate-800 text-amber-300'
-                    }`}
-                  >
-                    ⏱️ {turnSecondsLeft} s
-                  </span>
-                )}
               </div>
-              <p className="font-display text-xl font-extrabold text-white">
-                Le Maître-Espion prépare son indice sur son téléphone…
-              </p>
-            </>
+              {!readOnlyTv && (
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'codenames_end_turn' })}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white cursor-pointer whitespace-nowrap"
+                >
+                  Passer le tour
+                </button>
+              )}
+            </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-left">
@@ -678,13 +709,15 @@ function CodenamesHostArena({
                   <span className="font-mono text-amber-300">{cn.clueCount}</span>
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onSend({ type: 'codenames_end_turn' })}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white cursor-pointer whitespace-nowrap"
-              >
-                Fin du tour
-              </button>
+              {!readOnlyTv && (
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'codenames_end_turn' })}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white cursor-pointer whitespace-nowrap"
+                >
+                  Fin du tour
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -732,7 +765,7 @@ function CodenamesHostArena({
             })}
           </div>
 
-          {cn.stage === 'PODIUM' && (
+          {!readOnlyTv && cn.stage === 'PODIUM' && (
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
@@ -756,10 +789,33 @@ function CodenamesHostArena({
         {/* Teams & Activity Feed */}
         <div className="lg:col-span-4 space-y-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-            <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
-              <Users className="w-4 h-4 text-sky-400" />
-              <span>Espions &amp; Agents</span>
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
+                <Users className="w-4 h-4 text-sky-400" />
+                <span>Espions &amp; Agents</span>
+              </h3>
+              {!readOnlyTv &&
+                (redPlayers.length === 0 ||
+                  bluePlayers.length === 0 ||
+                  !redPlayers.some((p) => p.partyRole === 'spymaster') ||
+                  !bluePlayers.some((p) => p.partyRole === 'spymaster')) && (
+                  <button
+                    type="button"
+                    onClick={() => onSend({ type: 'codenames_balance_teams' })}
+                    className="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-[11px] font-extrabold cursor-pointer"
+                  >
+                    🎲 Équilibrer
+                  </button>
+                )}
+            </div>
+            {(redPlayers.length === 0 ||
+              bluePlayers.length === 0 ||
+              !redPlayers.some((p) => p.partyRole === 'spymaster') ||
+              !bluePlayers.some((p) => p.partyRole === 'spymaster')) && (
+              <p className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-semibold text-amber-200">
+                ⚠️ Une équipe manque de joueur ou de Maître-Espion — clique sur Équilibrer.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="space-y-1.5">
                 <p className="font-bold text-rose-300">Rouges</p>
@@ -828,13 +884,17 @@ function LoupGarouHostArena({
   lg,
   serverOffsetMs = 0,
   muted = false,
+  readOnlyTv = false,
   onSend,
 }: {
   lg: LoupGarouPublicState;
   serverOffsetMs?: number;
   muted?: boolean;
+  readOnlyTv?: boolean;
   onSend: (msg: ClientMessage) => void;
 }) {
+  const [lgGuideOpen, setLgGuideOpen] = useState(false);
+  const [lgGuideTab, setLgGuideTab] = useState<LgGuideTab>('walkthrough');
   const alivePlayers = lg.players.filter((p) => p.alive);
   const ackedCount = lg.players.filter((p) => p.roleAcked).length;
   const validatedNightCount = alivePlayers.filter((p) => p.nightActionDone).length;
@@ -873,13 +933,17 @@ function LoupGarouHostArena({
     if (ritual.audioCue === 'bip_close') {
       soundEngine.playNightBipClose();
     } else if (ritual.audioCue === 'bip_wake') {
-      soundEngine.playNightBipWake();
+      if (lg.stage === 'NIGHT_LOUPS') {
+        soundEngine.playNightWolfWake();
+      } else {
+        soundEngine.playNightBipWake();
+      }
     } else if (ritual.audioCue === 'bip_reclose') {
       soundEngine.playNightBipReclose();
     } else if (ritual.audioCue === 'heavy_music') {
       soundEngine.playNightHeavyCueMusic();
     }
-  }, [ritual?.cueSeq, ritual?.audioCue, muted, ritual]);
+  }, [ritual?.cueSeq, ritual?.audioCue, lg.stage, muted, ritual]);
 
   // Subtle tick in the last 3 seconds of countdown beats
   useEffect(() => {
@@ -956,9 +1020,33 @@ function LoupGarouHostArena({
             </span>
           )}
         </div>
-        <span className="font-mono text-sm font-bold text-rose-300 tabular-nums">
-          {alivePlayers.length} / {lg.players.length} en vie
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setLgGuideTab('walkthrough');
+              setLgGuideOpen(true);
+            }}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-xs font-extrabold text-rose-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5 text-rose-300" />
+            <span>Partie explicative</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLgGuideTab('roles');
+              setLgGuideOpen(true);
+            }}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+            <span>Expliquer les rôles</span>
+          </button>
+          <span className="font-mono text-sm font-bold text-rose-300 tabular-nums pl-1">
+            {alivePlayers.length} / {lg.players.length} en vie
+          </span>
+        </div>
       </div>
 
       {/* ROLE_REVEAL */}
@@ -996,16 +1084,21 @@ function LoupGarouHostArena({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSend({ type: 'lg_start_night' })}
-            className="min-h-[52px] px-7 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Moon className="w-5 h-5" />
-            <span>
-              Faire tomber la nuit ({ackedCount}/{lg.players.length} prêts)
-            </span>
-          </button>
+          {!readOnlyTv && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlock();
+                onSend({ type: 'lg_start_night' });
+              }}
+              className="min-h-[52px] px-7 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Moon className="w-5 h-5" />
+              <span>
+                Faire tomber la nuit ({ackedCount}/{lg.players.length} prêts)
+              </span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1025,6 +1118,17 @@ function LoupGarouHostArena({
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>Rituel sonore Oufti activé · Montez le son !</span>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playNightWolfWake();
+                  }}
+                  className="px-3 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/45 text-xs font-bold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Tester cri du loup 🐺🦆</span>
+                </button>
                 {ritualSecLeft !== null && (
                   <span className="px-3 py-1 rounded-xl bg-amber-400/20 border border-amber-400/60 font-mono text-sm font-black text-amber-200 tabular-nums">
                     ⏳ {ritualSecLeft} s
@@ -1047,6 +1151,18 @@ function LoupGarouHostArena({
                 </div>
               )}
 
+              {(ritual.beat === 'PREP_CLOSE' || ritual.beat === 'INTERMISSION_REOPEN') && (
+                <div className="max-w-2xl mx-auto px-4 py-2.5 rounded-2xl bg-amber-400/15 border border-amber-400/50 text-amber-100 text-sm sm:text-base font-extrabold">
+                  {ritual.beat === 'PREP_CLOSE'
+                    ? `👀 Lisez avant le 1er Bip · Rôle appelé au 2e Bip : ${
+                        nightInstructions[ritual.pendingTargetStage]?.emoji ?? '🌙'
+                      } ${nightInstructions[ritual.pendingTargetStage]?.title ?? ''}`
+                    : `👀 3e Bip ! Rouvrez les yeux · Prochain rôle au 2e Bip : ${
+                        nightInstructions[ritual.pendingTargetStage]?.emoji ?? '🌙'
+                      } ${nightInstructions[ritual.pendingTargetStage]?.title ?? ''}`}
+                </div>
+              )}
+
               <div className="space-y-2.5 max-w-2xl mx-auto">
                 <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white">
                   {ritual.announcementTitle}
@@ -1059,26 +1175,36 @@ function LoupGarouHostArena({
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 {ritual.beat === 'ROLE_ACTIVE' && (
-                  <span className="px-4 py-2 rounded-xl bg-indigo-950/60 border border-indigo-400/40 font-mono text-sm font-bold text-indigo-200 tabular-nums">
-                    {validatedNightCount} / {alivePlayers.length} validations
+                  <span className="px-4 py-2 rounded-xl bg-indigo-950/60 border border-indigo-400/40 text-xs sm:text-sm font-bold text-indigo-200">
+                    📱 Validation sur le téléphone du rôle appelé…
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onSend({ type: 'lg_ritual_advance' })}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <span>Passer / Bip suivant</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSend({ type: 'lg_force_next_night' })}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <span>Sauter au rôle suivant</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                {!readOnlyTv && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.unlock();
+                        onSend({ type: 'lg_ritual_advance' });
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Passer / Bip suivant</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.unlock();
+                        onSend({ type: 'lg_force_next_night' });
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Sauter au rôle suivant</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
               </div>
             </>
           ) : (
@@ -1101,14 +1227,16 @@ function LoupGarouHostArena({
                 <span className="px-4 py-2 rounded-xl bg-indigo-950/60 border border-indigo-400/40 font-mono text-sm font-bold text-indigo-200 tabular-nums">
                   {validatedNightCount} / {alivePlayers.length} validations enregistrées
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onSend({ type: 'lg_force_next_night' })}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <span>Passer à la phase suivante</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                {!readOnlyTv && (
+                  <button
+                    type="button"
+                    onClick={() => onSend({ type: 'lg_force_next_night' })}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>Passer à la phase suivante</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -1154,14 +1282,16 @@ function LoupGarouHostArena({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSend({ type: 'lg_advance_dawn' })}
-            className="min-h-[52px] px-7 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Sun className="w-5 h-5" />
-            <span>Ouvrir le vote du village</span>
-          </button>
+          {!readOnlyTv && (
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'lg_advance_dawn' })}
+              className="min-h-[52px] px-7 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Sun className="w-5 h-5" />
+              <span>Ouvrir le vote du village</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1218,14 +1348,16 @@ function LoupGarouHostArena({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => onSend({ type: 'lg_resolve_day_vote' })}
-                className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Scale className="w-4 h-4" />
-                <span>Clôturer &amp; dépouiller ({votedCount}/{alivePlayers.length})</span>
-              </button>
+              {!readOnlyTv && (
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'lg_resolve_day_vote' })}
+                  className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Scale className="w-4 h-4" />
+                  <span>Clôturer &amp; dépouiller ({votedCount}/{alivePlayers.length})</span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1312,50 +1444,52 @@ function LoupGarouHostArena({
                 </h2>
               </div>
 
-              <div className="flex flex-wrap gap-2.5 shrink-0">
-                {canRunoff ? (
-                  <>
+              {!readOnlyTv && (
+                <div className="flex flex-wrap gap-2.5 shrink-0">
+                  {canRunoff ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({ type: 'lg_continue_after_vote', action: 'runoff' })
+                        }
+                        className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <Scale className="w-4 h-4" />
+                        <span>Lancer le 2e tour (ballottage)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({ type: 'lg_continue_after_vote', action: 'spare' })
+                        }
+                        className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <Moon className="w-4 h-4" />
+                        <span>Épargner &amp; passer à la nuit</span>
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
                       onClick={() =>
-                        onSend({ type: 'lg_continue_after_vote', action: 'runoff' })
+                        onSend({
+                          type: 'lg_continue_after_vote',
+                          action: summary?.outcome === 'eliminated' ? undefined : 'night',
+                        })
                       }
-                      className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                      className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
                     >
-                      <Scale className="w-4 h-4" />
-                      <span>Lancer le 2e tour (ballottage)</span>
+                      <span>
+                        {summary?.outcome === 'eliminated'
+                          ? '🔥 Appliquer la sentence & continuer'
+                          : '🌙 Passer à la nuit suivante'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSend({ type: 'lg_continue_after_vote', action: 'spare' })
-                      }
-                      className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
-                    >
-                      <Moon className="w-4 h-4" />
-                      <span>Épargner &amp; passer à la nuit</span>
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSend({
-                        type: 'lg_continue_after_vote',
-                        action: summary?.outcome === 'eliminated' ? undefined : 'night',
-                      })
-                    }
-                    className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <span>
-                      {summary?.outcome === 'eliminated'
-                        ? '🔥 Appliquer la sentence & continuer'
-                        : '🌙 Passer à la nuit suivante'}
-                    </span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {sortedTallies.length > 0 && (
@@ -1475,23 +1609,25 @@ function LoupGarouHostArena({
             })}
           </div>
 
-          <div className="flex flex-wrap justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'start_game' })}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Rejouer Barakiville</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'restart_game' })}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
-            >
-              Changer de jeu au salon
-            </button>
-          </div>
+          {!readOnlyTv && (
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'start_game' })}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Rejouer Barakiville</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'restart_game' })}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
+              >
+                Changer de jeu au salon
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1516,6 +1652,12 @@ function LoupGarouHostArena({
           </div>
         </div>
       )}
+
+      <LoupGarouGuideModal
+        open={lgGuideOpen}
+        onClose={() => setLgGuideOpen(false)}
+        initialTab={lgGuideTab}
+      />
     </div>
   );
 }
@@ -1523,10 +1665,12 @@ function LoupGarouHostArena({
 function QuiSuisJeHostArena({
   qs,
   serverOffsetMs = 0,
+  readOnlyTv = false,
   onSend,
 }: {
   qs: QuiSuisJePublicState;
   serverOffsetMs?: number;
+  readOnlyTv?: boolean;
   onSend: (msg: ClientMessage) => void;
 }) {
   const orderedPlayers = qs.turnOrder
@@ -1585,7 +1729,7 @@ function QuiSuisJeHostArena({
           <span className="font-mono text-sm font-bold text-violet-300 tabular-nums">
             Objectif : {qs.targetScore} pts
           </span>
-          {qs.stage === 'PLAYING' && (
+          {!readOnlyTv && qs.stage === 'PLAYING' && (
             <button
               type="button"
               onClick={() => onSend({ type: 'qs_finish_game' })}
@@ -1631,14 +1775,16 @@ function QuiSuisJeHostArena({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'qs_next_turn' })}
-              className="min-h-[52px] px-6 py-3 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-display text-base font-extrabold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span>Tour suivant</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
+            {!readOnlyTv && (
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'qs_next_turn' })}
+                className="min-h-[52px] px-6 py-3 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-display text-base font-extrabold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Tour suivant</span>
+                <ArrowRight className="w-5 h-5" />
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -1682,35 +1828,37 @@ function QuiSuisJeHostArena({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onSend({ type: 'qs_set_turn', playerId: p.id })}
-                      disabled={isTurn}
-                      className="min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-[11px] font-bold text-slate-200 inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Mic className="w-3.5 h-3.5 text-violet-300 shrink-0" />
-                      <span className="truncate">Tour</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSend({ type: 'qs_mark_found', playerId: p.id })}
-                      className="min-h-[40px] px-2.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">+1 Trouvé</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSend({ type: 'qs_reroll_character', playerId: p.id })
-                      }
-                      className="min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      <span className="truncate">Changer</span>
-                    </button>
-                  </div>
+                  {!readOnlyTv && (
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSend({ type: 'qs_set_turn', playerId: p.id })}
+                        disabled={isTurn}
+                        className="min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-[11px] font-bold text-slate-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Mic className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+                        <span className="truncate">Tour</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSend({ type: 'qs_mark_found', playerId: p.id })}
+                        className="min-h-[40px] px-2.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">+1 Trouvé</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({ type: 'qs_reroll_character', playerId: p.id })
+                        }
+                        className="min-h-[40px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span className="truncate">Changer</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -1826,23 +1974,25 @@ function QuiSuisJeHostArena({
             })}
           </div>
 
-          <div className="flex flex-wrap justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'start_game' })}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Rejouer Qui Suis-Je ?</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'restart_game' })}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
-            >
-              Changer de jeu au salon
-            </button>
-          </div>
+          {!readOnlyTv && (
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'start_game' })}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Rejouer Qui Suis-Je ?</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'restart_game' })}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
+              >
+                Changer de jeu au salon
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -1852,10 +2002,12 @@ function QuiSuisJeHostArena({
 function ImposteurHostArena({
   imp,
   serverOffsetMs = 0,
+  readOnlyTv = false,
   onSend,
 }: {
   imp: ImposteurPublicState;
   serverOffsetMs?: number;
+  readOnlyTv?: boolean;
   onSend: (msg: ClientMessage) => void;
 }) {
   const [hostGuess, setHostGuess] = useState('');
@@ -1945,16 +2097,18 @@ function ImposteurHostArena({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSend({ type: 'imp_start_clues' })}
-            className="min-h-[52px] px-7 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
-          >
-            <ArrowRight className="w-5 h-5" />
-            <span>
-              Lancer le tour d’indices ({ackedCount}/{alivePlayers.length} prêts)
-            </span>
-          </button>
+          {!readOnlyTv && (
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'imp_start_clues' })}
+              className="min-h-[52px] px-7 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <ArrowRight className="w-5 h-5" />
+              <span>
+                Lancer le tour d’indices ({ackedCount}/{alivePlayers.length} prêts)
+              </span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1988,33 +2142,35 @@ function ImposteurHostArena({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2.5 shrink-0">
-              {activeCluePlayer && (
+            {!readOnlyTv && (
+              <div className="flex flex-wrap gap-2.5 shrink-0">
+                {activeCluePlayer && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSend({
+                        type: 'imp_submit_clue',
+                        clue:
+                          imp.clueMode === 'oral'
+                            ? '🗣️ Indice donné à l’oral'
+                            : '🗣️ Indice validé à la table',
+                      })
+                    }
+                    className="min-h-[48px] px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Valider / Joueur suivant</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() =>
-                    onSend({
-                      type: 'imp_submit_clue',
-                      clue:
-                        imp.clueMode === 'oral'
-                          ? '🗣️ Indice donné à l’oral'
-                          : '🗣️ Indice validé à la table',
-                    })
-                  }
-                  className="min-h-[48px] px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                  onClick={() => onSend({ type: 'imp_open_vote' })}
+                  className="min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white cursor-pointer"
                 >
-                  <Check className="w-4 h-4" />
-                  <span>Valider / Joueur suivant</span>
+                  Ouvrir le vote maintenant
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onSend({ type: 'imp_open_vote' })}
-                className="min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white cursor-pointer"
-              >
-                Ouvrir le vote maintenant
-              </button>
-            </div>
+              </div>
+            )}
           </div>
 
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
@@ -2081,14 +2237,16 @@ function ImposteurHostArena({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => onSend({ type: 'imp_resolve_vote' })}
-                className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Scale className="w-4 h-4" />
-                <span>Clôturer &amp; dépouiller ({votedCount}/{alivePlayers.length})</span>
-              </button>
+              {!readOnlyTv && (
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'imp_resolve_vote' })}
+                  className="min-h-[50px] px-6 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Scale className="w-4 h-4" />
+                  <span>Clôturer &amp; dépouiller ({votedCount}/{alivePlayers.length})</span>
+                </button>
+              )}
             </div>
 
             {imp.clues.length > 0 && (
@@ -2160,44 +2318,46 @@ function ImposteurHostArena({
                 </h2>
               </div>
 
-              <div className="flex flex-wrap gap-2.5 shrink-0">
-                {canRunoff ? (
-                  <>
+              {!readOnlyTv && (
+                <div className="flex flex-wrap gap-2.5 shrink-0">
+                  {canRunoff ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({ type: 'imp_continue_after_vote', action: 'runoff' })
+                        }
+                        className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <Scale className="w-4 h-4" />
+                        <span>2e tour (ballottage)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSend({ type: 'imp_continue_after_vote', action: 'next_clues' })
+                        }
+                        className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm cursor-pointer"
+                      >
+                        Épargner &amp; tour d’indices suivant
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() =>
-                        onSend({ type: 'imp_continue_after_vote', action: 'runoff' })
-                      }
-                      className="min-h-[48px] px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold text-sm inline-flex items-center gap-2 cursor-pointer"
+                      onClick={() => onSend({ type: 'imp_continue_after_vote' })}
+                      className="min-h-[50px] px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
                     >
-                      <Scale className="w-4 h-4" />
-                      <span>2e tour (ballottage)</span>
+                      <span>
+                        {summary?.outcome === 'eliminated'
+                          ? '🔥 Appliquer l’élimination & continuer'
+                          : 'Tour d’indices suivant'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSend({ type: 'imp_continue_after_vote', action: 'next_clues' })
-                      }
-                      className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm cursor-pointer"
-                    >
-                      Épargner &amp; tour d’indices suivant
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onSend({ type: 'imp_continue_after_vote' })}
-                    className="min-h-[50px] px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <span>
-                      {summary?.outcome === 'eliminated'
-                        ? '🔥 Appliquer l’élimination & continuer'
-                        : 'Tour d’indices suivant'}
-                    </span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {sortedTallies.length > 0 && (
@@ -2247,32 +2407,34 @@ function ImposteurHostArena({
               ? `${pendingMrWhite.name} vient d’être démasqué(e) comme Mr. White ! S’il/elle trouve le mot exact du village sur son téléphone, il/elle vole la victoire (+4 pts) !`
               : 'Mr. White tente de deviner le mot du village…'}
           </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const g = hostGuess.trim();
-              if (!g) return;
-              onSend({ type: 'imp_mr_white_guess', guess: g });
-              setHostGuess('');
-            }}
-            className="max-w-md mx-auto flex gap-2 pt-2"
-          >
-            <input
-              type="text"
-              maxLength={50}
-              value={hostGuess}
-              onChange={(e) => setHostGuess(e.target.value)}
-              placeholder="Saisie secours animateur (si besoin)…"
-              className="flex-1 h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!hostGuess.trim()}
-              className="px-4 h-11 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
+          {!readOnlyTv && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const g = hostGuess.trim();
+                if (!g) return;
+                onSend({ type: 'imp_mr_white_guess', guess: g });
+                setHostGuess('');
+              }}
+              className="max-w-md mx-auto flex gap-2 pt-2"
             >
-              Valider
-            </button>
-          </form>
+              <input
+                type="text"
+                maxLength={50}
+                value={hostGuess}
+                onChange={(e) => setHostGuess(e.target.value)}
+                placeholder="Saisie secours animateur (si besoin)…"
+                className="flex-1 h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!hostGuess.trim()}
+                className="px-4 h-11 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Valider
+              </button>
+            </form>
+          )}
         </div>
       )}
 
@@ -2349,35 +2511,37 @@ function ImposteurHostArena({
             })}
           </div>
 
-          <div className="flex flex-wrap justify-center gap-3 pt-2">
-            {imp.matchRound < imp.roundsToWin && (
+          {!readOnlyTv && (
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              {imp.matchRound < imp.roundsToWin && (
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'imp_next_match_round' })}
+                  className="min-h-[48px] px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                  <span>
+                    Manche suivante ({imp.matchRound + 1}/{imp.roundsToWin})
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => onSend({ type: 'imp_next_match_round' })}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                onClick={() => onSend({ type: 'start_game' })}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
               >
-                <ArrowRight className="w-4 h-4" />
-                <span>
-                  Manche suivante ({imp.matchRound + 1}/{imp.roundsToWin})
-                </span>
+                <RotateCcw className="w-4 h-4" />
+                <span>Rejouer L’Imposteur</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'start_game' })}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display font-extrabold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Rejouer L’Imposteur</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSend({ type: 'restart_game' })}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
-            >
-              Changer de jeu au salon
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'restart_game' })}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
+              >
+                Changer de jeu au salon
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -2388,6 +2552,7 @@ export function PartyHostStage({
   roomState,
   serverOffsetMs = 0,
   muted = false,
+  readOnlyTv = false,
   onSend,
 }: PartyHostStageProps) {
   const party = roomState.partyState;
@@ -2406,6 +2571,7 @@ export function PartyHostStage({
         roomState={roomState}
         m={party.mouton}
         serverOffsetMs={serverOffsetMs}
+        readOnlyTv={readOnlyTv}
         onSend={onSend}
       />
     );
@@ -2416,6 +2582,7 @@ export function PartyHostStage({
         roomState={roomState}
         cn={party.codenames}
         serverOffsetMs={serverOffsetMs}
+        readOnlyTv={readOnlyTv}
         onSend={onSend}
       />
     );
@@ -2425,6 +2592,7 @@ export function PartyHostStage({
       <QuiSuisJeHostArena
         qs={party.quiSuisJe}
         serverOffsetMs={serverOffsetMs}
+        readOnlyTv={readOnlyTv}
         onSend={onSend}
       />
     );
@@ -2434,6 +2602,7 @@ export function PartyHostStage({
       <ImposteurHostArena
         imp={party.imposteur}
         serverOffsetMs={serverOffsetMs}
+        readOnlyTv={readOnlyTv}
         onSend={onSend}
       />
     );
@@ -2443,6 +2612,7 @@ export function PartyHostStage({
       lg={party.loupGarou}
       serverOffsetMs={serverOffsetMs}
       muted={muted}
+      readOnlyTv={readOnlyTv}
       onSend={onSend}
     />
   );

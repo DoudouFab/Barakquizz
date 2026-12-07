@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Shuffle,
   Trash2,
+  Tv,
   Users,
   Volume2,
   VolumeX,
@@ -22,11 +23,13 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  getImposteurBalanceLimits,
   IMPOSTEUR_THEMES,
   MOUTON_THEME_GROUPS,
   normalizePartyConfig,
   QS_CATEGORY_GROUPS,
 } from '../../shared/partyData';
+import { soundEngine } from '../lib/sound';
 import {
   CATEGORIES_META,
   TEAMS_META,
@@ -35,6 +38,7 @@ import {
   type ClientMessage,
   type DifficultyFilter,
   type DifficultyLevel,
+  type LoupGarouRoleId,
   type PartyConfig,
   type Player,
   type ReactionEvent,
@@ -89,9 +93,10 @@ function getTeamMeta(player: Player) {
   if (!player.teamId) return null;
   return TEAMS_META.find((t) => t.id === player.teamId) ?? null;
 }
-import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
+import { CastTvModal } from './CastTvModal';
 import { GameTabsBar } from './GameTabsBar';
+import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { ModeRulesModal } from './ModeRulesModal';
 import { PartyHostStage } from './PartyHostStage';
 import { PlayerAvatar } from './PlayerAvatar';
@@ -133,6 +138,16 @@ export function HostView({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogSummary | null>(null);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
+  const [castModalOpen, setCastModalOpen] = useState(false);
+  const [lgGuideOpen, setLgGuideOpen] = useState(false);
+  const [lgGuideTab, setLgGuideTab] = useState<LgGuideTab>('walkthrough');
+  const [lgGuideRole, setLgGuideRole] = useState<LoupGarouRoleId>('loup');
+
+  const openLgGuide = (tab: LgGuideTab = 'walkthrough', role: LoupGarouRoleId = 'loup') => {
+    setLgGuideTab(tab);
+    setLgGuideRole(role);
+    setLgGuideOpen(true);
+  };
 
   const lastTickSecRef = useRef<number | null>(null);
   const lastPhaseRef = useRef<string>(roomState.phase);
@@ -364,6 +379,7 @@ export function HostView({
   };
 
   const handleStartGame = () => {
+    soundEngine.unlock();
     document.documentElement.requestFullscreen?.().catch(() => {});
     onSend({ type: 'start_game' });
   };
@@ -472,6 +488,16 @@ export function HostView({
                 <span>Jeux</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setCastModalOpen(true)}
+              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-xs font-bold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+              title="Projeter l’écran principal sur une TV (Cast / Miracast / lien TV)"
+            >
+              <Tv className="w-4 h-4 text-amber-400" />
+              <span className="hidden sm:inline">Projeter TV</span>
+            </button>
 
             <button
               type="button"
@@ -1377,6 +1403,13 @@ export function HostView({
           onClose={() => setRulesModalOpen(false)}
           initialGame={activeGame}
         />
+
+        <CastTvModal
+          open={castModalOpen}
+          onClose={() => setCastModalOpen(false)}
+          roomCode={roomState.roomCode}
+          cloudMode={cloudMode}
+        />
       </div>
     );
   }
@@ -1425,6 +1458,15 @@ export function HostView({
                 Accueil
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setCastModalOpen(true)}
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-xs sm:text-sm font-bold text-amber-200 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Projeter l’écran principal sur une TV (Cast / Miracast / lien TV)"
+            >
+              <Tv className="w-4 h-4 text-amber-400" />
+              <span className="hidden sm:inline">Projeter TV</span>
+            </button>
             <button
               type="button"
               onClick={() => setRulesModalOpen(true)}
@@ -1983,14 +2025,32 @@ export function HostView({
                       🐺 Les Loups-Garous de Barakiville
                     </h2>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setRulesModalOpen(true)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-rose-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    <HelpCircle className="w-3.5 h-3.5" />
-                    <span>Règles</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openLgGuide('walkthrough')}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-xs font-extrabold text-rose-100 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 text-rose-300" />
+                      <span>Partie explicative</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openLgGuide('roles', 'loup')}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>10 rôles</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRulesModalOpen(true)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                      <span>Règles</span>
+                    </button>
+                  </div>
                 </div>
 
                 <p className="text-sm text-slate-300">
@@ -1998,10 +2058,28 @@ export function HostView({
                 </p>
 
                 {/* 8 Toggleable Oufti Special Roles */}
-                <div>
-                  <span className="block text-xs font-medium text-slate-400 mb-2">
-                    Rôles spéciaux actifs (en plus des Baraki-Garous &amp; Piliers de Comptoir)
-                  </span>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-400">
+                      Rôles spéciaux actifs (touche « ? » sur un rôle pour l’expliquer)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openLgGuide('roles', 'loup')}
+                        className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-rose-200 cursor-pointer"
+                      >
+                        🐺 Baraki-Garou ?
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openLgGuide('roles', 'villageois')}
+                        className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-200 cursor-pointer"
+                      >
+                        🍺 Villageois ?
+                      </button>
+                    </div>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {(
                       [
@@ -2017,19 +2095,32 @@ export function HostView({
                     ).map((item) => {
                       const enabled = Boolean(partyCfg.lgRoles[item.key]);
                       return (
-                        <button
+                        <div
                           key={item.key}
-                          type="button"
-                          onClick={() => updateLgRoles({ [item.key]: !enabled })}
-                          className={`min-h-[42px] px-3 py-2 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${
+                          className={`min-h-[42px] rounded-xl border flex items-stretch overflow-hidden ${
                             enabled
                               ? 'bg-rose-500/15 border-rose-400/60 text-white'
                               : 'bg-slate-950 border-slate-800 text-slate-500'
                           }`}
                         >
-                          <span className="truncate">{item.label}</span>
-                          <span>{enabled ? 'Oui' : 'Non'}</span>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => updateLgRoles({ [item.key]: !enabled })}
+                            className="flex-1 px-3 py-2 text-left text-xs font-bold flex items-center justify-between gap-2 min-w-0 cursor-pointer"
+                          >
+                            <span className="truncate">{item.label}</span>
+                            <span className="shrink-0">{enabled ? 'Oui' : 'Non'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openLgGuide('roles', item.key)}
+                            aria-label={`Expliquer le rôle ${item.label}`}
+                            title={`Expliquer ${item.label}`}
+                            className="px-2.5 border-l border-slate-800/80 hover:bg-slate-800/70 text-slate-300 hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <HelpCircle className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -2169,7 +2260,7 @@ export function HostView({
                       </p>
                       <p className="text-[11px] text-slate-400">
                         {partyCfg.lgRitualEnabled
-                          ? 'Bip 1 ferme les yeux → attente → Bip 2 réveille le rôle → Bip 3 & gros bip'
+                          ? 'Énoncé 2e Bip → Bip 1 (fermer) → Bip 2 (validation téléphone) → Bip 3 (rouvrir & lire prochain rôle)'
                           : 'Désactivé : mode discret yeux ouverts (carnet de soupçons pour tous)'}
                       </p>
                     </div>
@@ -2186,6 +2277,28 @@ export function HostView({
 
                   {partyCfg.lgRitualEnabled && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+                      <div>
+                        <span className="block text-[11px] text-slate-400 mb-1">
+                          Lecture avant Bip 1 (1er énoncé)
+                        </span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {[5, 7, 10].map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => updatePartyConfig({ lgCloseCountdownSec: sec })}
+                              className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                                (partyCfg.lgCloseCountdownSec ?? 7) === sec
+                                  ? 'bg-indigo-400 text-slate-950'
+                                  : 'bg-slate-900 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {sec}s
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <div>
                         <span className="block text-[11px] text-slate-400 mb-1">
                           Pause yeux fermés avant Bip 2
@@ -2228,6 +2341,20 @@ export function HostView({
                             </button>
                           ))}
                         </div>
+                      </div>
+
+                      <div className="flex items-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.unlock();
+                            soundEngine.playNightWolfWake();
+                          }}
+                          className="w-full min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/45 text-[11px] font-bold text-amber-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>Tester bip &amp; cri du loup 🐺🦆</span>
+                        </button>
                       </div>
 
                       <button
@@ -2568,7 +2695,7 @@ export function HostView({
                     }
                     className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
                   >
-                    <span className="text-slate-200">❓ Mr. White (dès 4 j.)</span>
+                    <span className="text-slate-200">❓ Mr. White (dès 5 j.)</span>
                     <span className={partyCfg.imposteurMrWhite ? 'text-cyan-300 font-bold' : 'text-slate-500'}>
                       {partyCfg.imposteurMrWhite ? 'Oui' : 'Non'}
                     </span>
@@ -2603,6 +2730,35 @@ export function HostView({
                     </span>
                   </button>
                 </div>
+
+                {(() => {
+                  const previewN = Math.max(3, roomState.players.length);
+                  const preview = getImposteurBalanceLimits(
+                    previewN,
+                    partyCfg.imposteurCount,
+                    partyCfg.imposteurMrWhite
+                  );
+                  return (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-cyan-500/30 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Répartition pour <strong className="text-white">{previewN} j.</strong> :{' '}
+                        <strong className="text-emerald-300">{preview.civilCount} Civils</strong> ·{' '}
+                        <strong className="text-cyan-300">
+                          {preview.impCount} Imposteur{preview.impCount > 1 ? 's' : ''}
+                        </strong>
+                        {preview.mrWhiteCount > 0 ? (
+                          <>
+                            {' '}
+                            · <strong className="text-amber-300">1 Mr. White</strong>
+                          </>
+                        ) : null}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        Min. 2 Civils · Intrus ≤ Civils − 1
+                      </span>
+                    </div>
+                  );
+                })()}
 
                 <button
                   type="button"
@@ -3595,6 +3751,20 @@ export function HostView({
         open={rulesModalOpen}
         onClose={() => setRulesModalOpen(false)}
         initialGame={activeGame}
+      />
+
+      <LoupGarouGuideModal
+        open={lgGuideOpen}
+        onClose={() => setLgGuideOpen(false)}
+        initialTab={lgGuideTab}
+        initialRole={lgGuideRole}
+      />
+
+      <CastTvModal
+        open={castModalOpen}
+        onClose={() => setCastModalOpen(false)}
+        roomCode={roomState.roomCode}
+        cloudMode={cloudMode}
       />
     </div>
   );

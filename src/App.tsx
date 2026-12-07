@@ -3,6 +3,7 @@ import { HostView } from './components/HostView';
 import { LandingScreen } from './components/LandingScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PlayerView } from './components/PlayerView';
+import { TvDisplayView } from './components/TvDisplayView';
 import { soundEngine } from './lib/sound';
 import { useFirestoreGame } from './lib/useFirestoreGame';
 import { useGameSocket } from './lib/useGameSocket';
@@ -21,14 +22,16 @@ export default function App() {
   const [localMode, setLocalMode] = useState(false);
   const [browsingHome, setBrowsingHome] = useState(false);
   const pendingAutoCloudGameRef = useRef<PartyGameId | undefined | null>(null);
+  const autoTvJoinedRef = useRef(false);
 
   const urlParams = useMemo(() => {
     if (typeof window === 'undefined') {
-      return { roomCode: '', forceCloud: false };
+      return { roomCode: '', tvCode: '', forceCloud: false };
     }
     const params = new URLSearchParams(window.location.search);
     return {
       roomCode: (params.get('room') || '').replace(/[^0-9]/g, '').slice(0, 6),
+      tvCode: (params.get('tv') || '').replace(/[^0-9]/g, '').slice(0, 6),
       forceCloud: params.get('mode') === 'cloud',
     };
   }, []);
@@ -93,6 +96,39 @@ export default function App() {
       void fs.createRoom(gameToCreate);
     }
   }, [ws.role, ws.connected, ws.serverUnreachable, preferredTransport, fs]);
+
+  useEffect(() => {
+    if (!urlParams.tvCode || autoTvJoinedRef.current) return;
+    if (fs.role !== 'none' || ws.role !== 'none') {
+      autoTvJoinedRef.current = true;
+      return;
+    }
+
+    if (isCloud) {
+      if (!fs.authReady) return;
+      autoTvJoinedRef.current = true;
+      void fs.watchTv(urlParams.tvCode);
+      return;
+    }
+
+    if (ws.connected) {
+      autoTvJoinedRef.current = true;
+      ws.watchTv(urlParams.tvCode);
+      return;
+    }
+
+    if (ws.serverUnreachable && fs.authReady && preferredTransport === null) {
+      autoTvJoinedRef.current = true;
+      setPreferredTransport('cloud');
+      void fs.watchTv(urlParams.tvCode);
+    }
+  }, [
+    urlParams.tvCode,
+    isCloud,
+    fs,
+    ws,
+    preferredTransport,
+  ]);
 
   useEffect(() => {
     if (role === 'none' && browsingHome) {
@@ -174,6 +210,26 @@ export default function App() {
     );
   }
 
+  if (!browsingHome && role === 'tv' && roomState) {
+    return (
+      <>
+        <TvDisplayView
+          roomState={roomState}
+          serverOffsetMs={serverOffsetMs}
+          reactions={reactions}
+          muted={muted}
+          cloudMode={isCloud}
+          onToggleMute={handleToggleMute}
+          onLeave={() => {
+            setBrowsingHome(false);
+            (isCloud ? fs.leaveTable : ws.leaveTable)();
+          }}
+        />
+        <OfflineIndicator />
+      </>
+    );
+  }
+
   const connectedTable =
     role !== 'none' && roomState
       ? {
@@ -232,6 +288,17 @@ export default function App() {
             void fs.joinRoom(code, name, avatar);
           } else {
             ws.joinRoom(code, name, avatar);
+          }
+        }}
+        onWatchTv={(code) => {
+          setBrowsingHome(false);
+          if (isCloud) {
+            void fs.watchTv(code);
+          } else if (!ws.connected && ws.serverUnreachable) {
+            setPreferredTransport('cloud');
+            void fs.watchTv(code);
+          } else {
+            ws.watchTv(code);
           }
         }}
         onPlayLocal={() => setLocalMode(true)}

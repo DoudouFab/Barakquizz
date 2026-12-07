@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   Clock,
   Eye,
@@ -29,10 +30,12 @@ import type {
   ImposteurPublicState,
   LgWolfSignal,
   LoupGarouPublicState,
+  LoupGarouRoleId,
   MoutonPublicState,
   QuiSuisJePublicState,
   RoomPublicState,
 } from '../../shared/types';
+import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { PlayerAvatar } from './PlayerAvatar';
 
 interface PartyPlayerStageProps {
@@ -267,6 +270,13 @@ function CodenamesPlayerStage({
   const me = roomState.players.find((p) => p.id === playerId);
   const myTeam = me?.partyTeam ?? 'red';
   const isSpymaster = me?.partyRole === 'spymaster';
+  const myTeamHasSpymaster = roomState.players.some(
+    (p) => p.partyTeam === myTeam && p.partyRole === 'spymaster'
+  );
+  const allowZeroClue = roomState.settings.partyConfig?.codenamesAllowZeroClue !== false;
+  const clueCountOptions = allowZeroClue
+    ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    : [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const spyColors = roomState.partyPrivate?.codenamesSpyColors ?? null;
   const isMyTeamsTurn = cn.turnTeam === myTeam;
   const teamAgentsCount = roomState.players.filter(
@@ -353,13 +363,26 @@ function CodenamesPlayerStage({
           }`}
         >
           {cn.stage === 'CLUE' ? (
-            <p className="text-sm font-bold text-white">
-              {isMyTeamsTurn
-                ? isSpymaster
-                  ? 'À toi d’envoyer un indice en 1 mot !'
-                  : 'Ton Maître-Espion réfléchit à un indice…'
-                : `Tour de l’équipe ${cn.turnTeam === 'red' ? 'Rouge' : 'Bleue'} (indice en cours)`}
-            </p>
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-white">
+                {isMyTeamsTurn
+                  ? isSpymaster
+                    ? 'À toi d’envoyer un indice en 1 mot !'
+                    : myTeamHasSpymaster
+                      ? 'Ton Maître-Espion réfléchit à un indice…'
+                      : 'Aucun Maître-Espion dans ton équipe !'
+                  : `Tour de l’équipe ${cn.turnTeam === 'red' ? 'Rouge' : 'Bleue'} (indice en cours)`}
+              </p>
+              {!myTeamHasSpymaster && !isSpymaster && (
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'codenames_toggle_spymaster' })}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
+                >
+                  🕶️ Devenir Maître-Espion de mon équipe
+                </button>
+              )}
+            </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-left">
@@ -408,7 +431,7 @@ function CodenamesPlayerStage({
               aria-label="Nombre de mots liés"
               className="col-span-4 h-12 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold text-center"
             >
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+              {clueCountOptions.map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
@@ -426,7 +449,7 @@ function CodenamesPlayerStage({
       )}
 
       {/* Spymaster Privacy Keycard Toggle */}
-      {isSpymaster && spyColors && spyColors.length === 25 && (
+      {isSpymaster && spyColors && spyColors.length === 25 ? (
         <button
           type="button"
           onClick={() => setShowSpyKey((v) => !v)}
@@ -442,7 +465,12 @@ function CodenamesPlayerStage({
           </span>
           {showSpyKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
-      )}
+      ) : isSpymaster && cn.stage !== 'PODIUM' ? (
+        <div className="px-4 py-2.5 rounded-xl bg-slate-900 border border-amber-400/40 text-xs font-semibold text-amber-200 flex items-center gap-2">
+          <Clock className="w-4 h-4 shrink-0" />
+          <span>Synchronisation de ta clé secrète de Maître-Espion en cours…</span>
+        </div>
+      ) : null}
 
       {/* Interactive 5x5 Word Grid */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4">
@@ -539,6 +567,8 @@ function LoupGarouPlayerStage({
 }) {
   const storageKey = `barakquiz:lgMarks:${roomState.roomCode}`;
   const [revealRole, setRevealRole] = useState(false);
+  const [lgGuideOpen, setLgGuideOpen] = useState(false);
+  const [lgGuideTab, setLgGuideTab] = useState<LgGuideTab>('roles');
   const [wolfPanelOpen, setWolfPanelOpen] = useState(false);
   const [selected1, setSelected1] = useState<string | null>(null);
   const [selected2, setSelected2] = useState<string | null>(null);
@@ -642,7 +672,18 @@ function LoupGarouPlayerStage({
             <p className="font-bold text-sm text-white">
               {roleMeta.emoji} {roleMeta.name} ({roleMeta.classicName})
             </p>
+            <p className="text-[11px] font-semibold text-amber-200/90">
+              {roleMeta.campLabel} · {roleMeta.whenActive}
+            </p>
             <p className="text-slate-200 leading-relaxed">{roleMeta.description}</p>
+            <div className="rounded-lg bg-slate-950/65 border border-white/10 p-2.5 space-y-1">
+              <p className="text-slate-100 leading-relaxed">
+                <strong className="text-emerald-300">Sur ton téléphone :</strong> {roleMeta.phoneAction}
+              </p>
+              <p className="text-slate-300 leading-relaxed">
+                <strong className="text-sky-300">Astuce :</strong> {roleMeta.winTip}
+              </p>
+            </div>
             {myRole === 'ancien' && (
               <p className="font-bold text-orange-200">
                 👴 Protection passive : tu résistes à la 1re attaque nocturne des loups !
@@ -660,7 +701,11 @@ function LoupGarouPlayerStage({
             )}
             {priv?.lgPeekInfo && (
               <p className="font-bold text-violet-200">
-                {myRole === 'petite_fille' ? priv.lgPeekInfo : `🔮 ${priv.lgPeekInfo}`}
+                {myRole === 'petite_fille' ||
+                priv.lgPeekInfo.startsWith('🔮') ||
+                priv.lgPeekInfo.startsWith('🛡️')
+                  ? priv.lgPeekInfo
+                  : `🔮 ${priv.lgPeekInfo}`}
               </p>
             )}
           </div>
@@ -716,16 +761,36 @@ function LoupGarouPlayerStage({
       {/* UNIFIED NIGHT SCREEN (IDENTICAL DARK SLATE/INDIGO SHELL ACROSS ALL ROLES) */}
       {isNightStage && isAlive && (() => {
         if (ritualWaiting && lg.ritual) {
+          const eyesOpenReadBeat =
+            lg.ritual.beat === 'PREP_CLOSE' || lg.ritual.beat === 'INTERMISSION_REOPEN';
           return (
-            <div className="bg-slate-950 border border-indigo-500/40 rounded-2xl p-6 text-center space-y-3">
-              <Moon className="w-10 h-10 text-indigo-300 mx-auto" />
-              <p className="text-xs font-mono font-bold text-indigo-300">
-                Rituel nocturne · Écoute l’écran principal
+            <div
+              className={`rounded-2xl p-6 text-center space-y-3 border ${
+                eyesOpenReadBeat
+                  ? 'bg-slate-900 border-amber-400/60'
+                  : 'bg-slate-950 border-indigo-500/40'
+              }`}
+            >
+              {eyesOpenReadBeat ? (
+                <Eye className="w-10 h-10 text-amber-300 mx-auto" />
+              ) : (
+                <Moon className="w-10 h-10 text-indigo-300 mx-auto" />
+              )}
+              <p
+                className={`text-xs font-mono font-bold ${
+                  eyesOpenReadBeat ? 'text-amber-300' : 'text-indigo-300'
+                }`}
+              >
+                {eyesOpenReadBeat
+                  ? '👀 Yeux ouverts · Lis le rôle qui agira au 2e Bip'
+                  : '🙈 Rituel nocturne · Écoute l’écran principal'}
               </p>
               <h2 className="font-display text-xl font-extrabold text-white">
-                Garde les yeux fermés jusqu’au bip !
+                {eyesOpenReadBeat
+                  ? lg.ritual.announcementTitle
+                  : 'Garde les yeux fermés jusqu’au bip !'}
               </h2>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-slate-200 leading-relaxed">
                 {lg.ritual.announcementBody}
               </p>
               <p className="text-[11px] italic text-amber-200/80">
@@ -952,7 +1017,13 @@ function LoupGarouPlayerStage({
                   Valider les 2 Amoureux
                 </button>
               </>
-            ) : lg.stage === 'NIGHT_SALVATEUR' ? (
+            ) : lg.stage === 'NIGHT_SALVATEUR' ? (() => {
+              const blockedPrefix = '🛡️ Dernier protégé (bloqué cette nuit) : ';
+              const blockedTargetName =
+                priv?.lgPeekInfo?.startsWith(blockedPrefix)
+                  ? priv.lgPeekInfo.slice(blockedPrefix.length).trim()
+                  : null;
+              return (
               <>
                 <div className="space-y-1">
                   <p className="text-xs font-mono font-bold text-indigo-300">
@@ -964,26 +1035,37 @@ function LoupGarouPlayerStage({
                   <p className="text-xs text-slate-300">
                     Choisis un joueur à protéger des loups cette nuit (jamais le même 2 nuits de suite).
                   </p>
+                  {blockedTargetName && (
+                    <p className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-bold text-amber-200">
+                      ⚠️ Bloqué cette nuit (déjà protégé la nuit dernière) : {blockedTargetName}
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  {alivePlayers.map((p) => (
+                  {alivePlayers.map((p) => {
+                    const isBlocked = Boolean(blockedTargetName && p.name === blockedTargetName);
+                    return (
                     <button
                       key={p.id}
                       type="button"
+                      disabled={isBlocked}
                       onClick={() => setSelected1(p.id)}
-                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${
-                        selected1 === p.id
-                          ? 'bg-indigo-500/25 border-indigo-400 text-white'
-                          : 'bg-slate-950 border-slate-800 text-slate-300'
+                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                        isBlocked
+                          ? 'bg-slate-950/40 border-slate-800/60 text-slate-500 cursor-not-allowed line-through'
+                          : selected1 === p.id
+                            ? 'bg-indigo-500/25 border-indigo-400 text-white cursor-pointer'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 cursor-pointer'
                       }`}
                     >
                       <PlayerAvatar avatar={p.avatar} alt={p.name} size="xs" />
                       <span className="truncate">
-                        {p.name} {p.id === playerId ? '(toi)' : ''}
+                        {p.name} {p.id === playerId ? '(toi)' : ''} {isBlocked ? '· bloqué' : ''}
                       </span>
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <button
@@ -997,7 +1079,31 @@ function LoupGarouPlayerStage({
                   Protéger ce joueur 🛡️
                 </button>
               </>
-            ) : lg.stage === 'NIGHT_VOYANTE' ? (
+              );
+            })() : lg.stage === 'NIGHT_VOYANTE' ? (() => {
+              const revealedVision = priv?.lgPeekInfo?.startsWith('🔮') ? priv.lgPeekInfo : null;
+              return revealedVision ? (
+                <div className="space-y-4 text-center py-2">
+                  <p className="text-xs font-mono font-bold text-violet-300">
+                    🔮 Révélation de Madame Irma
+                  </p>
+                  <div className="p-4 rounded-2xl bg-violet-950/60 border border-violet-400/60 text-white font-display text-lg font-extrabold">
+                    {revealedVision}
+                  </div>
+                  <p className="text-xs text-slate-300">
+                    Mémorise cette information puis confirme pour passer au rôle suivant.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSend({ type: 'lg_night_action', targetId: 'confirm_peek' })
+                    }
+                    className="w-full min-h-[48px] rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-display font-extrabold text-sm cursor-pointer"
+                  >
+                    ✅ J’ai vu — Refermer les yeux
+                  </button>
+                </div>
+              ) : (
               <>
                 <div className="space-y-1">
                   <p className="text-xs font-mono font-bold text-indigo-300">
@@ -1033,14 +1139,20 @@ function LoupGarouPlayerStage({
                   type="button"
                   disabled={!selected1}
                   onClick={() =>
-                    selected1 && onSend({ type: 'lg_night_action', targetId: selected1 })
+                    selected1 &&
+                    onSend({
+                      type: 'lg_night_action',
+                      targetId: selected1,
+                      target2Id: 'peek',
+                    })
                   }
                   className="w-full min-h-[48px] rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:bg-slate-800 disabled:text-slate-500 text-white font-display font-extrabold text-sm cursor-pointer"
                 >
-                  Révéler son vrai rôle
+                  🔮 Révéler son vrai rôle
                 </button>
               </>
-            ) : lg.stage === 'NIGHT_LOUPS' ? (() => {
+              );
+            })() : lg.stage === 'NIGHT_LOUPS' ? (() => {
               const proposals = priv?.lgWolfProposals ?? [];
               const consensus = priv?.lgWolfConsensus ?? null;
               const quickWhisperPresets = ['Discret', 'Trop grillé', 'Voyante ?', 'On change'];
@@ -1378,16 +1490,25 @@ function LoupGarouPlayerStage({
                   ))}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={!selected1}
-                  onClick={() =>
-                    selected1 && onSend({ type: 'lg_night_action', targetId: selected1 })
-                  }
-                  className="w-full min-h-[48px] rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:bg-slate-800 disabled:text-slate-500 text-white font-display font-extrabold text-sm cursor-pointer"
-                >
-                  Coller +2 voix de suspicion 🐦‍⬛
-                </button>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    disabled={!selected1}
+                    onClick={() =>
+                      selected1 && onSend({ type: 'lg_night_action', targetId: selected1 })
+                    }
+                    className="flex-1 min-h-[48px] rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:bg-slate-800 disabled:text-slate-500 text-white font-display font-extrabold text-sm cursor-pointer"
+                  >
+                    Coller +2 voix de suspicion 🐦‍⬛
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSend({ type: 'lg_night_action', targetId: 'skip' })}
+                    className="min-h-[48px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs cursor-pointer"
+                  >
+                    Ne marquer personne
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -1686,6 +1807,40 @@ function LoupGarouPlayerStage({
           </div>
         </div>
       )}
+
+      {(!isNightStage || !ritualWaiting || lg.ritual?.beat === 'PREP_CLOSE' || lg.ritual?.beat === 'INTERMISSION_REOPEN') && (
+        <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setLgGuideTab('roles');
+              setLgGuideOpen(true);
+            }}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+            <span>Expliquer les 10 rôles</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLgGuideTab('walkthrough');
+              setLgGuideOpen(true);
+            }}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-rose-300" />
+            <span>Partie explicative</span>
+          </button>
+        </div>
+      )}
+
+      <LoupGarouGuideModal
+        open={lgGuideOpen}
+        onClose={() => setLgGuideOpen(false)}
+        initialTab={lgGuideTab}
+        initialRole={(myRole ?? 'loup') as LoupGarouRoleId}
+      />
     </div>
   );
 }

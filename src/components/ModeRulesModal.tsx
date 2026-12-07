@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, CheckCircle2, Eye, HelpCircle, Sparkles, Trophy, Users, X } from 'lucide-react';
+import { BookOpen, CheckCircle2, Eye, HelpCircle, Play, Sparkles, Trophy, Users, X } from 'lucide-react';
 import { LOUP_GAROU_ROLES_META, PARTY_GAMES_META } from '../../shared/partyData';
 import type { LoupGarouRoleId, PartyGameId } from '../../shared/types';
+import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 
 interface ModeRulesModalProps {
   open: boolean;
@@ -28,10 +29,15 @@ export function ModeRulesModal({
   initialGame = 'quiz',
 }: ModeRulesModalProps) {
   const [activeTab, setActiveTab] = useState<PartyGameId>(initialGame);
+  const [lgGuideOpen, setLgGuideOpen] = useState(false);
+  const [lgGuideTab, setLgGuideTab] = useState<LgGuideTab>('walkthrough');
+  const [lgGuideRole, setLgGuideRole] = useState<LoupGarouRoleId>('loup');
 
   useEffect(() => {
     if (open) {
       setActiveTab(initialGame);
+    } else {
+      setLgGuideOpen(false);
     }
   }, [open, initialGame]);
 
@@ -234,13 +240,39 @@ export function ModeRulesModal({
             </section>
 
             {activeTab === 'loup_garou' && (
-              <section className="bg-indigo-950/40 border border-indigo-400/50 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center gap-2 text-indigo-300 font-display text-base font-bold">
-                  <Eye className="w-4 h-4 shrink-0" />
-                  <span>Rituel Bips &amp; Yeux Fermés + Voile anti-curieux &amp; Concertation secrète</span>
+              <section className="bg-indigo-950/40 border border-indigo-400/50 rounded-2xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-indigo-300 font-display text-base font-bold">
+                    <Eye className="w-4 h-4 shrink-0" />
+                    <span>Rituel Bips &amp; Yeux Fermés + Voile anti-curieux</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLgGuideTab('walkthrough');
+                        setLgGuideOpen(true);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Voir une partie explicative</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLgGuideTab('roles');
+                        setLgGuideRole('loup');
+                        setLgGuideOpen(true);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      Guide détaillé des rôles
+                    </button>
+                  </div>
                 </div>
                 <p className="text-xs sm:text-sm text-indigo-100">
-                  Par défaut, l’écran central orchestre toute la nuit : compte à rebours (« À 0, tout le monde ferme les yeux »), <strong className="text-white">Bip 1</strong> pour fermer les yeux (10 s), <strong className="text-white">Bip 2</strong> qui réveille uniquement le rôle appelé, puis <strong className="text-white">Bip 3</strong> &amp; gros bip / musique du coq wallon au réveil ! En option, le mode discret yeux ouverts permet à tous de garder un écran strictement identique protégé par un voile anti-curieux et un carnet de soupçons privé.
+                  Par défaut, l’écran central orchestre toute la nuit : lecture du rôle avant le <strong className="text-white">1er Bip</strong> (fermer les yeux), <strong className="text-white">2e Bip</strong> (seul le rôle appelé agit sur son téléphone), puis <strong className="text-white">3e Bip</strong> pour rouvrir les yeux et lire le rôle suivant ! En option, le mode discret yeux ouverts permet à tous de garder un écran identique protégé par un voile anti-curieux.
                 </p>
               </section>
             )}
@@ -287,9 +319,15 @@ export function ModeRulesModal({
                   {LG_ROLE_ORDER.map((rid) => {
                     const r = LOUP_GAROU_ROLES_META[rid];
                     return (
-                      <div
+                      <button
                         key={rid}
-                        className={`rounded-xl border p-3 space-y-1 ${r.accentClass}`}
+                        type="button"
+                        onClick={() => {
+                          setLgGuideRole(rid);
+                          setLgGuideTab('roles');
+                          setLgGuideOpen(true);
+                        }}
+                        className={`rounded-xl border p-3 text-left space-y-1.5 hover:brightness-110 transition-all cursor-pointer ${r.accentClass}`}
                       >
                         <p className="font-display text-sm font-extrabold text-white">
                           {r.emoji} {r.name}{' '}
@@ -297,10 +335,16 @@ export function ModeRulesModal({
                             ({r.classicName})
                           </span>
                         </p>
+                        <p className="text-[11px] font-semibold text-amber-200/90">
+                          {r.camp === 'loups' ? 'Loups' : 'Village'} · {r.whenActive}
+                        </p>
                         <p className="text-xs text-slate-200 leading-snug">
                           {r.description}
                         </p>
-                      </div>
+                        <p className="text-[11px] text-slate-300/90 leading-snug">
+                          <strong className="text-white">Sur téléphone :</strong> {r.phoneAction}
+                        </p>
+                      </button>
                     );
                   })}
                 </div>
@@ -351,6 +395,13 @@ export function ModeRulesModal({
           </button>
         </div>
       </div>
+
+      <LoupGarouGuideModal
+        open={lgGuideOpen}
+        onClose={() => setLgGuideOpen(false)}
+        initialTab={lgGuideTab}
+        initialRole={lgGuideRole}
+      />
     </div>
   );
 }

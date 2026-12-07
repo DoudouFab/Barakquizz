@@ -8,9 +8,11 @@ import {
   Cloud,
   LogIn,
   PartyPopper,
+  Play,
   QrCode,
   RotateCcw,
   Sparkles,
+  Tv,
   Users,
   Volume2,
   VolumeX,
@@ -27,6 +29,7 @@ import {
 import type { TransportMode } from '../App';
 import { soundEngine } from '../lib/sound';
 import { GameTabsBar } from './GameTabsBar';
+import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { ModeRulesModal } from './ModeRulesModal';
 import { compressSelfieImage, isPhotoAvatar, PlayerAvatar } from './PlayerAvatar';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -49,7 +52,7 @@ interface LandingScreenProps {
   onToggleMute: () => void;
   connectedTable?: {
     roomCode: string;
-    role: 'host' | 'player';
+    role: 'host' | 'player' | 'tv';
     activeGame: PartyGameId;
     playerCount: number;
   } | null;
@@ -57,6 +60,7 @@ interface LandingScreenProps {
   onSwitchTableGame?: (game: PartyGameId) => void;
   onCreateRoom: (game?: PartyGameId) => void;
   onJoinRoom: (roomCode: string, name: string, avatar: string) => void;
+  onWatchTv?: (roomCode: string) => void;
   onPlayLocal?: () => void;
   onClearError: () => void;
 }
@@ -81,6 +85,7 @@ export function LandingScreen({
   onSwitchTableGame,
   onCreateRoom,
   onJoinRoom,
+  onWatchTv,
   onPlayLocal,
   onClearError,
 }: LandingScreenProps) {
@@ -96,6 +101,8 @@ export function LandingScreen({
   const [scannerOpen, setScannerOpen] = useState(false);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
   const [rulesModalGame, setRulesModalGame] = useState<PartyGameId>('quiz');
+  const [lgGuideOpen, setLgGuideOpen] = useState(false);
+  const [lgGuideTab, setLgGuideTab] = useState<LgGuideTab>('walkthrough');
   const [qrDetectedCode, setQrDetectedCode] = useState<string | null>(
     initialRoomCode || null
   );
@@ -159,6 +166,11 @@ export function LandingScreen({
   const openRulesFor = (gameId: PartyGameId) => {
     setRulesModalGame(gameId);
     setRulesModalOpen(true);
+  };
+
+  const openLgGuide = (tab: LgGuideTab = 'walkthrough') => {
+    setLgGuideTab(tab);
+    setLgGuideOpen(true);
   };
 
   const triggerPartyBlast = () => {
@@ -669,6 +681,26 @@ export function LandingScreen({
                     </button>
                   )}
                 </div>
+
+                {onWatchTv && (
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80">
+                    <span className="text-xs text-slate-400">
+                      Tu branches ce navigateur sur une télé ou un vidéoprojecteur ?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!roomCode.trim() || creatingRoom}
+                      onClick={() => {
+                        onClearError();
+                        onWatchTv(roomCode.trim());
+                      }}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 text-xs font-bold text-sky-300 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Tv className="w-3.5 h-3.5" />
+                      <span>Afficher cette table en Écran TV</span>
+                    </button>
+                  </div>
+                )}
               </form>
             </div>
           </div>
@@ -734,23 +766,46 @@ export function LandingScreen({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => openRulesFor(selectedGame)}
-                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <BookOpen className="w-4 h-4" style={{ color: activeGameMeta.accentHex }} />
-                  <span>Règles de {activeGameMeta.shortTitle}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={triggerPartyBlast}
-                  className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${activeGameMeta.primaryBtnClass}`}
-                >
-                  <PartyPopper className="w-4 h-4" />
-                  <span>Confettis</span>
-                </button>
+              <div className="space-y-2 pt-1">
+                {selectedGame === 'loup_garou' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openLgGuide('walkthrough')}
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-rose-100 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Play className="w-4 h-4 text-rose-300" />
+                      <span>Partie explicative</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openLgGuide('roles')}
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Users className="w-4 h-4 text-amber-300" />
+                      <span>Expliquer les 10 rôles</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openRulesFor(selectedGame)}
+                    className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4" style={{ color: activeGameMeta.accentHex }} />
+                    <span>Règles de {activeGameMeta.shortTitle}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={triggerPartyBlast}
+                    className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${activeGameMeta.primaryBtnClass}`}
+                  >
+                    <PartyPopper className="w-4 h-4" />
+                    <span>Confettis</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -821,6 +876,16 @@ export function LandingScreen({
                     >
                       Règles
                     </button>
+                    {g.id === 'loup_garou' && (
+                      <button
+                        type="button"
+                        onClick={() => openLgGuide('walkthrough')}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/50 text-xs font-bold text-rose-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        <Play className="w-3 h-3" />
+                        <span>Démo</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -865,6 +930,12 @@ export function LandingScreen({
         open={rulesModalOpen}
         onClose={() => setRulesModalOpen(false)}
         initialGame={rulesModalGame}
+      />
+
+      <LoupGarouGuideModal
+        open={lgGuideOpen}
+        onClose={() => setLgGuideOpen(false)}
+        initialTab={lgGuideTab}
       />
     </div>
   );
