@@ -21,6 +21,7 @@ import {
   type PartyGameId,
   type RoomPublicState,
 } from '../../shared/types';
+import { getGameTheme } from '../lib/gameThemes';
 import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { ModeRulesModal } from './ModeRulesModal';
@@ -185,6 +186,7 @@ export function PlayerView({
   const activeGame = roomState.activeGame ?? 'quiz';
   const activeGameMeta =
     PARTY_GAMES_META.find((g) => g.id === activeGame) ?? PARTY_GAMES_META[0];
+  const activeTheme = getGameTheme(activeGame);
 
   const isGameScreen = roomState.phase !== 'LOBBY';
   const isActiveQuestionView =
@@ -217,12 +219,15 @@ export function PlayerView({
     <div
       className={
         isGameScreen
-          ? 'h-[100dvh] max-h-[100dvh] overflow-hidden bg-[#0B1120] text-slate-100 flex flex-col'
-          : 'min-h-screen bg-[#0B1120] text-slate-100 flex flex-col'
+          ? `h-[100dvh] max-h-[100dvh] overflow-hidden ${activeTheme.pageBgClass} text-slate-100 flex flex-col transition-colors duration-300`
+          : `min-h-screen ${activeTheme.pageBgClass} text-slate-100 flex flex-col transition-colors duration-300`
       }
+      style={activeTheme.backdropStyle}
     >
       {/* Compact Sticky Player HUD — strictly non-overlapping on 320px+ screens */}
-      <header className="sticky top-0 z-30 h-12 sm:h-14 shrink-0 bg-[#0B1120]/95 backdrop-blur-md border-b border-slate-800 px-2.5 sm:px-4 flex items-center justify-between gap-2">
+      <header
+        className={`sticky top-0 z-30 h-12 sm:h-14 shrink-0 ${activeTheme.headerBgClass} backdrop-blur-md border-b ${activeTheme.headerBorderClass} px-2.5 sm:px-4 flex items-center justify-between gap-2 transition-colors`}
+      >
         <div className="flex-1 flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -270,7 +275,7 @@ export function PlayerView({
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {activeGame === 'quiz' && (
-            <span className="font-mono text-xs sm:text-sm font-extrabold text-amber-400 tabular-nums whitespace-nowrap mr-0.5">
+            <span className={`font-mono text-xs sm:text-sm font-extrabold ${activeTheme.accentTextClass} tabular-nums whitespace-nowrap mr-0.5`}>
               {(me?.score ?? 0).toLocaleString('fr-FR')} pts
             </span>
           )}
@@ -278,7 +283,7 @@ export function PlayerView({
             <button
               type="button"
               onClick={onBrowseHome}
-              className="min-h-[36px] sm:min-h-[40px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] sm:text-xs font-semibold text-amber-300 hover:text-amber-200 whitespace-nowrap cursor-pointer"
+              className={`min-h-[36px] sm:min-h-[40px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] sm:text-xs font-semibold ${activeTheme.accentMutedTextClass} hover:opacity-85 whitespace-nowrap cursor-pointer`}
             >
               Jeux
             </button>
@@ -289,7 +294,7 @@ export function PlayerView({
               setRulesModalGame(activeGame);
               setRulesModalOpen(true);
             }}
-            className="min-h-[36px] sm:min-h-[40px] w-8 sm:w-10 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-amber-300 flex items-center justify-center cursor-pointer"
+            className="min-h-[36px] sm:min-h-[40px] w-8 sm:w-10 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
             aria-label="Règles des jeux"
             title="Règles des jeux"
           >
@@ -305,7 +310,7 @@ export function PlayerView({
             {muted ? (
               <VolumeX className="w-4 h-4 text-slate-500" />
             ) : (
-              <Volume2 className="w-4 h-4 text-amber-400" />
+              <Volume2 className={`w-4 h-4 ${activeTheme.accentTextClass}`} />
             )}
           </button>
           <button
@@ -348,16 +353,19 @@ export function PlayerView({
         {/* LOBBY */}
         {roomState.phase === 'LOBBY' && (
           <div className="flex-1 flex flex-col justify-between gap-5">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 text-center space-y-3.5">
+            <div className={`border rounded-2xl p-5 sm:p-6 text-center space-y-3.5 ${activeTheme.surfaceClass} ${activeTheme.cardBorderClass}`}>
               <div className="flex justify-center">
                 <PlayerAvatar avatar={me?.avatar} alt={me?.name ?? 'Avatar'} size="xl" />
               </div>
               <div>
                 <p
-                  className="text-xs font-mono font-bold uppercase tracking-wide mb-1"
-                  style={{ color: activeGameMeta.accentHex }}
+                  className="text-xs font-mono font-bold uppercase tracking-wide mb-1 inline-flex items-center gap-1.5"
+                  style={{ color: activeTheme.accentHex }}
                 >
-                  Jeu en cours sur la table : {activeGameMeta.tabLabel} ({activeGameMeta.shortTitle})
+                  <span aria-hidden="true">{activeTheme.glyph}</span>
+                  <span>
+                    Jeu en cours sur la table : {activeGameMeta.tabLabel} ({activeGameMeta.shortTitle})
+                  </span>
                 </p>
                 <h1 className="font-display text-2xl font-extrabold text-white">
                   Tu es connecté à la table {roomState.roomCode} !
@@ -365,7 +373,7 @@ export function PlayerView({
                 <p className="text-sm text-slate-300 mt-1.5">
                   Tout se gère depuis l’écran central. Garde ton téléphone en main dès que la partie démarre.
                 </p>
-                <p className="mt-2.5 text-xs font-medium text-amber-400 tabular-nums">
+                <p className={`mt-2.5 text-xs font-medium ${activeTheme.accentTextClass} tabular-nums`}>
                   {roomState.players.length}{' '}
                   {roomState.players.length <= 1 ? 'joueur connecté' : 'joueurs autour de la table'}
                   {activeGame === 'quiz' &&
@@ -458,28 +466,32 @@ export function PlayerView({
               )}
             </div>
 
-            {/* Brief overview of the 6 games underneath */}
+            {/* Brief overview of the 11 games underneath */}
             <div className="space-y-2.5">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 px-1">
-                Les 6 jeux jouables sur cette table
+                Les 11 jeux jouables sur cette table
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {PARTY_GAMES_META.map((g) => {
                   const isCurrent = g.id === activeGame;
+                  const gTheme = getGameTheme(g.id);
                   return (
                     <div
                       key={g.id}
-                      className={`rounded-2xl border p-3.5 bg-slate-900/95 flex flex-col justify-between gap-2 ${
-                        isCurrent ? g.cardBorderClass : 'border-slate-800'
+                      className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-2 ${
+                        isCurrent
+                          ? `${gTheme.surfaceClass} ${gTheme.cardBorderClass}`
+                          : 'bg-slate-900/95 border-slate-800'
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span
-                            className="font-display text-sm font-extrabold"
-                            style={{ color: g.accentHex }}
+                            className="font-display text-sm font-extrabold inline-flex items-center gap-1.5"
+                            style={{ color: gTheme.accentHex }}
                           >
-                            {g.tabLabel} · {g.shortTitle}
+                            <span aria-hidden="true">{gTheme.glyph}</span>
+                            <span>{g.tabLabel} · {g.shortTitle}</span>
                           </span>
                           {isCurrent && (
                             <span className="text-[10px] font-bold text-emerald-300">

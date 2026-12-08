@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, Eye, HelpCircle, Play, Sparkles, Trophy, Users, X } from 'lucide-react';
 import { LOUP_GAROU_ROLES_META, PARTY_GAMES_META } from '../../shared/partyData';
 import type { LoupGarouRoleId, PartyGameId } from '../../shared/types';
+import { getGameTheme } from '../lib/gameThemes';
 import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 
@@ -49,6 +50,7 @@ export function ModeRulesModal({
 
   const gameMeta =
     PARTY_GAMES_META.find((g) => g.id === activeTab) ?? PARTY_GAMES_META[0];
+  const gameTheme = getGameTheme(gameMeta.id);
 
   return (
     <div
@@ -59,7 +61,7 @@ export function ModeRulesModal({
       aria-labelledby="mode-rules-title"
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl"
+        className={`w-full max-w-4xl max-h-[90vh] overflow-y-auto border rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl ${gameTheme.surfaceClass} ${gameTheme.cardBorderClass}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
@@ -97,22 +99,24 @@ export function ModeRulesModal({
           </button>
         </div>
 
-        {/* 6 Game Rule Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
+        {/* 11 Game Rule Tabs */}
+        <div className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 p-2 rounded-2xl border ${gameTheme.surfaceSubtleClass}`}>
           {PARTY_GAMES_META.map((g) => {
             const isActive = g.id === activeTab;
+            const tabTheme = getGameTheme(g.id);
             return (
               <button
                 key={g.id}
                 type="button"
                 onClick={() => setActiveTab(g.id)}
-                className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
+                className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-extrabold transition-all whitespace-nowrap truncate flex items-center justify-center gap-1.5 cursor-pointer ${
                   isActive
-                    ? g.activeTabClass
-                    : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:text-white hover:border-slate-600'
+                    ? tabTheme.activeTabClass
+                    : 'bg-slate-900/75 border-slate-800 text-slate-300 hover:text-white hover:border-slate-600'
                 }`}
               >
-                {g.tabLabel}
+                <span aria-hidden="true">{tabTheme.glyph}</span>
+                <span className="truncate">{g.tabLabel}</span>
               </button>
             );
           })}
@@ -351,7 +355,17 @@ export function ModeRulesModal({
                         ? '3. Points & Règle de Qui Suis-Je ?'
                         : activeTab === 'imposteur'
                           ? '3. Rôles & Points de L’Imposteur'
-                          : '3. Points & Règle du Mouton Noir'}
+                          : activeTab === 'mouton'
+                            ? '3. Points & Règle du Mouton Noir'
+                            : activeTab === 'time_bomb'
+                              ? '3. Rôles secrets & Cartes Time Bomb'
+                              : activeTab === 'fake_artist'
+                                ? '3. Rôles & Points du Faux Artiste'
+                                : activeTab === 'jackbox'
+                                  ? '3. Barème & Bonus BarakBox'
+                                  : activeTab === 'blooket'
+                                    ? '3. Coffres Mystères & Bonus Or'
+                                    : `3. Rôles & Points — ${gameMeta.shortTitle}`}
                 </h3>
               </div>
 
@@ -430,7 +444,7 @@ export function ModeRulesModal({
           <button
             type="button"
             onClick={onClose}
-            className={`min-h-[44px] px-6 py-2.5 rounded-xl font-display text-sm font-extrabold cursor-pointer ${gameMeta.primaryBtnClass}`}
+            className={`min-h-[44px] px-6 py-2.5 rounded-xl font-display text-sm font-extrabold cursor-pointer ${gameTheme.primaryBtnClass}`}
           >
             Compris, on joue !
           </button>

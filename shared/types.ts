@@ -27,7 +27,12 @@ export type PartyGameId =
   | 'codenames'
   | 'loup_garou'
   | 'qui_suis_je'
-  | 'imposteur';
+  | 'imposteur'
+  | 'time_bomb'
+  | 'gartic_phone'
+  | 'fake_artist'
+  | 'jackbox'
+  | 'blooket';
 
 export interface CategoryMeta {
   id: CategoryId;
@@ -182,6 +187,8 @@ export interface PartyConfig {
     petite_fille?: boolean;
   };
   lgWolfCount: number; // 0 = auto
+  lgAutoBalance?: boolean; // auto-equilibrage par defaut selon nb joueurs
+  lgFastWolfyMode?: boolean; // true = mode Wolfy rapide (nuit simultanee), false = rituel bips
   lgVoteSystem: 'secret_runoff' | 'secret_direct' | 'public_live';
   lgRevealRoleOnDeath: boolean;
   lgWitchCanSelfHeal: boolean;
@@ -194,17 +201,41 @@ export interface PartyConfig {
   // Qui Suis-Je ?
   qsTargetScore: number;
   qsCategory: string;
+  qsCategories?: string[];
   qsTurnTimerSec: number;
   qsAllowSelfNextTurn: boolean;
   qsMaxRounds: number;
   // L'Imposteur
   imposteurCount: number; // 0 = auto
+  imposteurMinCount?: number; // 0 = auto
+  imposteurMaxCount?: number; // 0 = auto
+  imposteurMode?: 'impostor_only' | 'mr_white_only' | 'mix';
   imposteurMrWhite: boolean;
   imposteurKnowsRole: boolean;
   imposteurClueMode: 'oral' | 'written';
   imposteurTheme: string;
+  imposteurThemes?: string[];
   imposteurRoundsToWin: number;
   imposteurVoteTimerSec: number;
+  // Time Bomb
+  tbTimerSec?: number;
+  tbBombCount?: 1 | 2;
+  tbMoriartyMin?: number; // 0 = auto (conseillé)
+  tbMoriartyMax?: number; // 0 = auto (conseillé)
+  // Gartic Phone
+  gpWriteSec?: number;
+  gpDrawSec?: number;
+  // Fake Artist
+  faRounds?: number;
+  faStrokeTimerSec?: number;
+  faCategory?: string;
+  faCategories?: string[];
+  // Jackbox (BarakBox)
+  jbRounds?: number;
+  jbWriteSec?: number;
+  jbVoteSec?: number;
+  // Blooket (Barak'Quest)
+  bkDurationSec?: number;
 }
 
 export interface RoomSettings {
@@ -363,6 +394,7 @@ export interface LgDayVoteBreakdownEntry {
 
 export type LoupGarouStage =
   | 'ROLE_REVEAL'
+  | 'NIGHT_WOLFY'
   | 'NIGHT_CUPIDON'
   | 'NIGHT_SALVATEUR'
   | 'NIGHT_VOYANTE'
@@ -445,6 +477,7 @@ export interface LoupGarouPublicState {
   stageEndsAt: number | null;
   voteSystem?: 'secret_runoff' | 'secret_direct' | 'public_live';
   revealRoleOnDeath?: boolean;
+  fastWolfyMode?: boolean;
 }
 
 export interface QuiSuisJePlayerSummary {
@@ -572,12 +605,191 @@ export interface ImposteurPublicState {
   stageEndsAt: number | null;
 }
 
+// =========================================================================
+// TIME BOMB (Barak'Boom)
+// =========================================================================
+
+export type TimeBombRoleId = 'sherlock' | 'moriarty';
+export type TimeBombCardType = 'defuse' | 'bomb' | 'neutral';
+
+export interface TimeBombPublicSlot {
+  index: number;
+  revealed: boolean;
+  cardType: TimeBombCardType | null;
+}
+
+export interface TimeBombPublicPlayer {
+  id: string;
+  name: string;
+  avatar: string;
+  roleAcked: boolean;
+  handAcked: boolean;
+  slots: TimeBombPublicSlot[];
+  revealedRole?: TimeBombRoleId | null;
+}
+
+export interface TimeBombPublicState {
+  stage: 'ROLE_REVEAL' | 'DEAL_PEEK' | 'CUTTING' | 'ROUND_END' | 'PODIUM';
+  roundNumber: number; // 1..4
+  maxRounds: number;
+  cardsPerPlayer: number;
+  cutsDoneThisRound: number;
+  cutsPerRound: number;
+  defuseFound: number;
+  defuseTotal: number;
+  bombCount: 1 | 2;
+  moriartyRangeMin: number;
+  moriartyRangeMax: number;
+  bombExploded: boolean;
+  activeCutterId: string | null;
+  players: TimeBombPublicPlayer[];
+  lastCutEvent: string | null;
+  winnerSide: 'sherlock' | 'moriarty' | null;
+  winReason: string | null;
+  stageEndsAt: number | null;
+}
+
+// =========================================================================
+// GARTIC PHONE (Gartic Barak)
+// =========================================================================
+
+export interface GarticStepPublic {
+  stepIndex: number;
+  type: 'text' | 'drawing';
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  content: string; // sentence or base64 dataUrl
+}
+
+export interface GarticChainPublic {
+  ownerId: string;
+  ownerName: string;
+  ownerAvatar: string;
+  steps: GarticStepPublic[];
+}
+
+export interface GarticPhonePublicState {
+  stage: 'WRITING' | 'DRAWING' | 'GUESSING' | 'REVEAL' | 'PODIUM';
+  roundStep: number;
+  totalSteps: number;
+  submittedPlayerIds: string[];
+  players: Array<{ id: string; name: string; avatar: string }>;
+  revealChainIdx: number;
+  revealStepIdx: number;
+  chains: GarticChainPublic[];
+  stageEndsAt: number | null;
+}
+
+// =========================================================================
+// FAKE ARTIST (Le Faux Artiste à Barakiville)
+// =========================================================================
+
+export interface FakeArtistStroke {
+  playerId: string;
+  playerName: string;
+  color: string;
+  points: Array<{ x: number; y: number }>; // normalized 0..1000
+}
+
+export interface FakeArtistPublicState {
+  stage: 'ROLE_REVEAL' | 'DRAWING' | 'VOTING' | 'LAST_CHANCE' | 'PODIUM';
+  category: string;
+  secretWordOnPodium: string | null;
+  roundNumber: number; // 1..maxRounds
+  maxRounds: number;
+  turnOrder: string[];
+  activeDrawerId: string | null;
+  strokes: FakeArtistStroke[];
+  players: Array<{
+    id: string;
+    name: string;
+    avatar: string;
+    color: string;
+    roleAcked: boolean;
+    hasVoted: boolean;
+    score: number;
+    revealedFake?: boolean;
+  }>;
+  pendingFakeId: string | null;
+  voteCounts?: Record<string, number> | null;
+  winnerSide: 'artists' | 'fake' | null;
+  winReason: string | null;
+  stageEndsAt: number | null;
+}
+
+// =========================================================================
+// JACKBOX (BarakBox · Quiplash)
+// =========================================================================
+
+export interface JackboxAnswerPublic {
+  playerId: string;
+  playerName?: string;
+  text: string;
+  voterIds: string[];
+  pointsAwarded: number;
+}
+
+export interface JackboxMatchupPublic {
+  id: string;
+  prompt: string;
+  answers: JackboxAnswerPublic[];
+}
+
+export interface JackboxPublicState {
+  stage: 'WRITING' | 'VOTING' | 'MATCHUP_REVEAL' | 'PODIUM';
+  roundNumber: number;
+  totalRounds: number;
+  submittedPlayerIds: string[];
+  matchups: JackboxMatchupPublic[];
+  activeMatchupIdx: number;
+  votedPlayerIds: string[];
+  players: Array<{ id: string; name: string; avatar: string; score: number }>;
+  winnerIds: string[];
+  stageEndsAt: number | null;
+}
+
+// =========================================================================
+// BLOOKET (Barak'Quest · Course aux Coffres)
+// =========================================================================
+
+export interface BlooketChestChoice {
+  index: number;
+  label: string;
+  effect: 'gold_150' | 'gold_350' | 'double_gold' | 'steal_25' | 'swap_leader' | 'trap_minus_10';
+  emoji: string;
+}
+
+export interface BlooketPublicState {
+  stage: 'PLAYING' | 'PODIUM';
+  startedAt: number;
+  endsAt: number | null;
+  durationSec: number;
+  totalQuestionsAnswered: number;
+  players: Array<{
+    id: string;
+    name: string;
+    avatar: string;
+    score: number;
+    correctCount: number;
+    streak: number;
+    lastChestEvent: string | null;
+  }>;
+  feedEvents: string[];
+  winnerIds: string[];
+}
+
 export type PartyPublicState =
   | { game: 'mouton'; mouton: MoutonPublicState }
   | { game: 'codenames'; codenames: CodenamesPublicState }
   | { game: 'loup_garou'; loupGarou: LoupGarouPublicState }
   | { game: 'qui_suis_je'; quiSuisJe: QuiSuisJePublicState }
-  | { game: 'imposteur'; imposteur: ImposteurPublicState };
+  | { game: 'imposteur'; imposteur: ImposteurPublicState }
+  | { game: 'time_bomb'; timeBomb: TimeBombPublicState }
+  | { game: 'gartic_phone'; garticPhone: GarticPhonePublicState }
+  | { game: 'fake_artist'; fakeArtist: FakeArtistPublicState }
+  | { game: 'jackbox'; jackbox: JackboxPublicState }
+  | { game: 'blooket'; blooket: BlooketPublicState };
 
 export interface PartyPrivateView {
   moutonMyAnswer?: string | null;
@@ -597,6 +809,27 @@ export interface PartyPrivateView {
   impMyWord?: string | null;
   impMyRoleHint?: ImposteurRoleId | 'unknown' | null;
   impMyVoteTargetId?: string | 'skip' | null;
+  // Time Bomb
+  tbMyRole?: TimeBombRoleId | null;
+  tbMyHandCounts?: { defuse: number; bomb: number; neutral: number } | null;
+  tbMyHandCards?: TimeBombCardType[] | null;
+  // Gartic Phone
+  gpMyPromptToDraw?: string | null;
+  gpMyDrawingToGuess?: string | null;
+  gpMySubmitted?: boolean;
+  // Fake Artist
+  faMyIsFake?: boolean;
+  faMyWord?: string | null;
+  // Jackbox
+  jbMyPrompts?: Array<{ matchupId: string; prompt: string }>;
+  jbMySubmitted?: boolean;
+  jbMyVotedMatchup?: boolean;
+  // Blooket
+  bkMyQuestion?: PublicQuestion | null;
+  bkMyQuestionIndex?: number;
+  bkMyChestPending?: boolean;
+  bkMyTargetPending?: 'steal_25' | 'swap_leader' | null;
+  bkMyLastResult?: string | null;
 }
 
 export interface ReactionEvent {
@@ -916,7 +1149,36 @@ export type ClientMessage =
   | { type: 'imp_resolve_vote' }
   | { type: 'imp_continue_after_vote'; action?: 'runoff' | 'next_clues' | 'spare' }
   | { type: 'imp_mr_white_guess'; guess: string }
-  | { type: 'imp_next_match_round' };
+  | { type: 'imp_next_match_round' }
+  // --- Time Bomb ---
+  | { type: 'tb_ack_role' }
+  | { type: 'tb_deal_round' }
+  | { type: 'tb_ack_hand' }
+  | { type: 'tb_start_cuts' }
+  | { type: 'tb_cut_card'; targetPlayerId: string; cardIndex: number }
+  // --- Gartic Phone ---
+  | { type: 'gp_submit_write'; text: string }
+  | { type: 'gp_submit_draw'; dataUrl: string }
+  | { type: 'gp_submit_guess'; text: string }
+  | { type: 'gp_advance_stage' }
+  | { type: 'gp_reveal_nav'; chainIdx: number; stepIdx: number }
+  // --- Fake Artist ---
+  | { type: 'fa_ack_role' }
+  | { type: 'fa_start_drawing' }
+  | { type: 'fa_submit_stroke'; points: Array<{ x: number; y: number }> }
+  | { type: 'fa_vote'; targetId: string }
+  | { type: 'fa_resolve_vote' }
+  | { type: 'fa_fake_guess'; word: string }
+  // --- Jackbox (BarakBox) ---
+  | { type: 'jb_submit_answers'; answers: Array<{ matchupId: string; text: string }> }
+  | { type: 'jb_start_voting' }
+  | { type: 'jb_vote'; matchupId: string; targetPlayerId: string }
+  | { type: 'jb_next_step' }
+  // --- Blooket (Barak'Quest) ---
+  | { type: 'bk_answer'; questionIndex: number; answerIndex: 0 | 1 | 2 | 3 }
+  | { type: 'bk_pick_chest'; chestIndex: 0 | 1 | 2 }
+  | { type: 'bk_pick_target'; targetPlayerId: string }
+  | { type: 'bk_finish_game' };
 
 export type ServerMessage =
   | {

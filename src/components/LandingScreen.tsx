@@ -27,6 +27,7 @@ import {
   type PartyGameId,
 } from '../../shared/types';
 import type { TransportMode } from '../App';
+import { getGameTheme } from '../lib/gameThemes';
 import { soundEngine } from '../lib/sound';
 import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { GameTabsBar } from './GameTabsBar';
@@ -115,6 +116,7 @@ export function LandingScreen({
 
   const activeGameMeta: PartyGameThemeMeta =
     PARTY_GAMES_META.find((g) => g.id === selectedGame) ?? PARTY_GAMES_META[0];
+  const activeTheme = getGameTheme(selectedGame);
   const liveTableGameMeta: PartyGameThemeMeta | null = connectedTable
     ? PARTY_GAMES_META.find((g) => g.id === connectedTable.activeGame) ?? null
     : null;
@@ -160,6 +162,10 @@ export function LandingScreen({
     };
   }, []);
 
+  useEffect(() => {
+    setHeroImgFailed(false);
+  }, [selectedGame]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onClearError();
@@ -188,16 +194,21 @@ export function LandingScreen({
       particleCount: 90,
       spread: 80,
       origin: { y: 0.65 },
-      colors: ['#F59E0B', '#EF4444', '#10B981', '#FBBF24', '#F8FAFC'],
+      colors: activeTheme.confettiColors,
     });
   };
 
   const totalQuestionsCount = catalog?.totalCount ?? null;
 
   return (
-    <div className="min-h-screen bg-[#0B1120] festoon-backdrop text-slate-100 flex flex-col">
+    <div
+      className={`min-h-screen ${activeTheme.pageBgClass} text-slate-100 flex flex-col transition-colors duration-300`}
+      style={activeTheme.backdropStyle}
+    >
       {/* Header */}
-      <header className="border-b border-slate-800/80 bg-[#0B1120]/90 backdrop-blur-md sticky top-0 z-30">
+      <header
+        className={`border-b ${activeTheme.headerBorderClass} ${activeTheme.headerBgClass} backdrop-blur-md sticky top-0 z-30 transition-colors duration-300`}
+      >
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <a
             href="./"
@@ -208,7 +219,7 @@ export function LandingScreen({
               }
             }}
             title="Retour à l’accueil"
-            className="flex items-center gap-2.5 min-w-0 font-display text-base sm:text-xl font-extrabold tracking-tight text-white hover:text-amber-300 transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 min-w-0 font-display text-base sm:text-xl font-extrabold tracking-tight text-white hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
           >
             <img
               src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
@@ -223,9 +234,9 @@ export function LandingScreen({
             <button
               type="button"
               onClick={() => openRulesFor(selectedGame)}
-              className="hidden sm:inline-flex min-h-[40px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex min-h-[40px] px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+              <BookOpen className={`w-3.5 h-3.5 ${activeTheme.accentTextClass}`} />
               <span>Règles</span>
             </button>
             <PWAInstallButton compactOnMobile />
@@ -242,7 +253,7 @@ export function LandingScreen({
                 type="button"
                 onClick={() => onCreateRoom(selectedGame)}
                 disabled={creatingRoom}
-                className={`px-3.5 sm:px-4 py-2 min-h-[40px] sm:min-h-[44px] text-xs sm:text-sm font-bold disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${activeGameMeta.primaryBtnClass}`}
+                className={`px-3.5 sm:px-4 py-2 min-h-[40px] sm:min-h-[44px] text-xs sm:text-sm font-bold disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${activeTheme.primaryBtnClass}`}
               >
                 {creatingRoom ? (
                   <span>Création...</span>
@@ -302,18 +313,18 @@ export function LandingScreen({
                 Choisis ton jeu et connecte la table
               </h1>
               <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Une seule table partagée pour les 6 jeux — tout se pilote depuis l’écran central.
+                Une seule table partagée pour les 11 jeux — tout se pilote depuis l’écran central.
               </p>
             </div>
             <button
               type="button"
               onClick={onToggleMute}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               {muted ? (
                 <VolumeX className="w-3.5 h-3.5 text-slate-400" />
               ) : (
-                <Volume2 className="w-3.5 h-3.5 text-amber-400" />
+                <Volume2 className={`w-3.5 h-3.5 ${activeTheme.accentTextClass}`} />
               )}
               <span>{muted ? 'Son coupé' : 'Son activé'}</span>
             </button>
@@ -329,7 +340,7 @@ export function LandingScreen({
         {/* 2. TABLE CONNECTION + SELECTED GAME PREVIEW */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
           {/* Left: Connection Card */}
-          <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+          <div className={`lg:col-span-7 border rounded-2xl p-5 sm:p-6 flex flex-col justify-between transition-colors duration-300 ${activeTheme.surfaceClass}`}>
             <div>
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h2 className="font-display text-xl font-bold text-white">
@@ -343,7 +354,7 @@ export function LandingScreen({
                         onClick={() => onChangeTransport('ws')}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                           transportMode === 'ws'
-                            ? 'bg-amber-400 text-slate-950'
+                            ? activeTheme.primaryBtnClass
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
@@ -496,7 +507,7 @@ export function LandingScreen({
                       <button
                         type="button"
                         onClick={() => setScannerOpen(true)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 hover:text-amber-300 cursor-pointer whitespace-nowrap"
+                        className={`inline-flex items-center gap-1 text-xs font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap ${activeTheme.accentTextClass}`}
                       >
                         <QrCode className="w-3.5 h-3.5" />
                         <span>Scanner QR</span>
@@ -513,7 +524,7 @@ export function LandingScreen({
                         setQrDetectedCode(null);
                         setRoomCode(e.target.value.replace(/[^0-9]/g, ''));
                       }}
-                      className="w-full h-12 px-4 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none font-mono text-lg font-bold tracking-widest text-amber-300 placeholder:text-slate-600 placeholder:tracking-normal placeholder:font-sans placeholder:text-sm tabular-nums"
+                      className={`w-full h-12 px-4 rounded-xl bg-slate-950 border border-slate-700 ${activeTheme.inputFocusClass} focus:outline-none font-mono text-lg font-bold tracking-widest ${activeTheme.accentMutedTextClass} placeholder:text-slate-600 placeholder:tracking-normal placeholder:font-sans placeholder:text-sm tabular-nums`}
                     />
                   </div>
                   <div className="sm:col-span-7">
@@ -531,7 +542,7 @@ export function LandingScreen({
                       placeholder="Tonton Marcel, Dikkenek, Baraki..."
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="w-full h-12 px-4 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none text-base text-white placeholder:text-slate-500"
+                      className={`w-full h-12 px-4 rounded-xl bg-slate-950 border border-slate-700 ${activeTheme.inputFocusClass} focus:outline-none text-base text-white placeholder:text-slate-500`}
                     />
                   </div>
                 </div>
@@ -573,7 +584,7 @@ export function LandingScreen({
                         type="button"
                         disabled={processingPhoto}
                         onClick={() => photoInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-300 whitespace-nowrap cursor-pointer"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold ${activeTheme.accentMutedTextClass} whitespace-nowrap cursor-pointer`}
                       >
                         <Camera className="w-3.5 h-3.5" />
                         <span>
@@ -602,10 +613,10 @@ export function LandingScreen({
                   )}
 
                   {isPhotoAvatar(avatar) && (
-                    <div className="mb-2.5 flex items-center gap-3 p-2.5 rounded-xl bg-amber-400/10 border border-amber-400/40">
+                    <div className={`mb-2.5 flex items-center gap-3 p-2.5 rounded-xl border ${activeTheme.accentSoftClass}`}>
                       <PlayerAvatar avatar={avatar} alt="Ton selfie" size="lg" />
                       <div className="text-xs text-slate-200">
-                        <p className="font-bold text-amber-300">
+                        <p className={`font-bold ${activeTheme.accentMutedTextClass}`}>
                           Selfie prêt pour le grand écran !
                         </p>
                         <p className="text-slate-400 mt-0.5">
@@ -628,7 +639,7 @@ export function LandingScreen({
                           }}
                           className={`w-11 h-11 rounded-xl text-xl flex items-center justify-center transition-transform cursor-pointer ${
                             selected
-                              ? 'bg-amber-400 text-slate-950 scale-105 ring-2 ring-amber-300'
+                              ? `${activeTheme.selectedTileClass} scale-105`
                               : 'bg-slate-800 hover:bg-slate-700'
                           }`}
                           aria-label={`Avatar ${choice}`}
@@ -715,7 +726,7 @@ export function LandingScreen({
 
           {/* Right: Selected Game Showcase */}
           <div
-            className={`lg:col-span-5 rounded-2xl overflow-hidden border bg-slate-900 flex flex-col ${activeGameMeta.cardBorderClass}`}
+            className={`lg:col-span-5 rounded-2xl overflow-hidden border flex flex-col transition-colors duration-300 ${activeTheme.surfaceClass} ${activeTheme.cardBorderClass}`}
           >
             <div className="relative h-56 sm:h-64 bg-slate-950 overflow-hidden">
               {!heroImgFailed ? (
@@ -730,17 +741,17 @@ export function LandingScreen({
                 <div className="w-full h-full bg-gradient-to-br from-slate-900 via-[#151F38] to-slate-950 flex flex-col items-center justify-center p-6 text-center">
                   <Sparkles
                     className="w-10 h-10 mb-2"
-                    style={{ color: activeGameMeta.accentHex }}
+                    style={{ color: activeTheme.accentHex }}
                   />
                   <p className="font-display text-xl font-extrabold text-white">
                     {activeGameMeta.shortTitle}
                   </p>
                 </div>
               )}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-transparent p-4">
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/75 to-transparent p-4">
                 <p
                   className="text-xs font-semibold tabular-nums"
-                  style={{ color: activeGameMeta.accentHex }}
+                  style={{ color: activeTheme.accentHex }}
                 >
                   {selectedGame === 'quiz'
                     ? `${
@@ -750,8 +761,9 @@ export function LandingScreen({
                       } · ${activeGameMeta.minPlayersLabel}`
                     : `${activeGameMeta.badgeText} · ${activeGameMeta.minPlayersLabel}`}
                 </p>
-                <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white mt-0.5">
-                  {activeGameMeta.shortTitle}
+                <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white mt-0.5 flex items-center gap-2">
+                  <span aria-hidden="true">{activeTheme.glyph}</span>
+                  <span>{activeGameMeta.shortTitle}</span>
                 </h3>
               </div>
             </div>
@@ -765,7 +777,7 @@ export function LandingScreen({
                   {activeGameMeta.highlights.map((hl) => (
                     <div
                       key={hl.title}
-                      className="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 text-xs"
+                      className={`rounded-xl border px-3 py-2 text-xs ${activeTheme.surfaceSubtleClass}`}
                     >
                       <strong className="text-white">{hl.title} :</strong>{' '}
                       <span className="text-slate-300">{hl.detail}</span>
@@ -840,12 +852,12 @@ export function LandingScreen({
           </div>
         </section>
 
-        {/* 3. CONCISE OVERVIEW OF ALL 6 GAMES AROUND THE TABLE */}
+        {/* 3. CONCISE OVERVIEW OF ALL 11 GAMES AROUND THE TABLE */}
         <section id="jeux" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white">
-                Les 6 jeux disponibles autour de la table
+                Les 11 jeux disponibles autour de la table
               </h2>
               <p className="text-xs sm:text-sm text-slate-400">
                 Change de jeu entre deux parties sans jamais déconnecter les joueurs.
@@ -856,20 +868,24 @@ export function LandingScreen({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {PARTY_GAMES_META.map((g) => {
               const isSelected = g.id === selectedGame;
+              const cardTheme = getGameTheme(g.id);
               return (
                 <div
                   key={g.id}
-                  className={`rounded-2xl border p-4 bg-slate-900 flex flex-col justify-between gap-3 transition-colors ${
-                    isSelected ? g.cardBorderClass : 'border-slate-800'
+                  className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors ${
+                    isSelected
+                      ? `${cardTheme.surfaceClass} ${cardTheme.cardBorderClass}`
+                      : 'bg-slate-900/90 border-slate-800'
                   }`}
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className="text-xs font-bold"
-                        style={{ color: g.accentHex }}
+                        className="text-xs font-bold inline-flex items-center gap-1.5"
+                        style={{ color: cardTheme.accentHex }}
                       >
-                        {g.tabLabel}
+                        <span aria-hidden="true">{cardTheme.glyph}</span>
+                        <span>{g.tabLabel}</span>
                       </span>
                       <span className="text-[11px] font-mono text-slate-400">
                         {g.minPlayersLabel}
@@ -892,7 +908,7 @@ export function LandingScreen({
                       }}
                       className={`flex-1 min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
                         isSelected
-                          ? g.primaryBtnClass
+                          ? cardTheme.primaryBtnClass
                           : 'bg-slate-800 hover:bg-slate-700 text-white'
                       }`}
                     >
@@ -939,14 +955,14 @@ export function LandingScreen({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
           <span>
             <strong className="text-slate-200 font-semibold">Oufti BarakQuiz by Doudou</strong>{' '}
-            · 6 jeux apéro multijoueurs autour de la même table
+            · 11 jeux apéro multijoueurs autour de la même table
           </span>
           <button
             type="button"
             onClick={() => openRulesFor(selectedGame)}
             className="hover:text-white transition-colors cursor-pointer"
           >
-            Règles officielles des 6 jeux
+            Règles officielles des 11 jeux
           </button>
         </div>
       </footer>

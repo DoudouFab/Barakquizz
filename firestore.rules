@@ -173,7 +173,7 @@ service cloud.firestore {
         && data.roomCode == roomCode
         && isValidRoomCode(data.roomCode)
         && isValidId(data.hostUid)
-        && (!('activeGame' in data) || (data.activeGame is string && data.activeGame.size() <= 20 && data.activeGame in ['quiz', 'mouton', 'codenames', 'loup_garou', 'qui_suis_je', 'imposteur']))
+        && (!('activeGame' in data) || (data.activeGame is string && data.activeGame.size() <= 20 && data.activeGame in ['quiz', 'mouton', 'codenames', 'loup_garou', 'qui_suis_je', 'imposteur', 'time_bomb', 'gartic_phone', 'fake_artist', 'jackbox', 'blooket']))
         && data.phase is string
         && data.phase.size() <= 24
         && data.phase in [
@@ -219,7 +219,7 @@ service cloud.firestore {
           && data.partyState.keys().hasAll(['game'])
           && data.partyState.game is string
           && data.partyState.game.size() <= 20
-          && data.partyState.game in ['mouton', 'codenames', 'loup_garou', 'qui_suis_je', 'imposteur']
+          && data.partyState.game in ['mouton', 'codenames', 'loup_garou', 'qui_suis_je', 'imposteur', 'time_bomb', 'gartic_phone', 'fake_artist', 'jackbox', 'blooket']
           && (
             data.partyState.game != 'codenames'
             || !('codenames' in data.partyState)
@@ -239,7 +239,7 @@ service cloud.firestore {
 
     function isValidHostSecret(data, roomCode) {
       return data.keys().hasAll(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'updatedAt'])
-        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'lgSecrets', 'qsSecrets', 'impSecrets', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'lgSecrets', 'qsSecrets', 'impSecrets', 'newGameSecrets', 'updatedAt'])
         && data.roomCode == roomCode
         && isValidRoomCode(data.roomCode)
         && isValidId(data.hostUid)
@@ -255,6 +255,7 @@ service cloud.firestore {
         && (!('lgSecrets' in data) || data.lgSecrets == null || data.lgSecrets is map)
         && (!('qsSecrets' in data) || data.qsSecrets == null || data.qsSecrets is map)
         && (!('impSecrets' in data) || data.impSecrets == null || data.impSecrets is map)
+        && (!('newGameSecrets' in data) || data.newGameSecrets == null || data.newGameSecrets is map)
         && data.updatedAt is timestamp;
     }
 
@@ -377,7 +378,7 @@ service cloud.firestore {
         && (data.get('partyRole', null) == null || data.partyRole in ['spymaster', 'agent'])
         && (data.get('partyAction', null) == null || (
           data.partyAction is map
-          && data.partyAction.keys().size() <= 25
+          && data.partyAction.keys().size() <= 30
           && data.partyAction.keys().hasOnly([
             'moutonAnswer',
             'cnClueWord',
@@ -403,12 +404,15 @@ service cloud.firestore {
             'impMyVoteTargetId',
             'impMrWhiteGuess',
             'impActionType',
-            'impActionNonce'
+            'impActionNonce',
+            'ngType',
+            'ngPayload',
+            'ngNonce'
           ])
         ))
         && (data.get('partySecret', null) == null || (
           data.partySecret is map
-          && data.partySecret.keys().size() <= 16
+          && data.partySecret.keys().size() <= 18
           && data.partySecret.keys().hasOnly([
             'lgSecretRole',
             'lgWolfAllies',
@@ -421,7 +425,8 @@ service cloud.firestore {
             'qsVisibleOthers',
             'qsFoundWords',
             'impSecretWord',
-            'impSecretRoleHint'
+            'impSecretRoleHint',
+            'ngPrivate'
           ])
         ))
         && data.connected is bool
@@ -574,6 +579,7 @@ service cloud.firestore {
             'lgSecrets',
             'qsSecrets',
             'impSecrets',
+            'newGameSecrets',
             'updatedAt'
           ]);
 

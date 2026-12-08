@@ -40,6 +40,7 @@ import type {
 import { soundEngine } from '../lib/sound';
 import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
+import { NewPartyHostStage } from './NewPartyHostStages';
 import { PlayerAvatar } from './PlayerAvatar';
 
 interface PartyHostStageProps {
@@ -946,6 +947,7 @@ function LoupGarouHostArena({
     : null;
 
   const isNight =
+    lg.stage === 'NIGHT_WOLFY' ||
     lg.stage === 'NIGHT_CUPIDON' ||
     lg.stage === 'NIGHT_SALVATEUR' ||
     lg.stage === 'NIGHT_VOYANTE' ||
@@ -1002,6 +1004,12 @@ function LoupGarouHostArena({
   }, [ritualSecLeft, ritual?.beat, muted, ritual]);
 
   const nightInstructions: Record<string, { title: string; detail: string; emoji: string }> = {
+    NIGHT_WOLFY: {
+      title: 'Nuit simultanée à Barakiville (Mode Wolfy)…',
+      detail:
+        'Tout le monde agit ou note ses soupçons en cachette derrière le voile sur son téléphone, en même temps autour de la table.',
+      emoji: '⚡',
+    },
     NIGHT_CUPIDON: {
       title: 'Cupidon de Kermesse prépare ses flèches…',
       detail: 'Cupidon unit 2 Amoureux de la Foire d’Octobre pour toute la partie.',
@@ -1254,7 +1262,9 @@ function LoupGarouHostArena({
               </div>
               <div className="space-y-2 max-w-2xl mx-auto">
                 <p className="text-xs font-mono font-bold text-indigo-300 uppercase">
-                  Nuit en cours · Mode discret (yeux ouverts)
+                  {lg.stage === 'NIGHT_WOLFY'
+                    ? '⚡ Nuit simultanée à Barakiville — Mode Wolfy (autour de la table)'
+                    : 'Nuit en cours · Mode discret (yeux ouverts)'}
                 </p>
                 <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white">
                   {nightInstructions[lg.stage]?.title}
@@ -1263,9 +1273,14 @@ function LoupGarouHostArena({
                   {nightInstructions[lg.stage]?.detail}
                 </p>
               </div>
+              {ritualSecLeft !== null && (
+                <div className="font-mono text-4xl sm:text-5xl font-black text-indigo-300 tabular-nums">
+                  {ritualSecLeft} s
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
                 <span className="px-4 py-2 rounded-xl bg-indigo-950/60 border border-indigo-400/40 font-mono text-sm font-bold text-indigo-200 tabular-nums">
-                  {validatedNightCount} / {alivePlayers.length} validations enregistrées
+                  {validatedNightCount} / {alivePlayers.length} joueurs prêts
                 </span>
                 {!readOnlyTv && (
                   <button
@@ -1273,7 +1288,11 @@ function LoupGarouHostArena({
                     onClick={() => onSend({ type: 'lg_force_next_night' })}
                     className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <span>Passer à la phase suivante</span>
+                    <span>
+                      {lg.stage === 'NIGHT_WOLFY'
+                        ? 'Clôturer la nuit maintenant'
+                        : 'Passer à la phase suivante'}
+                    </span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 )}
@@ -1697,6 +1716,7 @@ function LoupGarouHostArena({
         open={lgGuideOpen}
         onClose={() => setLgGuideOpen(false)}
         initialTab={lgGuideTab}
+        playerCount={lg.players.length}
       />
     </div>
   );
@@ -2641,6 +2661,22 @@ export function PartyHostStage({
     return (
       <ImposteurHostArena
         imp={party.imposteur}
+        serverOffsetMs={serverOffsetMs}
+        readOnlyTv={readOnlyTv}
+        onSend={onSend}
+      />
+    );
+  }
+  if (
+    party.game === 'time_bomb' ||
+    party.game === 'gartic_phone' ||
+    party.game === 'fake_artist' ||
+    party.game === 'jackbox' ||
+    party.game === 'blooket'
+  ) {
+    return (
+      <NewPartyHostStage
+        roomState={roomState}
         serverOffsetMs={serverOffsetMs}
         readOnlyTv={readOnlyTv}
         onSend={onSend}

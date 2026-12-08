@@ -22,6 +22,7 @@ import {
   type ReactionEvent,
   type RoomPublicState,
 } from '../../shared/types';
+import { getGameTheme } from '../lib/gameThemes';
 import { soundEngine } from '../lib/sound';
 import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { PartyHostStage } from './PartyHostStage';
@@ -129,7 +130,7 @@ export function TvDisplayView({
           particleCount: 140,
           spread: 95,
           origin: { y: 0.6 },
-          colors: ['#F59E0B', '#EF4444', '#10B981', '#FBBF24', '#F8FAFC'],
+          colors: getGameTheme(roomState.activeGame).confettiColors,
         });
         if (roomState.players.length >= 2) {
           loserSoundTimerRef.current = window.setTimeout(() => {
@@ -235,6 +236,7 @@ export function TvDisplayView({
   const activeGame = roomState.activeGame ?? 'quiz';
   const activeGameMeta =
     PARTY_GAMES_META.find((g) => g.id === activeGame) ?? PARTY_GAMES_META[0];
+  const activeTheme = getGameTheme(activeGame);
   const connectedPlayers = roomState.players.filter((p) => p.connected);
   const activeSurvivors = roomState.players.filter((p) => !p.eliminated);
   const connectedActivePlayers = connectedPlayers.filter((p) => !p.eliminated);
@@ -247,50 +249,56 @@ export function TvDisplayView({
   const teamStandings = computeTeamStandings(roomState);
 
   return (
-    <div className="fixed inset-0 z-40 bg-[#0B1120] text-slate-100 flex flex-col overflow-y-auto">
+    <div
+      className={`fixed inset-0 z-40 ${activeTheme.pageBgClass} text-slate-100 flex flex-col overflow-y-auto transition-colors duration-300`}
+      style={activeTheme.backdropStyle}
+    >
       <FloatingReactions reactions={reactions} />
 
-      <header className="w-full max-w-7xl mx-auto px-4 sm:px-10 pt-3 sm:pt-4 pb-1 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          <img
-            src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
-            alt="Oufti BarakQuiz"
-            referrerPolicy="no-referrer"
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-slate-700/80 shrink-0"
-          />
-          <span className="font-display text-sm sm:text-base font-extrabold text-white truncate">
-            Oufti BarakQuiz
-          </span>
-          <span className="text-slate-600 shrink-0" aria-hidden="true">
-            ·
-          </span>
-          <span className="font-mono text-xs sm:text-sm font-bold text-amber-400 tabular-nums whitespace-nowrap shrink-0">
-            Table {roomState.roomCode}
-          </span>
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-sky-300 whitespace-nowrap">
-            <Tv className="w-3.5 h-3.5" />
-            <span>Écran TV</span>
-          </span>
-        </div>
+      <header
+        className={`w-full border-b ${activeTheme.headerBorderClass} ${activeTheme.headerBgClass} backdrop-blur-md sticky top-0 z-30 shrink-0 transition-colors`}
+      >
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-10 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <img
+              src="./src/assets/images/oufti_barakquiz_icon_1796339376591.jpg"
+              alt="Oufti BarakQuiz"
+              referrerPolicy="no-referrer"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-slate-700/80 shrink-0"
+            />
+            <span className="font-display text-sm sm:text-base font-extrabold text-white truncate">
+              Oufti BarakQuiz
+            </span>
+            <span className="text-slate-600 shrink-0" aria-hidden="true">
+              ·
+            </span>
+            <span className={`font-mono text-xs sm:text-sm font-bold ${activeTheme.accentTextClass} tabular-nums whitespace-nowrap shrink-0`}>
+              Table {roomState.roomCode}
+            </span>
+            <span className={`hidden sm:inline-flex items-center gap-1.5 text-xs font-bold ${activeTheme.accentMutedTextClass} whitespace-nowrap`}>
+              <Tv className="w-3.5 h-3.5" />
+              <span>Écran TV · {activeTheme.glyph} {activeGameMeta.shortTitle}</span>
+            </span>
+          </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.unlock();
-              onToggleMute();
-            }}
-            className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
-            aria-label={muted ? 'Activer le son' : 'Couper le son'}
-            title={muted ? 'Activer le son' : 'Couper le son'}
-          >
-            {muted ? (
-              <VolumeX className="w-4 h-4 text-slate-400" />
-            ) : (
-              <Volume2 className="w-4 h-4 text-amber-400" />
-            )}
-            <span className="hidden sm:inline">{muted ? 'Son coupé' : 'Son TV actif'}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlock();
+                onToggleMute();
+              }}
+              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+              aria-label={muted ? 'Activer le son' : 'Couper le son'}
+              title={muted ? 'Activer le son' : 'Couper le son'}
+            >
+              {muted ? (
+                <VolumeX className="w-4 h-4 text-slate-400" />
+              ) : (
+                <Volume2 className={`w-4 h-4 ${activeTheme.accentTextClass}`} />
+              )}
+              <span className="hidden sm:inline">{muted ? 'Son coupé' : 'Son TV actif'}</span>
+            </button>
 
           <button
             type="button"
@@ -315,20 +323,22 @@ export function TvDisplayView({
             <X className="w-4 h-4" />
             <span className="hidden sm:inline">Quitter</span>
           </button>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-10 pt-2 pb-6 sm:py-6 flex flex-col">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-10 pt-4 pb-6 sm:py-6 flex flex-col">
         {/* LOBBY ON TV */}
         {roomState.phase === 'LOBBY' && (
           <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-6 space-y-5">
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-3">
+              <div className={`border rounded-3xl p-6 sm:p-8 space-y-3 ${activeTheme.surfaceClass} ${activeTheme.cardBorderClass}`}>
                 <p
-                  className="text-xs font-mono font-bold uppercase tracking-wider"
-                  style={{ color: activeGameMeta.accentHex }}
+                  className="text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-1.5"
+                  style={{ color: activeTheme.accentHex }}
                 >
-                  Salon en attente · {activeGameMeta.shortTitle}
+                  <span aria-hidden="true">{activeTheme.glyph}</span>
+                  <span>Salon en attente · {activeGameMeta.shortTitle}</span>
                 </p>
                 <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white leading-tight">
                   Rejoignez la table sur vos téléphones !
@@ -341,13 +351,13 @@ export function TvDisplayView({
               <QrJoinCard roomCode={roomState.roomCode} cloudMode={cloudMode} />
             </div>
 
-            <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-5">
+            <div className={`lg:col-span-6 border rounded-3xl p-6 sm:p-8 space-y-5 ${activeTheme.surfaceClass}`}>
               <div className="flex items-center justify-between gap-3">
                 <h2 className="font-display text-2xl font-extrabold text-white flex items-center gap-2.5">
-                  <Users className="w-6 h-6 text-amber-400" />
+                  <Users className={`w-6 h-6 ${activeTheme.accentTextClass}`} />
                   <span>Joueurs connectés</span>
                 </h2>
-                <span className="font-mono text-lg font-extrabold text-amber-300 tabular-nums">
+                <span className={`font-mono text-lg font-extrabold ${activeTheme.accentMutedTextClass} tabular-nums`}>
                   {roomState.players.length}
                 </span>
               </div>
@@ -363,7 +373,7 @@ export function TvDisplayView({
                     return (
                       <div
                         key={p.id}
-                        className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-950/75 border border-slate-800"
+                        className={`flex items-center gap-3 px-4 py-3 rounded-2xl border ${activeTheme.surfaceSubtleClass}`}
                       >
                         <PlayerAvatar avatar={p.avatar} alt={p.name} size="md" />
                         <div className="min-w-0 flex-1">

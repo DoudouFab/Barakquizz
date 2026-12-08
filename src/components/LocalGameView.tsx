@@ -489,10 +489,17 @@ export function LocalGameView({
                       onClick={() =>
                         setCategories(CATEGORIES_META.map((c) => c.id))
                       }
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-xs font-semibold text-amber-200 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
                       <Shuffle className="w-3 h-3" />
-                      <span>Tout</span>
+                      <span>Tout sélectionner</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCategories([])}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer whitespace-nowrap"
+                    >
+                      Tout désélectionner
                     </button>
                     <button
                       type="button"
@@ -579,12 +586,12 @@ export function LocalGameView({
                   </span>
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
                     {[
-                      { sec: 10, label: '10s' },
+                      { sec: 0, label: 'Sans' },
                       { sec: 15, label: '15s' },
                       { sec: 20, label: '20s' },
                       { sec: 30, label: '30s' },
                       { sec: 60, label: '1 min' },
-                      { sec: 0, label: 'Sans' },
+                      { sec: 90, label: '1min30' },
                     ].map(({ sec, label }) => (
                       <button
                         key={sec}

@@ -12,20 +12,62 @@ import type {
 } from './types';
 import {
   CODENAMES_WORDS_BANK,
-  IMPOSTEUR_WORDS_BANK,
-  LOUP_GAROU_NARRATIVE_CATALOG,
+  IMPOSTEUR_WORDS_BANK as IMPOSTEUR_WORDS_BASE,
+  LOUP_GAROU_NARRATIVE_CATALOG as LOUP_GAROU_NARRATIVE_CATALOG_BASE,
   MOUTON_PROMPTS_BANK,
-  QUI_SUIS_JE_CHARACTERS_BANK,
+  QUI_SUIS_JE_CHARACTERS_BANK as QUI_SUIS_JE_CHARACTERS_BASE,
   pickLgRandomLine,
   type ImposteurWordPairSeed,
   type MoutonPromptSeed as MoutonPromptItem,
   type QuiSuisJeCharacterItem,
 } from './banks/partyCatalogs';
+import {
+  EXTRA_CODENAMES_WORDS,
+  EXTRA_IMPOSTEUR_WORDS,
+  EXTRA_LG_NARRATIVE,
+  EXTRA_MOUTON_PROMPTS,
+  EXTRA_QUI_SUIS_JE_CHARACTERS,
+} from './banks/expandedPartyCatalogs';
+
+export const IMPOSTEUR_WORDS_BANK: ImposteurWordPairSeed[] = [
+  ...IMPOSTEUR_WORDS_BASE,
+  ...EXTRA_IMPOSTEUR_WORDS,
+];
+
+export const QUI_SUIS_JE_CHARACTERS_BANK: QuiSuisJeCharacterItem[] = [
+  ...QUI_SUIS_JE_CHARACTERS_BASE,
+  ...EXTRA_QUI_SUIS_JE_CHARACTERS,
+];
+
+export const LOUP_GAROU_NARRATIVE_CATALOG = {
+  ...LOUP_GAROU_NARRATIVE_CATALOG_BASE,
+  ouftiVillageIntros: [
+    ...LOUP_GAROU_NARRATIVE_CATALOG_BASE.ouftiVillageIntros,
+    ...EXTRA_LG_NARRATIVE.ouftiVillageIntros,
+  ],
+  sleepPrompts: [
+    ...LOUP_GAROU_NARRATIVE_CATALOG_BASE.sleepPrompts,
+    ...EXTRA_LG_NARRATIVE.sleepPrompts,
+  ],
+  calmDawnLines: [
+    ...LOUP_GAROU_NARRATIVE_CATALOG_BASE.calmDawnLines,
+    ...EXTRA_LG_NARRATIVE.calmDawnLines,
+  ],
+  wolfKillCauses: [
+    ...LOUP_GAROU_NARRATIVE_CATALOG_BASE.wolfKillCauses,
+    ...EXTRA_LG_NARRATIVE.wolfKillCauses,
+  ],
+  witchPoisonCauses: [
+    ...LOUP_GAROU_NARRATIVE_CATALOG_BASE.witchPoisonCauses,
+    ...EXTRA_LG_NARRATIVE.witchPoisonCauses,
+  ],
+  dayDebateRumors: [
+    ...LOUP_GAROU_NARRATIVE_CATALOG_BASE.dayDebateRumors,
+    ...EXTRA_LG_NARRATIVE.dayDebateRumors,
+  ],
+};
 
 export {
-  IMPOSTEUR_WORDS_BANK,
-  LOUP_GAROU_NARRATIVE_CATALOG,
-  QUI_SUIS_JE_CHARACTERS_BANK,
   pickLgRandomLine,
   type ImposteurWordPairSeed,
   type MoutonPromptItem,
@@ -58,6 +100,8 @@ export const DEFAULT_PARTY_CONFIG: PartyConfig = {
     petite_fille: true,
   },
   lgWolfCount: 0,
+  lgAutoBalance: true,
+  lgFastWolfyMode: true,
   lgVoteSystem: 'secret_runoff',
   lgRevealRoleOnDeath: true,
   lgWitchCanSelfHeal: true,
@@ -70,17 +114,41 @@ export const DEFAULT_PARTY_CONFIG: PartyConfig = {
   // Qui Suis-Je ?
   qsTargetScore: 5,
   qsCategory: 'mix',
+  qsCategories: [],
   qsTurnTimerSec: 0,
   qsAllowSelfNextTurn: false,
   qsMaxRounds: 0,
   // L'Imposteur
   imposteurCount: 0,
+  imposteurMinCount: 0,
+  imposteurMaxCount: 0,
+  imposteurMode: 'mix',
   imposteurMrWhite: true,
   imposteurKnowsRole: false,
   imposteurClueMode: 'written',
   imposteurTheme: 'mix',
+  imposteurThemes: [],
   imposteurRoundsToWin: 1,
   imposteurVoteTimerSec: 0,
+  // Time Bomb
+  tbTimerSec: 0,
+  tbBombCount: 1,
+  tbMoriartyMin: 0,
+  tbMoriartyMax: 0,
+  // Gartic Phone
+  gpWriteSec: 60,
+  gpDrawSec: 75,
+  // Fake Artist
+  faRounds: 2,
+  faStrokeTimerSec: 0,
+  faCategory: 'mix',
+  faCategories: [],
+  // Jackbox
+  jbRounds: 2,
+  jbWriteSec: 60,
+  jbVoteSec: 30,
+  // Blooket
+  bkDurationSec: 180,
 };
 
 export function normalizePartyConfig(raw?: Partial<PartyConfig> | null): PartyConfig {
@@ -92,7 +160,7 @@ export function normalizePartyConfig(raw?: Partial<PartyConfig> | null): PartyCo
   return {
     moutonRounds: clamp(r.moutonRounds, 3, 20, DEFAULT_PARTY_CONFIG.moutonRounds),
     moutonTargetScore: clamp(r.moutonTargetScore, 2, 15, DEFAULT_PARTY_CONFIG.moutonTargetScore),
-    moutonTimerSec: clamp(r.moutonTimerSec, 0, 120, DEFAULT_PARTY_CONFIG.moutonTimerSec),
+    moutonTimerSec: clamp(r.moutonTimerSec, 0, 180, DEFAULT_PARTY_CONFIG.moutonTimerSec),
     moutonBlackSheepEnabled:
       typeof r.moutonBlackSheepEnabled === 'boolean'
         ? r.moutonBlackSheepEnabled
@@ -142,6 +210,14 @@ export function normalizePartyConfig(raw?: Partial<PartyConfig> | null): PartyCo
       petite_fille: r.lgRoles?.petite_fille ?? DEFAULT_PARTY_CONFIG.lgRoles.petite_fille,
     },
     lgWolfCount: clamp(r.lgWolfCount, 0, 4, DEFAULT_PARTY_CONFIG.lgWolfCount),
+    lgAutoBalance:
+      typeof r.lgAutoBalance === 'boolean'
+        ? r.lgAutoBalance
+        : DEFAULT_PARTY_CONFIG.lgAutoBalance,
+    lgFastWolfyMode:
+      typeof r.lgFastWolfyMode === 'boolean'
+        ? r.lgFastWolfyMode
+        : DEFAULT_PARTY_CONFIG.lgFastWolfyMode,
     lgVoteSystem:
       r.lgVoteSystem === 'secret_direct' || r.lgVoteSystem === 'public_live'
         ? r.lgVoteSystem
@@ -182,30 +258,71 @@ export function normalizePartyConfig(raw?: Partial<PartyConfig> | null): PartyCo
         ? r.lgReopenBetweenRoles
         : DEFAULT_PARTY_CONFIG.lgReopenBetweenRoles,
     qsTargetScore: clamp(r.qsTargetScore, 1, 20, DEFAULT_PARTY_CONFIG.qsTargetScore),
-    qsCategory:
-      typeof r.qsCategory === 'string' && r.qsCategory.trim()
-        ? r.qsCategory
-        : DEFAULT_PARTY_CONFIG.qsCategory,
-    qsTurnTimerSec: clamp(r.qsTurnTimerSec, 0, 120, DEFAULT_PARTY_CONFIG.qsTurnTimerSec),
+    ...(() => {
+      const rawList = Array.isArray(r.qsCategories)
+        ? r.qsCategories
+        : typeof r.qsCategory === 'string' && r.qsCategory.trim() && r.qsCategory !== 'mix'
+          ? r.qsCategory.split(',')
+          : [];
+      const cleaned = Array.from(
+        new Set(
+          rawList
+            .map((t) => (typeof t === 'string' ? t.trim() : ''))
+            .filter((t) => t && t !== 'mix')
+        )
+      );
+      return {
+        qsCategories: cleaned,
+        qsCategory: cleaned.length > 0 ? cleaned.join(',') : 'mix',
+      };
+    })(),
+    qsTurnTimerSec: clamp(r.qsTurnTimerSec, 0, 180, DEFAULT_PARTY_CONFIG.qsTurnTimerSec),
     qsAllowSelfNextTurn:
       typeof r.qsAllowSelfNextTurn === 'boolean'
         ? r.qsAllowSelfNextTurn
         : DEFAULT_PARTY_CONFIG.qsAllowSelfNextTurn,
     qsMaxRounds: clamp(r.qsMaxRounds, 0, 40, DEFAULT_PARTY_CONFIG.qsMaxRounds),
-    imposteurCount: clamp(r.imposteurCount, 0, 3, DEFAULT_PARTY_CONFIG.imposteurCount),
-    imposteurMrWhite:
-      typeof r.imposteurMrWhite === 'boolean'
-        ? r.imposteurMrWhite
-        : DEFAULT_PARTY_CONFIG.imposteurMrWhite,
+    ...(() => {
+      const legacyCount = clamp(r.imposteurCount, 0, 6, DEFAULT_PARTY_CONFIG.imposteurCount);
+      const minC = clamp(r.imposteurMinCount ?? legacyCount, 0, 6, legacyCount);
+      const maxC = clamp(r.imposteurMaxCount ?? legacyCount, 0, 6, legacyCount);
+      const fixedMin = minC === 0 || maxC === 0 ? 0 : Math.min(minC, maxC);
+      const fixedMax = minC === 0 || maxC === 0 ? 0 : Math.max(minC, maxC);
+      const mode: 'impostor_only' | 'mr_white_only' | 'mix' =
+        r.imposteurMode === 'impostor_only' ||
+        r.imposteurMode === 'mr_white_only' ||
+        r.imposteurMode === 'mix'
+          ? r.imposteurMode
+          : r.imposteurMrWhite === false
+            ? 'impostor_only'
+            : 'mix';
+      const rawThemes = Array.isArray(r.imposteurThemes)
+        ? r.imposteurThemes
+        : typeof r.imposteurTheme === 'string' && r.imposteurTheme.trim() && r.imposteurTheme !== 'mix'
+          ? r.imposteurTheme.split(',')
+          : [];
+      const cleanedThemes = Array.from(
+        new Set(
+          rawThemes
+            .map((t) => (typeof t === 'string' ? t.trim() : ''))
+            .filter((t) => t && t !== 'mix')
+        )
+      );
+      return {
+        imposteurCount: fixedMin,
+        imposteurMinCount: fixedMin,
+        imposteurMaxCount: fixedMax,
+        imposteurMode: mode,
+        imposteurMrWhite: mode !== 'impostor_only',
+        imposteurThemes: cleanedThemes,
+        imposteurTheme: cleanedThemes.length > 0 ? cleanedThemes.join(',') : 'mix',
+      };
+    })(),
     imposteurKnowsRole:
       typeof r.imposteurKnowsRole === 'boolean'
         ? r.imposteurKnowsRole
         : DEFAULT_PARTY_CONFIG.imposteurKnowsRole,
     imposteurClueMode: r.imposteurClueMode === 'oral' ? 'oral' : 'written',
-    imposteurTheme:
-      typeof r.imposteurTheme === 'string' && r.imposteurTheme.trim()
-        ? r.imposteurTheme
-        : DEFAULT_PARTY_CONFIG.imposteurTheme,
     imposteurRoundsToWin: clamp(
       r.imposteurRoundsToWin,
       1,
@@ -218,6 +335,50 @@ export function normalizePartyConfig(raw?: Partial<PartyConfig> | null): PartyCo
       180,
       DEFAULT_PARTY_CONFIG.imposteurVoteTimerSec
     ),
+    tbTimerSec: clamp(r.tbTimerSec, 0, 180, DEFAULT_PARTY_CONFIG.tbTimerSec ?? 0),
+    tbBombCount: r.tbBombCount === 2 ? 2 : 1,
+    ...(() => {
+      const minM = clamp(r.tbMoriartyMin, 0, 6, 0);
+      const maxM = clamp(r.tbMoriartyMax, 0, 6, minM);
+      if (minM === 0 || maxM === 0) {
+        return { tbMoriartyMin: 0, tbMoriartyMax: 0 };
+      }
+      return {
+        tbMoriartyMin: Math.min(minM, maxM),
+        tbMoriartyMax: Math.max(minM, maxM),
+      };
+    })(),
+    gpWriteSec: clamp(r.gpWriteSec, 0, 180, DEFAULT_PARTY_CONFIG.gpWriteSec ?? 60),
+    gpDrawSec: clamp(r.gpDrawSec, 0, 240, DEFAULT_PARTY_CONFIG.gpDrawSec ?? 75),
+    faRounds: clamp(r.faRounds, 1, 3, DEFAULT_PARTY_CONFIG.faRounds ?? 2),
+    faStrokeTimerSec: clamp(
+      r.faStrokeTimerSec,
+      0,
+      180,
+      DEFAULT_PARTY_CONFIG.faStrokeTimerSec ?? 0
+    ),
+    ...(() => {
+      const rawList = Array.isArray(r.faCategories)
+        ? r.faCategories
+        : typeof r.faCategory === 'string' && r.faCategory.trim() && r.faCategory !== 'mix'
+          ? r.faCategory.split(',')
+          : [];
+      const cleaned = Array.from(
+        new Set(
+          rawList
+            .map((t) => (typeof t === 'string' ? t.trim() : ''))
+            .filter((t) => t && t !== 'mix')
+        )
+      );
+      return {
+        faCategories: cleaned,
+        faCategory: cleaned.length > 0 ? cleaned.join(',') : 'mix',
+      };
+    })(),
+    jbRounds: clamp(r.jbRounds, 1, 4, DEFAULT_PARTY_CONFIG.jbRounds ?? 2),
+    jbWriteSec: clamp(r.jbWriteSec, 0, 180, DEFAULT_PARTY_CONFIG.jbWriteSec ?? 60),
+    jbVoteSec: clamp(r.jbVoteSec, 0, 180, DEFAULT_PARTY_CONFIG.jbVoteSec ?? 30),
+    bkDurationSec: clamp(r.bkDurationSec, 0, 600, DEFAULT_PARTY_CONFIG.bkDurationSec ?? 180),
   };
 }
 
@@ -303,7 +464,7 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     tabLabel: 'Mouton Mouton',
     shortTitle: 'Mouton Baraki',
     title: 'Pense comme le troupeau… sinon tu repars avec le Mouton Noir !',
-    subtitle: '240+ thèmes apéro · Réponses secrètes · Fusion intelligente',
+    subtitle: '600+ thèmes apéro · Réponses secrètes · Fusion intelligente',
     tagline: 'Réponses secrètes · Fusion intelligente · Chasse au Mouton Noir',
     description:
       'Une question absurde s’affiche sur la télé : chaque joueur écrit en cachette la première réponse qui lui vient. Si tu penses comme la majorité, tu marques ! Si tu es le seul à avoir répondu un truc lunaire, tu chopes le Mouton Noir.',
@@ -318,7 +479,7 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     activeTabClass: 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-lg shadow-emerald-500/20',
     cardBorderClass: 'border-emerald-400/35',
     highlights: [
-      { title: '240+ thèmes variés', detail: 'Friterie, apéro, Belgique, ciné, galères et questions de soirée.' },
+      { title: '600+ thèmes variés', detail: 'Friterie, apéro, Belgique, ciné, galères et questions de soirée.' },
       { title: 'Fusion intelligente', detail: 'L’appli regroupe auto fautes et variantes, avec 1 clic pour affiner.' },
       { title: 'Le Mouton Noir 🖤', detail: 'Le joueur unique isolé hérite du Mouton Noir et ne peut pas gagner la coupe !' },
     ],
@@ -348,10 +509,10 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     tabLabel: 'Code Name',
     shortTitle: 'Code Barak',
     title: 'Rouge vs Bleu : un seul mot-indice pour faire deviner 25 dossiers belges',
-    subtitle: '1 140+ mots · Grille 5×5 classifiée · Maîtres-Espions sur téléphone',
+    subtitle: '1 500+ mots · Grille 5×5 classifiée · Maîtres-Espions sur téléphone',
     tagline: '2 équipes · Clé secrète isolée par espion · Tension maximale',
     description:
-      '25 mots choisis parmi plus de 1 140 dossiers s’étalent sur l’écran central. Seuls les deux Maîtres-Espions voient la carte des couleurs secrètes sur leur téléphone et balancent un indice en 1 mot + un chiffre sans faire cliquer sur l’Assassin !',
+      '25 mots choisis parmi plus de 1 500 dossiers s’étalent sur l’écran central. Seuls les deux Maîtres-Espions voient la carte des couleurs secrètes sur leur téléphone et balancent un indice en 1 mot + un chiffre sans faire cliquer sur l’Assassin !',
     shortRule:
       '2 équipes (Rouge vs Bleu) s’affrontent sur 25 mots. Les Maîtres-Espions donnent 1 mot-indice + 1 chiffre depuis leur téléphone ; leurs agents trouvent leurs cartes en évitant l’Assassin noir.',
     minPlayersLabel: '4 à 16 joueurs (ou dès 2)',
@@ -363,7 +524,7 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     activeTabClass: 'bg-sky-400 text-slate-950 border-sky-300 shadow-lg shadow-sky-500/20',
     cardBorderClass: 'border-sky-400/35',
     highlights: [
-      { title: '1 140+ mots uniques', detail: 'Parties infinies entre terroir belge, pop culture, objets et double sens.' },
+      { title: '1 500+ mots uniques', detail: 'Parties infinies entre terroir belge, pop culture, objets et double sens.' },
       { title: 'Clé 100 % privée', detail: 'La grille colorée n’apparaît jamais sur la télé : seulement chez les 2 espions.' },
       { title: 'Carte Assassin 💀', detail: 'Une mauvaise déduction sur l’Addition noire et l’équipe adverse gagne direct !' },
     ],
@@ -445,7 +606,7 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     tabLabel: 'Qui Suis-Je ?',
     shortTitle: 'Post-It Barak',
     title: 'Tout le monde connaît ton personnage… sauf toi !',
-    subtitle: '200+ personnages & personnalités · Tours de questions · Mot neuf à chaque point',
+    subtitle: '580+ personnages & personnalités · Tours de questions · Mot neuf à chaque point',
     tagline: 'Post-it virtuel sur le front · Questions Oui/Non · +1 pt & nouveau personnage dès que tu trouves',
     description:
       'Chaque joueur reçoit une célébrité ou un personnage fictif collé virtuellement sur le front. Sur ton téléphone, tu vois les personnages de TOUS les autres joueurs mais jamais le tien ! Chacun pose une question à son tour jusqu’à deviner son identité.',
@@ -490,7 +651,7 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     tabLabel: 'L’Imposteur',
     shortTitle: 'Imposteur Barak',
     title: 'Même mot pour presque tout le monde… qui bluffe autour de la table ?',
-    subtitle: '125+ paires secrètes · Indices tour par tour · Mr. White & vote secret',
+    subtitle: '380+ paires secrètes · Indices tour par tour · Mr. White & vote secret',
     tagline: 'Undercover belge · Mot piège discret · Indices écrits ou oraux · Dépouillement nominatif',
     description:
       'Presque toute la table reçoit le même mot secret (ex. « Fricadelle »), sauf L’Imposteur qui reçoit un mot très proche (« Cervelas ») et Mr. White qui n’a aucun mot ! Donne un indice crédible sans trop en révéler, puis démasque l’intrus.',
@@ -505,7 +666,7 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
     activeTabClass: 'bg-cyan-400 text-slate-950 border-cyan-300 shadow-lg shadow-cyan-500/20',
     cardBorderClass: 'border-cyan-400/35',
     highlights: [
-      { title: '125+ paires pièges', detail: 'Belgique, apéro, ciné, bouffe, quotidien et sports : mots proches garantis.' },
+      { title: '380+ paires pièges', detail: 'Belgique, apéro, ciné, bouffe, quotidien et sports : mots proches garantis.' },
       { title: 'Mode Undercover pur', detail: 'Tu peux cacher aux joueurs s’ils sont Civil ou Imposteur pour un bluff total.' },
       { title: 'Dernier mot Mr. White', detail: 'Éliminé sans mot ? Mr. White peut encore voler la victoire s’il devine le mot !' },
     ],
@@ -530,16 +691,230 @@ export const PARTY_GAMES_META: PartyGameThemeMeta[] = [
       tips: 'Équilibre garanti : au moins 2 Civils et au maximum 1 intrus de moins que de Civils (ex. 4 joueurs = 3 Civils + 1 Imposteur, 5 joueurs = 3 Civils + 1 Imposteur + 1 Mr. White).',
     },
   },
+  {
+    id: 'time_bomb',
+    tabLabel: 'Time Bomb',
+    shortTitle: 'Barak’Boom',
+    title: 'Coupe les bons fils avant que la bombe n’explose dans la friterie !',
+    subtitle: 'Rôle caché · Cartes regardées puis posées · Pince coupante chez tes potes',
+    tagline: 'Sherlock vs Moriarty · Tu regardes ta main, elle se recache · Bluff & désamorçage',
+    description:
+      'Chacun reçoit un rôle secret (Démineur ou Poseur de Bombe) toujours protégé par un voile. L’écran central distribue les fils, chacun regarde les siens sur son téléphone avant qu’ils ne se recachent face cachée, puis celui qui a la pince choisit chez quel joueur couper une carte !',
+    shortRule:
+      'Regarde ton rôle et tes cartes sur ton téléphone avant qu’elles se recachent, repère l’ordre de grandeur des méchants et le nombre de bombes (1 ou 2), puis clique chez un joueur pour couper un fil !',
+    minPlayersLabel: '4 à 12 joueurs (dès 3)',
+    heroImage: './src/assets/images/hero_timebomb_barak_1796721619245.jpg',
+    heroAlt: 'Détective belge en sueur dans une friterie tenant une pince dorée au-dessus d’une bombe en pot de mayonnaise géante',
+    accentHex: '#EF4444',
+    badgeText: 'Bluff & déminage',
+    primaryBtnClass: 'bg-red-500 hover:bg-red-400 text-white',
+    activeTabClass: 'bg-red-500 text-white border-red-400 shadow-lg shadow-red-500/25',
+    cardBorderClass: 'border-red-400/35',
+    highlights: [
+      { title: '4 à 12 joueurs · 1 ou 2 Bombes', detail: 'Adapte les équipes et ajoute une 2e bombe pour les grandes tablées !' },
+      { title: 'Ballottage gentils / méchants', detail: 'Tu connais l’ordre de grandeur (ex. 2 ou 3, 3 ou 4 méchants) sans certitude totale.' },
+      { title: 'Voile & mode carte à poser', detail: 'Rôle caché accessible au toucher, cartes regardées puis retournées face cachée.' },
+    ],
+    detailedRules: {
+      overview:
+        'Deux camps cachés s’affrontent en 4 manches rapides : les Démineurs doivent couper autant de Fils Verts qu’il y a de joueurs, tandis que l’équipe Moriarty cherche à faire couper la Bombe ou faire écouler les 4 manches.',
+      setup:
+        'Tout le monde lit son rôle secret derrière son voile. À chaque manche, l’écran central distribue les cartes sur les téléphones (5 cartes manche 1, puis 4, 3, 2).',
+      turnSteps: [
+        '1. Regarde puis recache : appuie pour voir quelles cartes tu as en main (ex. 2 Fils Verts, 1 Bombe). Dès que tu relâches ou après quelques secondes, tes cartes se retournent face cachée !',
+        '2. Bluff à table : chacun annonce à voix haute ce qu’il prétend avoir devant lui.',
+        '3. Coupe ciblée : le détenteur de la Pince ✂️ clique sur le joueur de son choix, puis choisit l’une de ses cartes face cachée.',
+        '4. Passage de pince : la personne qui vient d’être coupée récupère la Pince pour le tour suivant.',
+      ],
+      scoringOrRoles: [
+        '🕵️ Démineurs (Sherlock) : gagnent dès que tous les Fils Verts (autant que de joueurs) sont coupés.',
+        '💣 Poseurs (Moriarty) : gagnent immédiatement si quelqu’un coupe la Bombe 💣 ou si la 4e manche se termine sans avoir trouvé tous les Fils Verts.',
+      ],
+      winCondition: 'Trouve tous les Fils Verts avant la fin de la 4e manche sans jamais toucher la Bombe !',
+      tips: 'Méfie-toi de celui qui te supplie absolument de couper chez lui… ou qui crie un peu trop fort qu’il n’a que du Neutre !',
+    },
+  },
+  {
+    id: 'gartic_phone',
+    tabLabel: 'Gartic Phone',
+    shortTitle: 'Gartic Barak',
+    title: 'Téléphone arabe dessiné au doigt : de la phrase culte au carnage !',
+    subtitle: 'Phrases délirantes · Dessin au doigt · Album animé sur TV',
+    tagline: 'Écris une phrase · Dessine celle du voisin · Devine son chef-d’œuvre',
+    description:
+      'Tout le monde écrit une phrase absurde sur son téléphone, puis dessine la phrase reçue avec le doigt, puis essaie de deviner le dessin d’un autre ! À la fin, l’écran central dévoile chaque album étape par étape devant toute la table.',
+    shortRule:
+      'Écris une phrase folle, dessine au doigt celle qu’on t’envoie, devine les gribouillis suivants, puis mate le désastre étape par étape sur la TV !',
+    minPlayersLabel: '3 à 16 joueurs',
+    heroImage: './src/assets/images/hero_gartic_barak_1796721619997.jpg',
+    heroAlt: 'Gaufre belge à lunettes et pigeon en béret gribouillant des dessins fous dans un café néon',
+    accentHex: '#EC4899',
+    badgeText: 'Dessin & téléphone arabe',
+    primaryBtnClass: 'bg-pink-500 hover:bg-pink-400 text-white',
+    activeTabClass: 'bg-pink-500 text-white border-pink-400 shadow-lg shadow-pink-500/25',
+    cardBorderClass: 'border-pink-400/35',
+    highlights: [
+      { title: 'Toile tactile fluide', detail: '6 couleurs, 3 tailles de trait, gomme et annuler sur chaque téléphone.' },
+      { title: 'Chaînes automatiques', detail: 'Les carnets tournent sans prise de tête entre tous les joueurs.' },
+      { title: 'Album final TV', detail: 'L’animateur fait défiler chaque chaîne étape par étape au rythme des fous rires.' },
+    ],
+    detailedRules: {
+      overview:
+        'Le célèbre téléphone arabe dessiné : chaque joueur démarre une histoire qui passe de téléphone en téléphone entre écriture, dessin et devinette.',
+      setup: 'Réglez les durées d’écriture et de dessin puis lancez la partie.',
+      turnSteps: [
+        '1. Écriture : invente une situation improbable sur ton téléphone.',
+        '2. Dessin : dessine au doigt la phrase reçue avant la fin du chrono.',
+        '3. Devinette : résume en une phrase ce que représente le dessin reçu.',
+        '4. Révélation TV : parcourez ensemble chaque album du début à la fin !',
+      ],
+      scoringOrRoles: [
+        'Mode 100 % ambiance : pas d’élimination, tout le monde participe à toutes les étapes en même temps.',
+      ],
+      winCondition: 'Le vrai gagnant est celui qui déclenche le plus gros fou rire lors de la révélation finale !',
+      tips: 'Mieux vaut un bonhomme bâton expressif avec deux détails clés qu’une œuvre d’art inachevée au bout du chrono.',
+    },
+  },
+  {
+    id: 'fake_artist',
+    tabLabel: 'Faux Artiste',
+    shortTitle: 'Faux Artiste',
+    title: 'Un trait chacun sur la même toile… qui ne connaît pas le mot secret ?',
+    subtitle: 'Toile partagée en direct · 1 seul trait par tour · Vote & dernière chance',
+    tagline: 'Tout le monde dessine sur la TV · Le Faux Artiste bluffe à l’aveugle',
+    description:
+      'Tous les joueurs connaissent le mot secret sauf LE Faux Artiste, qui n’a que la catégorie ! Chacun ajoute à tour de rôle UN seul trait continu sur la toile commune affichée sur la TV. Trop évident, tu aides l’intrus ; trop vague, tu deviens suspect !',
+    shortRule:
+      'Dessine 1 seul trait continu par tour sur la toile commune sans trahir le mot secret face au Faux Artiste, puis votez pour démasquer l’imposteur !',
+    minPlayersLabel: '4 à 12 joueurs (dès 3)',
+    heroImage: './src/assets/images/hero_fakeartist_barak_1796721619284.jpg',
+    heroAlt: 'Trois peintres en béret autour d’un chevalet pendant qu’un raton laveur à monocle louche sur leur toile',
+    accentHex: '#F97316',
+    badgeText: 'Dessin & bluff',
+    primaryBtnClass: 'bg-orange-400 hover:bg-orange-300 text-slate-950',
+    activeTabClass: 'bg-orange-400 text-slate-950 border-orange-300 shadow-lg shadow-orange-500/20',
+    cardBorderClass: 'border-orange-400/35',
+    highlights: [
+      { title: 'Toile live partagée', detail: 'Chaque trait dessiné au doigt apparaît instantanément avec sa couleur sur la TV.' },
+      { title: 'Règle du trait unique', detail: 'Impossible de lever le doigt : 1 seul geste continu par tour, en 2 tours.' },
+      { title: 'Vol de victoire', detail: 'Démasqué ? Le Faux Artiste peut encore deviner le mot secret pour gagner !' },
+    ],
+    detailedRules: {
+      overview:
+        'Inspiré de A Fake Artist Goes to New York : la table coopère sur un dessin collectif en deux tours de traits pendant qu’un intrus improvise sans connaître le sujet.',
+      setup: 'Lisez votre carte secrète derrière le voile (Mot ou « Tu es le Faux Artiste »).',
+      turnSteps: [
+        '1. Carte secrète : les Artistes voient Catégorie + Mot ; le Faux Artiste ne voit que la Catégorie.',
+        '2. 2 tours de toile : à ton tour, trace UN seul trait continu dans ta couleur sur ton téléphone.',
+        '3. Débat & Vote : votez contre le dessinateur au trait le plus suspect.',
+        '4. Dernière chance : si le Faux Artiste est attrapé, il tente de deviner le mot !',
+      ],
+      scoringOrRoles: [
+        '🎨 Artistes : gagnent si le Faux Artiste est démasqué et ne retrouve pas le mot.',
+        '🎭 Faux Artiste : gagne s’il échappe au vote OU s’il devine le mot secret.',
+      ],
+      winCondition: 'Attrapez le Faux Artiste sans lui offrir le mot sur un plateau !',
+      tips: 'Ne dessine jamais le détail le plus évident dès le 1er trait : laisse le Faux Artiste patiner d’abord.',
+    },
+  },
+  {
+    id: 'jackbox',
+    tabLabel: 'BarakBox',
+    shortTitle: 'BarakBox · Quiplash',
+    title: 'Duels 1v1 de punchlines absurdes façon Jackbox Party Pack !',
+    subtitle: 'Prompts belges · Duels anonymes sur TV · Votes du public & Quiplash',
+    tagline: '2 phrases à compléter · Duels 1 contre 1 · Votes en direct sur téléphone',
+    description:
+      'Chaque joueur reçoit 2 situations loufoques à compléter sur son téléphone. Chaque prompt oppose exactement 2 joueurs : leurs réponses anonymes s’affrontent face à face sur l’écran central et toute la table vote pour la plus drôle !',
+    shortRule:
+      'Écris la réplique la plus drôle à tes 2 questions secrètes, puis vote autour de la table pour départager chaque duel 1v1 sur la TV !',
+    minPlayersLabel: '3 à 16 joueurs',
+    heroImage: './src/assets/images/hero_jackbox_barak_1796721621681.jpg',
+    heroAlt: 'Chou de Bruxelles en costume pailleté animant un duel de buzzers sur scène dans un estaminet',
+    accentHex: '#6366F1',
+    badgeText: 'Humour & duels 1v1',
+    primaryBtnClass: 'bg-indigo-400 hover:bg-indigo-300 text-slate-950',
+    activeTabClass: 'bg-indigo-400 text-slate-950 border-indigo-300 shadow-lg shadow-indigo-500/20',
+    cardBorderClass: 'border-indigo-400/35',
+    highlights: [
+      { title: 'Duels 1v1 anonymes', detail: 'Deux réponses s’affichent côte à côte sur la TV avant de révéler leurs auteurs.' },
+      { title: 'Bonus Quiplash', detail: 'Fais l’unanimité des votes sur ton duel pour décrocher un gros bonus !' },
+      { title: 'Manche finale ×2', detail: 'La dernière manche double tous les points pour renverser le podium.' },
+    ],
+    detailedRules: {
+      overview:
+        'Inspiré des Party Packs Jackbox (Quiplash) : aucune bonne réponse, seule la répartie la plus drôle devant tes potes rapporte des points.',
+      setup: 'Choisissez le nombre de manches (1 à 4) et lancez la manche.',
+      turnSteps: [
+        '1. Réponses secrètes : complète tes prompts sur ton téléphone avec une vanne bien sentie.',
+        '2. Duels sur TV : les deux réponses d’un même prompt s’affrontent anonymement sur l’écran principal.',
+        '3. Vote du public : les autres joueurs votent sur leur téléphone pour leur favorite.',
+        '4. Révélation : chaque vote rapporte +100 pts (×2 en manche finale) + bonus BarakBox si 100 % des voix !',
+      ],
+      scoringOrRoles: [
+        '+100 pts par vote reçu (doublés lors de la dernière manche).',
+        '+250 pts bonus BarakBox en cas de victoire à l’unanimité (dès 2 votants).',
+      ],
+      winCondition: 'Cumule le plus de points au terme des manches pour monter sur le trône du comptoir !',
+      tips: 'Les vannes privées sur les potes présents autour de la table font presque toujours un carton.',
+    },
+  },
+  {
+    id: 'blooket',
+    tabLabel: 'Barak’Quest',
+    shortTitle: 'Barak’Quest · Blooket',
+    title: 'Course aux coffres façon Blooket sur nos 65 000+ questions !',
+    subtitle: 'Chacun à son rythme · 3 coffres après chaque bonne réponse · Vols & échanges',
+    tagline: 'Réponds vite · Ouvre 1 coffre sur 3 · Double, vole ou échange ton or !',
+    description:
+      'Pendant le compte à rebours géant sur la TV, chacun enchaîne les questions non-stop sur son téléphone. Chaque bonne réponse ouvre 3 Coffres Mystères : jackpot d’or, ×2, vol de 25 % ou échange complet de score avec le leader !',
+    shortRule:
+      'Enchaîne les questions sur ton téléphone pour ouvrir des coffres Blooket et voler ou doubler ton score pendant que la course défile en direct sur la TV !',
+    minPlayersLabel: '2 à 24 joueurs',
+    heroImage: './src/assets/images/hero_blooket_barak_1796721621582.jpg',
+    heroAlt: 'Pirate coiffé d’un cône de chantier et chope de bière à lunettes pillant des coffres au trésor dans une taverne',
+    accentHex: '#EAB308',
+    badgeText: 'Quiz turbo & coffres',
+    primaryBtnClass: 'bg-yellow-400 hover:bg-yellow-300 text-slate-950',
+    activeTabClass: 'bg-yellow-400 text-slate-950 border-yellow-300 shadow-lg shadow-yellow-500/20',
+    cardBorderClass: 'border-yellow-400/35',
+    highlights: [
+      { title: '65 000+ questions réelles', detail: 'Utilise exactement les catégories sélectionnées pour BarakQuiz.' },
+      { title: 'Coffres aléatoires', detail: '+150/+350 or, ×2, Vol de 25 % ou Échange de score avec un rival !' },
+      { title: 'Course TV en direct', detail: 'Barres d’or animées et journal des vols en direct sur grand écran.' },
+    ],
+    detailedRules: {
+      overview:
+        'Inspiré de Blooket Gold Quest : personne n’attend les autres ! Tu réponds à ton rythme sur ton téléphone et chaque bonne réponse te donne accès à un coffre qui peut tout renverser jusqu’à la dernière seconde.',
+      setup: 'Sélectionnez les catégories de questions et la durée totale de la course (1 à 5 min).',
+      turnSteps: [
+        '1. Question éclair : choisis la bonne réponse parmi A, B, C ou D sur ton téléphone.',
+        '2. Coffre Mystère : si c’est juste, clique vite sur 1 des 3 coffres affichés.',
+        '3. Coup bas : si tu tires Vol ou Échange, choisis ta victime autour de la table !',
+        '4. Sprint final : dès que le chrono TV tombe à 0, le joueur le plus riche gagne !',
+      ],
+      scoringOrRoles: [
+        '💰 Coffres Or : +150 pts, +350 pts ou ×2 sur ton total actuel.',
+        '🏴‍☠️ Coffre Pirate : vole 25 % du trésor du joueur de ton choix.',
+        '🔄 Coffre Échange : échange tout ton score avec n’importe quel adversaire !',
+      ],
+      winCondition: 'Termine avec le plus gros tas d’or à la fin du chrono !',
+      tips: 'Méfie-toi d’être trop largement premier à 15 secondes de la fin : quelqu’un pourrait tirer un Échange !',
+    },
+  },
 ];
 
 // =========================================================================
 // MOUTON MOUTON — Prompts + Smart French Normalization & Grouping
 // =========================================================================
 
-export const MOUTON_PROMPTS: MoutonPromptItem[] = MOUTON_PROMPTS_BANK;
+export const MOUTON_PROMPTS: MoutonPromptItem[] = [
+  ...MOUTON_PROMPTS_BANK,
+  ...EXTRA_MOUTON_PROMPTS,
+];
 
 export const MOUTON_THEME_GROUPS: Array<{ id: string; label: string }> = [
-  { id: 'mix', label: 'Tout mélangé (360+ thèmes)' },
+  { id: 'mix', label: 'Tout mélangé (600+ thèmes)' },
   { id: 'apero_belgique', label: 'Friterie, Apéro & Belgique' },
   { id: 'soiree_couple', label: 'Soirée, Potos & Humour' },
   { id: 'harry_disney', label: 'Harry Potter, Disney & Magie' },
@@ -955,7 +1330,9 @@ export function evaluateMoutonGroups(groups: MoutonAnswerGroup[]): {
 // CODE NAME (CODE BARAK) — 25-Card Grid & Rich French/Belgian Word Pool
 // =========================================================================
 
-export const CODENAMES_WORDS: string[] = Array.from(new Set(CODENAMES_WORDS_BANK));
+export const CODENAMES_WORDS: string[] = Array.from(
+  new Set([...CODENAMES_WORDS_BANK, ...EXTRA_CODENAMES_WORDS])
+);
 
 function shufflePick<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -967,7 +1344,7 @@ function shufflePick<T>(arr: T[]): T[] {
 }
 
 export const QS_CATEGORY_GROUPS: Array<{ id: string; label: string }> = [
-  { id: 'mix', label: 'Tout mélangé (200+ personnages)' },
+  { id: 'mix', label: 'Tout mélangé (580+ personnages)' },
   { id: 'belgique', label: 'Belgique, BD & Humour' },
   { id: 'cine', label: 'Cinéma, Séries & SF' },
   { id: 'disney', label: 'Disney, Pixar & Animation' },
@@ -979,7 +1356,7 @@ export const QS_CATEGORY_GROUPS: Array<{ id: string; label: string }> = [
 
 export function shuffleQuiSuisJeDeck(
   excludeNames: Set<string> = new Set(),
-  categoryGroup = 'mix'
+  categoryInput: string | string[] = 'mix'
 ): QuiSuisJeCharacterItem[] {
   const catRules: Record<string, RegExp> = {
     belgique: /belgique|bd|dikkenek|ciné culte|humour/i,
@@ -990,16 +1367,29 @@ export function shuffleQuiSuisJeDeck(
     sport: /sport/i,
     histoire: /histoire|art|science|espace|folklore|légende|jeux vidéo|cuisine|youtube/i,
   };
-  const regex = categoryGroup && categoryGroup !== 'mix' ? catRules[categoryGroup] : undefined;
+  const tokens = (Array.isArray(categoryInput)
+    ? categoryInput
+    : typeof categoryInput === 'string'
+      ? categoryInput.split(',')
+      : []
+  )
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const useAll = tokens.length === 0 || tokens.includes('mix');
+  const activeRegexes = useAll
+    ? []
+    : tokens.map((t) => catRules[t]).filter((r): r is RegExp => Boolean(r));
   const seen = new Set<string>();
   const pool = QUI_SUIS_JE_CHARACTERS_BANK.filter((item) => {
     const key = item.name.toLowerCase();
     if (seen.has(key) || excludeNames.has(item.name)) return false;
-    if (regex && !regex.test(item.category)) return false;
+    if (!useAll && activeRegexes.length > 0 && !activeRegexes.some((rx) => rx.test(item.category))) {
+      return false;
+    }
     seen.add(key);
     return true;
   });
-  if (pool.length === 0 && categoryGroup !== 'mix') {
+  if (pool.length === 0 && !useAll) {
     return shuffleQuiSuisJeDeck(excludeNames, 'mix');
   }
   return shufflePick(pool);
@@ -1212,6 +1602,127 @@ export const LOUP_GAROU_ROLES_META: Record<LoupGarouRoleId, LoupGarouRoleMeta> =
   },
 };
 
+export type LgSpecialRoleKey = keyof PartyConfig['lgRoles'];
+
+export const LG_ROLE_PRIORITY_ORDER: Array<{
+  key: LgSpecialRoleKey;
+  priority: number;
+  label: string;
+  minPlayersRecommended: number;
+  reason: string;
+}> = [
+  {
+    key: 'voyante',
+    priority: 1,
+    label: '🔮 Madame Irma (Voyante)',
+    minPlayersRecommended: 4,
+    reason: 'Indispensable dès 4 joueurs : donne de vraies infos au village sans ralentir.',
+  },
+  {
+    key: 'sorciere',
+    priority: 2,
+    label: '🧪 Tonton Pharmacien (Sorcière)',
+    minPlayersRecommended: 5,
+    reason: 'Crée les meilleurs rebondissements avec ses 2 potions (sauver / empoisonner).',
+  },
+  {
+    key: 'chasseur',
+    priority: 3,
+    label: '🔫 Garde-Chasse (Chasseur)',
+    minPlayersRecommended: 6,
+    reason: 'Zéro temps de nuit ajouté et un dernier tir décisif à sa mort.',
+  },
+  {
+    key: 'salvateur',
+    priority: 4,
+    label: '🛡️ Le Videur du Carré (Salvateur)',
+    minPlayersRecommended: 7,
+    reason: 'Protège les rôles clés la nuit et économise la potion de soin.',
+  },
+  {
+    key: 'cupidon',
+    priority: 5,
+    label: '💘 Cupidon de Kermesse',
+    minPlayersRecommended: 8,
+    reason: 'N’agit que la 1re nuit et crée des alliances secrètes entre amoureux.',
+  },
+  {
+    key: 'corbeau',
+    priority: 6,
+    label: '🐦‍⬛ Le Corbeau de Wallonie',
+    minPlayersRecommended: 9,
+    reason: 'Brise les votes indécis à grande table avec +2 voix de suspicion.',
+  },
+  {
+    key: 'petite_fille',
+    priority: 7,
+    label: '👀 La Commère du Balcon (Petite Fille)',
+    minPlayersRecommended: 10,
+    reason: 'Reçoit automatiquement un tuyau à 2 prénoms dont 1 vrai Loup.',
+  },
+  {
+    key: 'ancien',
+    priority: 8,
+    label: '👴 Le Doyen de la Batte (Ancien)',
+    minPlayersRecommended: 11,
+    reason: 'Encaisse 1 attaque de Loups : idéal uniquement à partir de 10-11 joueurs.',
+  },
+];
+
+export function getRecommendedLgComposition(playerCount: number): {
+  playerCount: number;
+  wolfCount: number;
+  specialCount: number;
+  villagerCount: number;
+  roles: PartyConfig['lgRoles'];
+  summary: string;
+} {
+  const n = Math.max(3, Math.floor(playerCount));
+  const wolfCount = n >= 15 ? 4 : n >= 11 ? 3 : n >= 6 ? 2 : 1;
+  const specialCount =
+    n <= 3
+      ? 1
+      : n === 4
+        ? 1
+        : n === 5
+          ? 2
+          : n <= 7
+            ? 3
+            : n <= 9
+              ? 4
+              : n <= 11
+                ? 5
+                : n <= 13
+                  ? 6
+                  : n === 14
+                    ? 7
+                    : 8;
+
+  const roles: PartyConfig['lgRoles'] = {
+    voyante: false,
+    sorciere: false,
+    chasseur: false,
+    cupidon: false,
+    salvateur: false,
+    corbeau: false,
+    ancien: false,
+    petite_fille: false,
+  };
+  for (let i = 0; i < Math.min(specialCount, LG_ROLE_PRIORITY_ORDER.length); i++) {
+    roles[LG_ROLE_PRIORITY_ORDER[i].key] = true;
+  }
+  const actualSpecials = Math.min(specialCount, Math.max(0, n - wolfCount));
+  const villagerCount = Math.max(0, n - wolfCount - actualSpecials);
+  return {
+    playerCount: n,
+    wolfCount,
+    specialCount: actualSpecials,
+    villagerCount,
+    roles,
+    summary: `${wolfCount} Loup${wolfCount > 1 ? 's' : ''} · ${actualSpecials} rôle${actualSpecials > 1 ? 's' : ''} spécial${actualSpecials > 1 ? 'aux' : ''} · ${villagerCount} Villageois`,
+  };
+}
+
 export function assignLoupGarouRoles(
   playerIds: string[],
   enabled: {
@@ -1227,7 +1738,7 @@ export function assignLoupGarouRoles(
   forcedWolfCount = 0
 ): Record<string, LoupGarouRoleId> {
   const n = playerIds.length;
-  const defaultWolves = n >= 12 ? 3 : n >= 6 ? 2 : 1;
+  const defaultWolves = n >= 15 ? 4 : n >= 11 ? 3 : n >= 6 ? 2 : 1;
   const maxAllowedWolves = Math.max(1, n - 1);
   const wolfCount =
     forcedWolfCount > 0 ? Math.min(maxAllowedWolves, forcedWolfCount) : defaultWolves;
@@ -1235,12 +1746,12 @@ export function assignLoupGarouRoles(
 
   if (enabled.voyante && deck.length < n) deck.push('voyante');
   if (enabled.sorciere && deck.length < n) deck.push('sorciere');
-  if (enabled.chasseur && deck.length < n && n >= 4) deck.push('chasseur');
-  if (enabled.cupidon && deck.length < n && n >= 5) deck.push('cupidon');
-  if (enabled.salvateur && deck.length < n && n >= 5) deck.push('salvateur');
-  if (enabled.corbeau && deck.length < n && n >= 6) deck.push('corbeau');
-  if (enabled.ancien && deck.length < n && n >= 6) deck.push('ancien');
-  if (enabled.petite_fille && deck.length < n && n >= 7) deck.push('petite_fille');
+  if (enabled.chasseur && deck.length < n) deck.push('chasseur');
+  if (enabled.salvateur && deck.length < n) deck.push('salvateur');
+  if (enabled.cupidon && deck.length < n) deck.push('cupidon');
+  if (enabled.corbeau && deck.length < n) deck.push('corbeau');
+  if (enabled.petite_fille && deck.length < n) deck.push('petite_fille');
+  if (enabled.ancien && deck.length < n) deck.push('ancien');
 
   while (deck.length < n) {
     deck.push('villageois');
@@ -1287,6 +1798,8 @@ export function lgStageRequiredRole(stage: LoupGarouStage): LoupGarouRoleId | nu
       return 'sorciere';
     case 'NIGHT_CORBEAU':
       return 'corbeau';
+    case 'NIGHT_WOLFY':
+      return null;
     default:
       return null;
   }
@@ -1456,7 +1969,7 @@ export function evaluateLoupGarouVictory(
 // =========================================================================
 
 export const IMPOSTEUR_THEMES: Array<{ id: string; label: string }> = [
-  { id: 'mix', label: 'Tout mélangé (125+ paires)' },
+  { id: 'mix', label: 'Tout mélangé (380+ paires)' },
   { id: 'Belgique, Friterie & Apéro', label: 'Belgique, Friterie & Apéro' },
   { id: 'Ciné, Séries & Pop', label: 'Ciné, Séries & Pop' },
   { id: 'Bouffe & Boissons', label: 'Bouffe & Boissons' },
@@ -1495,13 +2008,21 @@ export const IMPOSTEUR_ROLES_META: Record<
 };
 
 export function pickImposteurPair(
-  theme = 'mix',
+  themeInput: string | string[] = 'mix',
   excludeVillageWords: Set<string> = new Set()
 ): ImposteurWordPairSeed {
-  const byTheme =
-    theme && theme !== 'mix'
-      ? IMPOSTEUR_WORDS_BANK.filter((p) => p.theme === theme)
-      : IMPOSTEUR_WORDS_BANK;
+  const tokens = (Array.isArray(themeInput)
+    ? themeInput
+    : typeof themeInput === 'string'
+      ? themeInput.split(',')
+      : []
+  )
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const useAll = tokens.length === 0 || tokens.includes('mix');
+  const byTheme = !useAll
+    ? IMPOSTEUR_WORDS_BANK.filter((p) => tokens.includes(p.theme))
+    : IMPOSTEUR_WORDS_BANK;
   const basePool = byTheme.length > 0 ? byTheme : IMPOSTEUR_WORDS_BANK;
   const freshPool = basePool.filter((p) => !excludeVillageWords.has(p.villageWord));
   const pool = freshPool.length > 0 ? freshPool : basePool;
@@ -1517,14 +2038,41 @@ export function pickImposteurPair(
   return picked;
 }
 
+export function getRecommendedImposteurSetup(playerCount: number): {
+  minIntruders: number;
+  maxIntruders: number;
+  label: string;
+  hint: string;
+} {
+  const n = Math.max(3, Math.floor(playerCount));
+  if (n <= 4) {
+    return { minIntruders: 1, maxIntruders: 1, label: '1 intrus', hint: 'Idéal à 3–4 j. (min. 2 Civils respecté)' };
+  }
+  if (n <= 6) {
+    return { minIntruders: 1, maxIntruders: 2, label: '1 ou 2 intrus', hint: 'Équilibre nerveux à 5–6 j. (1 ou 2 aléatoire)' };
+  }
+  if (n <= 9) {
+    return { minIntruders: 2, maxIntruders: 3, label: '2 ou 3 intrus', hint: 'Parfait à 7–9 j. : 2 ou 3 intrus selon la manche' };
+  }
+  if (n <= 12) {
+    return { minIntruders: 3, maxIntruders: 4, label: '3 ou 4 intrus', hint: 'Grande tablée : garde du suspense sans déséquilibrer' };
+  }
+  return { minIntruders: 4, maxIntruders: 5, label: '4 ou 5 intrus', hint: 'Très grande tablée (13+ j.)' };
+}
+
 export function getImposteurBalanceLimits(
   playerCount: number,
-  forcedImposteurCount = 0,
-  includeMrWhite = true
+  forcedMinOrFixed = 0,
+  includeMrWhite = true,
+  forcedMax?: number,
+  mode?: 'impostor_only' | 'mr_white_only' | 'mix',
+  randomPickWithinRange = false
 ): {
   civilCount: number;
   impCount: number;
   mrWhiteCount: number;
+  minTotalIntruders: number;
+  maxConfiguredIntruders: number;
   maxTotalIntruders: number;
   canHaveMrWhite: boolean;
 } {
@@ -1534,42 +2082,83 @@ export function getImposteurBalanceLimits(
       civilCount: n,
       impCount: 0,
       mrWhiteCount: 0,
+      minTotalIntruders: 0,
+      maxConfiguredIntruders: 0,
       maxTotalIntruders: 0,
       canHaveMrWhite: false,
     };
   }
   // Règle stricte : minimum 2 Civils ET au maximum 1 intrus (Imposteurs + Mr. White) de moins que de Civils.
   const maxTotalIntruders = Math.max(1, Math.min(n - 2, Math.floor((n - 1) / 2)));
-  const defaultImpCount = n >= 7 ? 2 : 1;
-  const requestedImp = forcedImposteurCount > 0 ? forcedImposteurCount : defaultImpCount;
-  let impCount = Math.max(1, Math.min(maxTotalIntruders, requestedImp));
-  const mrWhiteAllowed = includeMrWhite && maxTotalIntruders >= 2;
-  let mrWhiteCount = mrWhiteAllowed && maxTotalIntruders - impCount >= 1 ? 1 : 0;
-  // Si Mr. White activé en mode auto alors que l'utilisateur a mis Auto, garder au moins 1 imp + 1 mr_white si maxTotalIntruders >= 2
-  if (forcedImposteurCount === 0 && mrWhiteAllowed && impCount + mrWhiteCount > maxTotalIntruders) {
-    impCount = Math.max(1, maxTotalIntruders - 1);
-    mrWhiteCount = 1;
+  const effectiveMode: 'impostor_only' | 'mr_white_only' | 'mix' =
+    mode ?? (includeMrWhite ? 'mix' : 'impostor_only');
+  const rec = getRecommendedImposteurSetup(n);
+
+  const reqMinRaw = forcedMinOrFixed > 0 ? forcedMinOrFixed : rec.minIntruders;
+  const reqMaxRaw =
+    typeof forcedMax === 'number' && forcedMax > 0
+      ? forcedMax
+      : forcedMinOrFixed > 0
+        ? forcedMinOrFixed
+        : rec.maxIntruders;
+
+  const minClamped = Math.max(1, Math.min(maxTotalIntruders, Math.min(reqMinRaw, reqMaxRaw)));
+  const maxClamped = Math.max(minClamped, Math.min(maxTotalIntruders, Math.max(reqMinRaw, reqMaxRaw)));
+
+  const totalChosen = randomPickWithinRange
+    ? minClamped + Math.floor(Math.random() * (maxClamped - minClamped + 1))
+    : minClamped;
+
+  let impCount = 0;
+  let mrWhiteCount = 0;
+
+  if (effectiveMode === 'mr_white_only') {
+    impCount = 0;
+    mrWhiteCount = totalChosen;
+  } else if (effectiveMode === 'impostor_only') {
+    impCount = totalChosen;
+    mrWhiteCount = 0;
+  } else {
+    // Mix mode: if total >= 2, include 1 Mr. White (or 2 if total >= 4) and rest Imposteurs
+    if (totalChosen >= 4) {
+      mrWhiteCount = 2;
+      impCount = totalChosen - 2;
+    } else if (totalChosen >= 2) {
+      mrWhiteCount = 1;
+      impCount = totalChosen - 1;
+    } else {
+      impCount = 1;
+      mrWhiteCount = 0;
+    }
   }
+
   const civilCount = n - impCount - mrWhiteCount;
   return {
     civilCount,
     impCount,
     mrWhiteCount,
+    minTotalIntruders: minClamped,
+    maxConfiguredIntruders: maxClamped,
     maxTotalIntruders,
-    canHaveMrWhite: maxTotalIntruders >= 2,
+    canHaveMrWhite: effectiveMode === 'mr_white_only' || maxTotalIntruders >= 2,
   };
 }
 
 export function assignImposteurRoles(
   playerIds: string[],
-  forcedImposteurCount = 0,
-  includeMrWhite = true
+  forcedMinOrFixed = 0,
+  includeMrWhite = true,
+  forcedMax?: number,
+  mode?: 'impostor_only' | 'mr_white_only' | 'mix'
 ): Record<string, ImposteurRoleId> {
   const n = playerIds.length;
   const { impCount, mrWhiteCount } = getImposteurBalanceLimits(
     n,
-    forcedImposteurCount,
-    includeMrWhite
+    forcedMinOrFixed,
+    includeMrWhite,
+    forcedMax,
+    mode,
+    true
   );
 
   const deck: ImposteurRoleId[] = [

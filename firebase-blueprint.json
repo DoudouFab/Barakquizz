@@ -41,12 +41,17 @@
             "codenames",
             "loup_garou",
             "qui_suis_je",
-            "imposteur"
+            "imposteur",
+            "time_bomb",
+            "gartic_phone",
+            "fake_artist",
+            "jackbox",
+            "blooket"
           ]
         },
         "partyState": {
           "type": "object",
-          "description": "Public state for Mouton Mouton, Code Name, Loup-Garou, Qui Suis-Je, or L'Imposteur without secret keys"
+          "description": "Public state for party games without secret keys"
         },
         "closed": {
           "type": "boolean",
@@ -199,6 +204,10 @@
         "impSecrets": {
           "type": "object",
           "description": "Host-private L'Imposteur secret words, roles, votes, and used word pairs"
+        },
+        "newGameSecrets": {
+          "type": "object",
+          "description": "Host-private state for Time Bomb, Gartic Phone, Fake Artist, Jackbox, and Blooket"
         },
         "updatedAt": {
           "type": "string",
@@ -364,11 +373,11 @@
         },
         "partyAction": {
           "type": "object",
-          "description": "Player-dispatched party game action payload (Mouton, Code Name, Loup-Garou, Qui Suis-Je, Imposteur)."
+          "description": "Player-dispatched party game action payload."
         },
         "partySecret": {
           "type": "object",
-          "description": "Host-assigned private player state (Loup-Garou role/allies/proposals, Qui Suis-Je visible others, Imposteur secret word/hint)."
+          "description": "Host-assigned private player state (roles, secret words, cards, and game-specific private views)."
         },
         "connected": {
           "type": "boolean"

@@ -37,6 +37,7 @@ import type {
 } from '../../shared/types';
 import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
+import { NewPartyPlayerStage } from './NewPartyPlayerStages';
 import { PlayerAvatar } from './PlayerAvatar';
 
 interface PartyPlayerStageProps {
@@ -642,7 +643,10 @@ function LoupGarouPlayerStage({
   const alivePlayers = lg.players.filter((p) => p.alive);
   const isAlive = myPlayer?.alive ?? true;
 
+  const isWolfyNight = lg.stage === 'NIGHT_WOLFY';
+
   const isNightStage =
+    isWolfyNight ||
     lg.stage === 'NIGHT_CUPIDON' ||
     lg.stage === 'NIGHT_SALVATEUR' ||
     lg.stage === 'NIGHT_VOYANTE' ||
@@ -652,13 +656,33 @@ function LoupGarouPlayerStage({
 
   const ritualWaiting = Boolean(lg.ritual && lg.ritual.beat !== 'ROLE_ACTIVE');
 
-  const isActingRole =
-    (lg.stage === 'NIGHT_CUPIDON' && myRole === 'cupidon') ||
-    (lg.stage === 'NIGHT_SALVATEUR' && myRole === 'salvateur') ||
-    (lg.stage === 'NIGHT_VOYANTE' && myRole === 'voyante') ||
-    (lg.stage === 'NIGHT_LOUPS' && myRole === 'loup') ||
-    (lg.stage === 'NIGHT_SORCIERE' && myRole === 'sorciere') ||
-    (lg.stage === 'NIGHT_CORBEAU' && myRole === 'corbeau');
+  const isActingRole = isWolfyNight
+    ? myRole === 'salvateur' ||
+      myRole === 'voyante' ||
+      myRole === 'loup' ||
+      myRole === 'sorciere' ||
+      myRole === 'corbeau' ||
+      (myRole === 'cupidon' && lg.nightNumber === 1)
+    : (lg.stage === 'NIGHT_CUPIDON' && myRole === 'cupidon') ||
+      (lg.stage === 'NIGHT_SALVATEUR' && myRole === 'salvateur') ||
+      (lg.stage === 'NIGHT_VOYANTE' && myRole === 'voyante') ||
+      (lg.stage === 'NIGHT_LOUPS' && myRole === 'loup') ||
+      (lg.stage === 'NIGHT_SORCIERE' && myRole === 'sorciere') ||
+      (lg.stage === 'NIGHT_CORBEAU' && myRole === 'corbeau');
+
+  const activeNightRoleView: LoupGarouRoleId | null = isWolfyNight
+    ? myRole
+    : lg.stage === 'NIGHT_CUPIDON'
+      ? 'cupidon'
+      : lg.stage === 'NIGHT_SALVATEUR'
+        ? 'salvateur'
+        : lg.stage === 'NIGHT_VOYANTE'
+          ? 'voyante'
+          : lg.stage === 'NIGHT_LOUPS'
+            ? 'loup'
+            : lg.stage === 'NIGHT_CORBEAU'
+              ? 'corbeau'
+              : 'sorciere';
 
   useEffect(() => {
     setSelected1(null);
@@ -841,7 +865,16 @@ function LoupGarouPlayerStage({
           : priv?.lgWitchVictimName;
 
         const witchOptions: Array<{ id: string; label: string }> = [];
-        if (lg.witchHealAvailable && witchVictimDisplay) {
+        if (isWolfyNight) {
+          if (lg.witchHealAvailable) {
+            for (const p of alivePlayers) {
+              witchOptions.push({
+                id: `save:${p.id}`,
+                label: `🧪 Protéger ${p.name}${p.id === playerId ? ' (toi)' : ''}`,
+              });
+            }
+          }
+        } else if (lg.witchHealAvailable && witchVictimDisplay) {
           witchOptions.push({
             id: 'save',
             label: `Sauver ${witchVictimDisplay}`,
@@ -868,14 +901,16 @@ function LoupGarouPlayerStage({
                   <p className="text-xs text-slate-300">
                     {lg.ritual
                       ? 'Referme les yeux si le rituel est actif : le prochain bip arrive !'
-                      : 'En attente que toute la table valide cette phase…'}
+                      : 'En attente que toute la table valide cette nuit…'}
                   </p>
                   <p className="text-[11px] text-slate-400">
                     Ton volet « Mon rôle secret » en haut reste consultable à tout moment.
                   </p>
                 </div>
 
-                {lg.stage === 'NIGHT_LOUPS' && myRole === 'loup' && (priv?.lgWolfProposals?.length ?? 0) > 1 && (
+                {(lg.stage === 'NIGHT_LOUPS' || isWolfyNight) &&
+                  myRole === 'loup' &&
+                  (priv?.lgWolfProposals?.length ?? 0) > 1 && (
                   <div className="space-y-2 border-t border-slate-800 pt-3">
                     <button
                       type="button"
@@ -993,19 +1028,89 @@ function LoupGarouPlayerStage({
                   Je ne vote pas (valider la phase)
                 </button>
               </>
-            ) : lg.stage === 'NIGHT_CUPIDON' ? (
+            ) : isWolfyNight && !wolfPanelOpen && activeNightRoleView !== 'loup' ? (
               <>
-                <div className="space-y-1">
-                  <p className="text-xs font-mono font-bold text-indigo-300">
-                    🌙 Phase nocturne · Ton choix secret
-                  </p>
-                  <h2 className="font-display text-lg font-extrabold text-white">
-                    💘 Choisir 2 Amoureux
-                  </h2>
-                  <p className="text-xs text-slate-300">
-                    Sélectionne 2 joueurs à unir puis confirme en bas.
-                  </p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <p className="text-xs font-mono font-bold text-indigo-300 flex items-center gap-1.5">
+                      <NotebookPen className="w-3.5 h-3.5" />
+                      <span>🌙 Phase nocturne · Carnet &amp; validation</span>
+                    </p>
+                    <h2 className="font-display text-lg font-extrabold text-white">
+                      Note tes soupçons (100 % privé)
+                    </h2>
+                    <p className="text-xs text-slate-300">
+                      Écran identique pour toute la table : ouvre ton pouvoir secret ci-dessous quand personne ne regarde !
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setWolfPanelOpen(true)}
+                    className="shrink-0 min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950 border border-indigo-400/45 text-[11px] font-bold text-indigo-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Action</span>
+                  </button>
                 </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {targetPool.map((p) => {
+                    const mark = suspicionMarks[p.id] ?? 'neutral';
+                    const meta = SUSPICION_META[mark];
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => cycleSuspicionMark(p.id)}
+                        className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${meta.cardClass}`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <PlayerAvatar avatar={p.avatar} alt={p.name} size="xs" />
+                          <span className="truncate">{p.name}</span>
+                        </div>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${meta.badgeClass}`}
+                        >
+                          {meta.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setWolfPanelOpen(true)}
+                  className="w-full min-h-[48px] rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-display font-extrabold text-sm cursor-pointer"
+                >
+                  Ouvrir mon action secrète 🌙
+                </button>
+              </>
+            ) : activeNightRoleView === 'cupidon' ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="space-y-1">
+                    <p className="text-xs font-mono font-bold text-indigo-300">
+                      🌙 Phase nocturne · Ton choix secret
+                    </p>
+                    <h2 className="font-display text-lg font-extrabold text-white">
+                      💘 Choisir 2 Amoureux
+                    </h2>
+                  </div>
+                  {isWolfyNight && (
+                    <button
+                      type="button"
+                      onClick={() => setWolfPanelOpen(false)}
+                      className="shrink-0 min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>Masquer</span>
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-slate-300">
+                  Sélectionne 2 joueurs à unir puis confirme en bas.
+                </p>
 
                 <div className="grid grid-cols-2 gap-2">
                   {alivePlayers.map((p) => {
@@ -1051,7 +1156,7 @@ function LoupGarouPlayerStage({
                   Valider les 2 Amoureux
                 </button>
               </>
-            ) : lg.stage === 'NIGHT_SALVATEUR' ? (() => {
+            ) : activeNightRoleView === 'salvateur' ? (() => {
               const blockedPrefix = '🛡️ Dernier protégé (bloqué cette nuit) : ';
               const blockedTargetName =
                 priv?.lgPeekInfo?.startsWith(blockedPrefix)
@@ -1060,9 +1165,21 @@ function LoupGarouPlayerStage({
               return (
               <>
                 <div className="space-y-1">
-                  <p className="text-xs font-mono font-bold text-indigo-300">
-                    🌙 Phase nocturne · Ton choix secret
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-mono font-bold text-indigo-300">
+                      🌙 Phase nocturne · Ton choix secret
+                    </p>
+                    {isWolfyNight && (
+                      <button
+                        type="button"
+                        onClick={() => setWolfPanelOpen(false)}
+                        className="shrink-0 min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Masquer</span>
+                      </button>
+                    )}
+                  </div>
                   <h2 className="font-display text-lg font-extrabold text-white">
                     🛡️ Le Videur du Carré protège 1 joueur
                   </h2>
@@ -1114,7 +1231,7 @@ function LoupGarouPlayerStage({
                 </button>
               </>
               );
-            })() : lg.stage === 'NIGHT_VOYANTE' ? (() => {
+            })() : activeNightRoleView === 'voyante' ? (() => {
               const revealedVision = priv?.lgPeekInfo?.startsWith('🔮') ? priv.lgPeekInfo : null;
               return revealedVision ? (
                 <div className="space-y-4 text-center py-2">
@@ -1134,15 +1251,27 @@ function LoupGarouPlayerStage({
                     }
                     className="w-full min-h-[48px] rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-display font-extrabold text-sm cursor-pointer"
                   >
-                    ✅ J’ai vu — Refermer les yeux
+                    ✅ J’ai vu — Masquer mon action
                   </button>
                 </div>
               ) : (
               <>
                 <div className="space-y-1">
-                  <p className="text-xs font-mono font-bold text-indigo-300">
-                    🌙 Phase nocturne · Ton choix secret
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-mono font-bold text-indigo-300">
+                      🌙 Phase nocturne · Ton choix secret
+                    </p>
+                    {isWolfyNight && (
+                      <button
+                        type="button"
+                        onClick={() => setWolfPanelOpen(false)}
+                        className="shrink-0 min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Masquer</span>
+                      </button>
+                    )}
+                  </div>
                   <h2 className="font-display text-lg font-extrabold text-white">
                     🔮 Espionner un rôle
                   </h2>
@@ -1186,7 +1315,7 @@ function LoupGarouPlayerStage({
                 </button>
               </>
               );
-            })() : lg.stage === 'NIGHT_LOUPS' ? (() => {
+            })() : activeNightRoleView === 'loup' ? (() => {
               const proposals = priv?.lgWolfProposals ?? [];
               const consensus = priv?.lgWolfConsensus ?? null;
               const quickWhisperPresets = ['Discret', 'Trop grillé', 'Voyante ?', 'On change'];
@@ -1492,12 +1621,24 @@ function LoupGarouPlayerStage({
                   )}
                 </>
               );
-            })() : lg.stage === 'NIGHT_CORBEAU' ? (
+            })() : activeNightRoleView === 'corbeau' ? (
               <>
                 <div className="space-y-1">
-                  <p className="text-xs font-mono font-bold text-indigo-300">
-                    🌙 Phase nocturne · Ton choix secret
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-mono font-bold text-indigo-300">
+                      🌙 Phase nocturne · Ton choix secret
+                    </p>
+                    {isWolfyNight && (
+                      <button
+                        type="button"
+                        onClick={() => setWolfPanelOpen(false)}
+                        className="shrink-0 min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Masquer</span>
+                      </button>
+                    )}
+                  </div>
                   <h2 className="font-display text-lg font-extrabold text-white">
                     🐦‍⬛ Le Corbeau de Wallonie désigne un suspect
                   </h2>
@@ -1547,16 +1688,30 @@ function LoupGarouPlayerStage({
             ) : (
               <>
                 <div className="space-y-1">
-                  <p className="text-xs font-mono font-bold text-indigo-300">
-                    🌙 Phase nocturne · Ton choix secret
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-mono font-bold text-indigo-300">
+                      🌙 Phase nocturne · Ton choix secret
+                    </p>
+                    {isWolfyNight && (
+                      <button
+                        type="button"
+                        onClick={() => setWolfPanelOpen(false)}
+                        className="shrink-0 min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Masquer</span>
+                      </button>
+                    )}
+                  </div>
                   <h2 className="font-display text-lg font-extrabold text-white">
                     🧪 Sacoche du Pharmacien
                   </h2>
                   <p className="text-xs text-slate-300">
-                    {witchVictimDisplay
-                      ? `Cible des loups : ${witchVictimDisplay}`
-                      : 'Aucune attaque des loups cette nuit.'}
+                    {isWolfyNight
+                      ? 'Mode Wolfy simultané : choisis une protection préventive (Chouffe-Vie) ou un poison (Spéciale Rincette).'
+                      : witchVictimDisplay
+                        ? `Cible des loups : ${witchVictimDisplay}`
+                        : 'Aucune attaque des loups cette nuit.'}
                   </p>
                 </div>
 
@@ -1584,6 +1739,12 @@ function LoupGarouPlayerStage({
                     if (!witchChoice) return;
                     if (witchChoice === 'save') {
                       onSend({ type: 'lg_witch_action', action: 'save' });
+                    } else if (witchChoice.startsWith('save:')) {
+                      onSend({
+                        type: 'lg_witch_action',
+                        action: 'save',
+                        poisonTargetId: witchChoice.slice('save:'.length),
+                      });
                     } else if (witchChoice === 'skip') {
                       onSend({ type: 'lg_witch_action', action: 'skip' });
                     } else if (witchChoice.startsWith('poison:')) {
@@ -1874,6 +2035,7 @@ function LoupGarouPlayerStage({
         onClose={() => setLgGuideOpen(false)}
         initialTab={lgGuideTab}
         initialRole={(myRole ?? 'loup') as LoupGarouRoleId}
+        playerCount={lg.players.length}
       />
     </div>
   );
@@ -2599,6 +2761,21 @@ export function PartyPlayerStage({
         roomState={roomState}
         playerId={playerId}
         imp={party.imposteur}
+        onSend={onSend}
+      />
+    );
+  }
+  if (
+    party.game === 'time_bomb' ||
+    party.game === 'gartic_phone' ||
+    party.game === 'fake_artist' ||
+    party.game === 'jackbox' ||
+    party.game === 'blooket'
+  ) {
+    return (
+      <NewPartyPlayerStage
+        roomState={roomState}
+        playerId={playerId}
         onSend={onSend}
       />
     );

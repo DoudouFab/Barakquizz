@@ -16,17 +16,23 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { LOUP_GAROU_ROLES_META } from '../../shared/partyData';
+import {
+  LG_ROLE_PRIORITY_ORDER,
+  LOUP_GAROU_ROLES_META,
+  getRecommendedLgComposition,
+} from '../../shared/partyData';
 import type { LoupGarouRoleId } from '../../shared/types';
+import { getGameTheme } from '../lib/gameThemes';
 import { soundEngine } from '../lib/sound';
 
-export type LgGuideTab = 'walkthrough' | 'roles';
+export type LgGuideTab = 'walkthrough' | 'roles' | 'balance';
 
 interface LoupGarouGuideModalProps {
   open: boolean;
   onClose: () => void;
   initialTab?: LgGuideTab;
   initialRole?: LoupGarouRoleId;
+  playerCount?: number;
 }
 
 type RoleFilterId = 'all' | 'loups' | 'night' | 'passive';
@@ -281,12 +287,18 @@ export function LoupGarouGuideModal({
   onClose,
   initialTab = 'walkthrough',
   initialRole = 'loup',
+  playerCount,
 }: LoupGarouGuideModalProps) {
   const [activeTab, setActiveTab] = useState<LgGuideTab>(initialTab);
   const [stepIdx, setStepIdx] = useState(0);
   const [autoPlay, setAutoPlay] = useState(false);
   const [roleFilter, setRoleFilter] = useState<RoleFilterId>('all');
   const [selectedRole, setSelectedRole] = useState<LoupGarouRoleId>(initialRole);
+  const [simPlayers, setSimPlayers] = useState<number>(() =>
+    Math.max(3, Math.min(20, playerCount && playerCount >= 3 ? playerCount : 8))
+  );
+
+  const lgTheme = getGameTheme('loup_garou');
 
   useEffect(() => {
     if (!open) {
@@ -296,10 +308,13 @@ export function LoupGarouGuideModal({
     setActiveTab(initialTab);
     setSelectedRole(initialRole);
     setRoleFilter('all');
+    if (playerCount && playerCount >= 3) {
+      setSimPlayers(Math.max(3, Math.min(20, playerCount)));
+    }
     if (initialTab === 'walkthrough') {
       setStepIdx(0);
     }
-  }, [open, initialTab, initialRole]);
+  }, [open, initialTab, initialRole, playerCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -336,6 +351,7 @@ export function LoupGarouGuideModal({
     return rid === 'chasseur' || rid === 'ancien' || rid === 'villageois';
   });
   const activeRoleMeta = LOUP_GAROU_ROLES_META[selectedRole] ?? LOUP_GAROU_ROLES_META.loup;
+  const recommendedComp = getRecommendedLgComposition(simPlayers);
 
   const inspectRole = (roleId: LoupGarouRoleId) => {
     setAutoPlay(false);
@@ -353,13 +369,13 @@ export function LoupGarouGuideModal({
       aria-labelledby="lg-guide-modal-title"
     >
       <div
-        className="w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-slate-900 border border-rose-500/40 rounded-3xl p-4 sm:p-6 space-y-5 shadow-2xl"
+        className={`w-full max-w-4xl max-h-[92vh] overflow-y-auto border ${lgTheme.surfaceClass} rounded-3xl p-4 sm:p-6 space-y-5 shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rose-500/20 pb-4">
           <div className="space-y-1">
-            <p className="text-xs font-mono font-bold text-rose-400">
+            <p className={`text-xs font-mono font-bold ${lgTheme.accentTextClass}`}>
               Baraki-Garou · Guide interactif
             </p>
             <h2
@@ -368,28 +384,46 @@ export function LoupGarouGuideModal({
             >
               {activeTab === 'walkthrough'
                 ? 'Partie explicative pas à pas'
-                : 'Explication claire des 10 rôles'}
+                : activeTab === 'balance'
+                  ? 'Équilibrage conseillé & priorité des rôles'
+                  : 'Explication claire des 10 rôles'}
             </h2>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <div
               role="tablist"
               aria-label="Mode du guide Loup-Garou"
-              className="inline-flex p-1 rounded-xl bg-slate-950 border border-slate-800 gap-1"
+              className="inline-flex flex-wrap p-1 rounded-xl bg-slate-950 border border-slate-800 gap-1"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'walkthrough'}
                 onClick={() => setActiveTab('walkthrough')}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'walkthrough'
-                    ? 'bg-rose-500 text-white'
+                    ? lgTheme.primaryBtnClass
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Partie explicative
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'balance'}
+                onClick={() => {
+                  setAutoPlay(false);
+                  setActiveTab('balance');
+                }}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'balance'
+                    ? lgTheme.primaryBtnClass
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Équilibrage &amp; Priorités
               </button>
               <button
                 type="button"
@@ -399,9 +433,9 @@ export function LoupGarouGuideModal({
                   setAutoPlay(false);
                   setActiveTab('roles');
                 }}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'roles'
-                    ? 'bg-rose-500 text-white'
+                    ? lgTheme.primaryBtnClass
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -655,8 +689,176 @@ export function LoupGarouGuideModal({
               </div>
             </div>
           </div>
+        ) : activeTab === 'balance' ? (
+          /* TAB 2: RECOMMENDED COMPOSITION & PRIORITY ORDER */
+          <div className="space-y-5">
+            {/* Simulator by Player Count */}
+            <div className="rounded-2xl bg-slate-950/90 border border-rose-500/35 p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-mono font-bold text-rose-300">
+                    Simulateur d’équilibrage automatique
+                  </p>
+                  <h3 className="font-display text-lg sm:text-xl font-extrabold text-white mt-0.5">
+                    Nombre conseillé pour {simPlayers} joueurs
+                  </h3>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSimPlayers((n) => Math.max(3, n - 1))}
+                    className="w-10 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 font-mono text-base font-extrabold text-white cursor-pointer"
+                    aria-label="Retirer un joueur"
+                  >
+                    −
+                  </button>
+                  <span className="min-w-[68px] text-center font-mono text-base font-extrabold text-rose-300 tabular-nums">
+                    {simPlayers} j.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSimPlayers((n) => Math.min(20, n + 1))}
+                    className="w-10 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 font-mono text-base font-extrabold text-white cursor-pointer"
+                    aria-label="Ajouter un joueur"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[4, 5, 6, 8, 10, 12, 15, 18].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setSimPlayers(preset)}
+                    className={`min-h-[34px] px-3 rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                      simPlayers === preset
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    {preset} joueurs
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-xl bg-rose-950/40 border border-rose-500/45 p-3.5">
+                  <p className="text-[11px] font-mono font-bold text-rose-300">
+                    🐺 Baraki-Garous conseillés
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-white mt-1 tabular-nums">
+                    {recommendedComp.wolfCount}
+                  </p>
+                  <p className="text-[11px] text-slate-300 mt-1">
+                    3–5 j. : 1 · 6–10 j. : 2 · 11–14 j. : 3 · 15+ j. : 4
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-amber-950/35 border border-amber-400/45 p-3.5">
+                  <p className="text-[11px] font-mono font-bold text-amber-300">
+                    ✨ Rôles spéciaux conseillés
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-white mt-1 tabular-nums">
+                    {recommendedComp.specialCount}
+                  </p>
+                  <p className="text-[11px] text-slate-300 mt-1">
+                    Activés automatiquement dans l’ordre de priorité #1 → #{recommendedComp.specialCount}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-sky-950/35 border border-sky-400/45 p-3.5">
+                  <p className="text-[11px] font-mono font-bold text-sky-300">
+                    🍺 Piliers de Comptoir
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-white mt-1 tabular-nums">
+                    {recommendedComp.villagerCount}
+                  </p>
+                  <p className="text-[11px] text-slate-300 mt-1">
+                    Villageois simples pour garder de la déduction sociale
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Wolfy Rapide vs Rituel Bips */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-indigo-950/40 border border-indigo-400/45 p-4 space-y-1.5">
+                <p className="text-xs font-mono font-bold text-indigo-300">
+                  ⚡ Mode Wolfy Rapide (recommandé autour de la table)
+                </p>
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                  Inspiré de Wolfy / Loups-Garous en ligne, adapté pour jouer ensemble sans écran séparé : toute la table garde les yeux ouverts sur son téléphone voilé et agit <strong className="text-white">en même temps</strong> pendant 35 s. Les passifs cochent un faux vote pour que personne ne repère qui a un pouvoir !
+                </p>
+              </div>
+              <div className="rounded-2xl bg-slate-950/85 border border-slate-800 p-4 space-y-1.5">
+                <p className="text-xs font-mono font-bold text-amber-300">
+                  🎙️ Mode Rituel Bips (classique yeux fermés)
+                </p>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  L’écran central enchaîne les annonces sonores rôle par rôle (1er Bip pour fermer les yeux, 2e Bip pour le rôle actif, 3e Bip pour rouvrir). Idéal si vous préférez l’ambiance veillée classique.
+                </p>
+              </div>
+            </div>
+
+            {/* Priority Order #1 -> #8 */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-display text-base font-extrabold text-white">
+                  Ordre de priorité des 8 rôles spéciaux (du plus essentiel au plus situationnel)
+                </h4>
+                <span className="text-xs text-slate-400">
+                  Sélection auto activée par défaut · modifiable librement
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {LG_ROLE_PRIORITY_ORDER.map((item) => {
+                  const isRecommended = Boolean(recommendedComp.roles[item.key]);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => inspectRole(item.key)}
+                      className={`rounded-2xl border p-3.5 text-left space-y-1.5 transition-colors cursor-pointer ${
+                        isRecommended
+                          ? 'bg-rose-500/15 border-rose-400/55 hover:border-rose-300'
+                          : 'bg-slate-950/75 border-slate-800 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-mono text-xs font-black shrink-0 ${
+                              isRecommended
+                                ? 'bg-rose-500 text-white'
+                                : 'bg-slate-800 text-slate-300'
+                            }`}
+                          >
+                            #{item.priority}
+                          </span>
+                          <span className="font-display text-sm font-extrabold text-white truncate">
+                            {item.label}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[11px] font-bold shrink-0 ${
+                            isRecommended ? 'text-emerald-300' : 'text-slate-400'
+                          }`}
+                        >
+                          {isRecommended ? `Conseillé (${simPlayers} j.)` : `Dès ${item.minPlayersRecommended} j.`}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-snug">{item.reason}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         ) : (
-          /* TAB 2: CLEAR ROLE-BY-ROLE EXPLANATIONS */
+          /* TAB 3: CLEAR ROLE-BY-ROLE EXPLANATIONS */
           <div className="space-y-4">
             {/* Filter bar */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -697,11 +899,11 @@ export function LoupGarouGuideModal({
 
               <button
                 type="button"
-                onClick={() => setActiveTab('walkthrough')}
+                onClick={() => setActiveTab('balance')}
                 className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5" />
-                <span>Voir la partie explicative</span>
+                <Shield className="w-3.5 h-3.5" />
+                <span>Voir l’équilibrage &amp; priorités</span>
               </button>
             </div>
 

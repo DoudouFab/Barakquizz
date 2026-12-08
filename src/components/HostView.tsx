@@ -14,6 +14,7 @@ import {
   Plus,
   RotateCcw,
   Shuffle,
+  Table2,
   Trash2,
   Tv,
   Users,
@@ -23,14 +24,22 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  FAKE_ARTIST_WORDS,
+  getTimeBombRecommendedSetup,
+} from '../../shared/newPartyGames';
+import {
   getImposteurBalanceLimits,
   getMoutonPromptsByTheme,
+  getRecommendedImposteurSetup,
+  getRecommendedLgComposition,
   IMPOSTEUR_THEMES,
+  LG_ROLE_PRIORITY_ORDER,
   MOUTON_PROMPTS,
   MOUTON_THEME_CATEGORIES,
   normalizePartyConfig,
   QS_CATEGORY_GROUPS,
 } from '../../shared/partyData';
+import { getGameTheme } from '../lib/gameThemes';
 import { soundEngine } from '../lib/sound';
 import {
   CATEGORIES_META,
@@ -147,6 +156,7 @@ export function HostView({
   const [lgGuideRole, setLgGuideRole] = useState<LoupGarouRoleId>('loup');
   const [cbGuideOpen, setCbGuideOpen] = useState(false);
   const [cbGuideTab, setCbGuideTab] = useState<CbGuideTab>('walkthrough');
+  const [tbTableModalOpen, setTbTableModalOpen] = useState(false);
 
   const openLgGuide = (tab: LgGuideTab = 'walkthrough', role: LoupGarouRoleId = 'loup') => {
     setLgGuideTab(tab);
@@ -245,7 +255,7 @@ export function HostView({
           particleCount: 140,
           spread: 95,
           origin: { y: 0.6 },
-          colors: ['#F59E0B', '#EF4444', '#10B981', '#FBBF24', '#F8FAFC'],
+          colors: getGameTheme(roomState.activeGame).confettiColors,
         });
         if (roomState.players.length >= 2) {
           loserSoundTimerRef.current = window.setTimeout(() => {
@@ -255,7 +265,7 @@ export function HostView({
         }
       }
     }
-  }, [roomState.phase, roomState.players.length]);
+  }, [roomState.phase, roomState.players.length, roomState.activeGame]);
 
   // Countdown timer loop during QUESTION_ACTIVE
   useEffect(() => {
@@ -365,6 +375,7 @@ export function HostView({
   };
 
   const activeGame = roomState.activeGame ?? 'quiz';
+  const activeTheme = getGameTheme(activeGame);
   const partyCfg = normalizePartyConfig(roomState.settings.partyConfig);
 
   const updatePartyConfig = (patch: Partial<PartyConfig>) => {
@@ -379,14 +390,53 @@ export function HostView({
     });
   };
 
-  const updateLgRoles = (patch: Partial<PartyConfig['lgRoles']>) => {
+  const updateLgRoles = (patch: Partial<PartyConfig['lgRoles']>, disableAuto = false) => {
     updatePartyConfig({
+      ...(disableAuto ? { lgAutoBalance: false } : {}),
       lgRoles: {
         ...partyCfg.lgRoles,
         ...patch,
       },
     });
   };
+
+  // Auto-balance Loup-Garou special roles when player count changes while lgAutoBalance is enabled
+  useEffect(() => {
+    if (
+      roomState.phase !== 'LOBBY' ||
+      activeGame !== 'loup_garou' ||
+      partyCfg.lgAutoBalance === false
+    ) {
+      return;
+    }
+    const rec = getRecommendedLgComposition(Math.max(3, roomState.players.length));
+    const cur = partyCfg.lgRoles;
+    const differs =
+      Boolean(cur.voyante) !== Boolean(rec.roles.voyante) ||
+      Boolean(cur.sorciere) !== Boolean(rec.roles.sorciere) ||
+      Boolean(cur.chasseur) !== Boolean(rec.roles.chasseur) ||
+      Boolean(cur.cupidon) !== Boolean(rec.roles.cupidon) ||
+      Boolean(cur.salvateur) !== Boolean(rec.roles.salvateur) ||
+      Boolean(cur.corbeau) !== Boolean(rec.roles.corbeau) ||
+      Boolean(cur.ancien) !== Boolean(rec.roles.ancien) ||
+      Boolean(cur.petite_fille) !== Boolean(rec.roles.petite_fille) ||
+      partyCfg.lgWolfCount !== 0;
+
+    if (differs) {
+      onSend({
+        type: 'update_settings',
+        settings: {
+          partyConfig: {
+            ...partyCfg,
+            lgAutoBalance: true,
+            lgWolfCount: 0,
+            lgRoles: rec.roles,
+          },
+        },
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomState.phase, activeGame, roomState.players.length, partyCfg.lgAutoBalance]);
 
   const handleStartGame = () => {
     soundEngine.unlock();
@@ -446,7 +496,10 @@ export function HostView({
   // ==========================================================
   if (roomState.phase !== 'LOBBY') {
     return (
-      <div className="fixed inset-0 z-40 bg-[#0B1120] text-slate-100 flex flex-col overflow-y-auto">
+      <div
+        className={`fixed inset-0 z-40 ${activeTheme.pageBgClass} text-slate-100 flex flex-col overflow-y-auto`}
+        style={activeTheme.backdropStyle}
+      >
         <FloatingReactions reactions={reactions} />
 
         {/* Clean non-overlapping top header bar */}
@@ -470,14 +523,16 @@ export function HostView({
                 referrerPolicy="no-referrer"
                 className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-slate-700/80 group-hover:border-amber-400/70 transition-colors shrink-0"
               />
-              <span className="font-display text-sm sm:text-base font-extrabold text-white group-hover:text-amber-300 transition-colors truncate">
+              <span className="font-display text-sm sm:text-base font-extrabold text-white transition-colors truncate">
                 Oufti BarakQuiz
               </span>
             </button>
             <span className="text-slate-600 shrink-0" aria-hidden="true">
               ·
             </span>
-            <span className="font-mono text-xs sm:text-sm font-bold text-amber-400 tabular-nums whitespace-nowrap shrink-0">
+            <span
+              className={`font-mono text-xs sm:text-sm font-bold ${activeTheme.accentTextClass} tabular-nums whitespace-nowrap shrink-0`}
+            >
               Table {roomState.roomCode}
             </span>
           </div>
@@ -492,7 +547,7 @@ export function HostView({
                   }
                   onBrowseHome();
                 }}
-                className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                className={`h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold ${activeTheme.accentMutedTextClass} inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap`}
                 title="Explorer les autres jeux sans fermer la table"
               >
                 <span>Jeux</span>
@@ -502,20 +557,20 @@ export function HostView({
             <button
               type="button"
               onClick={() => setCastModalOpen(true)}
-              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-xs font-bold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+              className={`h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border text-xs font-bold ${activeTheme.accentSoftClass} inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap`}
               title="Projeter l’écran principal sur une TV (Cast / Miracast / lien TV)"
             >
-              <Tv className="w-4 h-4 text-amber-400" />
+              <Tv className={`w-4 h-4 ${activeTheme.accentTextClass}`} />
               <span className="hidden sm:inline">Projeter TV</span>
             </button>
 
             <button
               type="button"
               onClick={() => setRulesModalOpen(true)}
-              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 hover:text-amber-300 inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               title="Règles du jeu en cours"
             >
-              <HelpCircle className="w-4 h-4 text-amber-400" />
+              <HelpCircle className={`w-4 h-4 ${activeTheme.accentTextClass}`} />
               <span className="hidden sm:inline">Règles</span>
             </button>
 
@@ -1428,8 +1483,13 @@ export function HostView({
   // LOBBY MODE (Configuration + QR Code + Players)
   // ==========================================================
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800/80 bg-[#0B1120]/95 backdrop-blur-md sticky top-0 z-30">
+    <div
+      className={`min-h-screen ${activeTheme.pageBgClass} text-slate-100 flex flex-col transition-colors duration-300`}
+      style={activeTheme.backdropStyle}
+    >
+      <header
+        className={`border-b ${activeTheme.headerBorderClass} ${activeTheme.headerBgClass} backdrop-blur-md sticky top-0 z-30 transition-colors`}
+      >
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 sm:gap-6">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
@@ -1445,14 +1505,16 @@ export function HostView({
                 referrerPolicy="no-referrer"
                 className="w-8 h-8 rounded-xl object-cover border border-slate-700/80 group-hover:border-amber-400/70 transition-colors shrink-0"
               />
-              <span className="font-display text-base sm:text-xl font-extrabold text-white group-hover:text-amber-300 transition-colors truncate">
+              <span className="font-display text-base sm:text-xl font-extrabold text-white transition-colors truncate">
                 Oufti BarakQuiz
               </span>
             </button>
             <span className="text-slate-600 shrink-0" aria-hidden="true">
               ·
             </span>
-            <span className="font-mono text-xs sm:text-sm font-bold text-amber-400 tabular-nums whitespace-nowrap shrink-0">
+            <span
+              className={`font-mono text-xs sm:text-sm font-bold ${activeTheme.accentTextClass} tabular-nums whitespace-nowrap shrink-0`}
+            >
               Table {roomState.roomCode}
             </span>
           </div>
@@ -1463,7 +1525,7 @@ export function HostView({
               <button
                 type="button"
                 onClick={onBrowseHome}
-                className="min-h-[40px] sm:min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className={`min-h-[40px] sm:min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-semibold ${activeTheme.accentMutedTextClass} transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
               >
                 Accueil
               </button>
@@ -1471,19 +1533,19 @@ export function HostView({
             <button
               type="button"
               onClick={() => setCastModalOpen(true)}
-              className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-xs sm:text-sm font-bold text-amber-200 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className={`min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl border text-xs sm:text-sm font-bold ${activeTheme.accentSoftClass} inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer`}
               title="Projeter l’écran principal sur une TV (Cast / Miracast / lien TV)"
             >
-              <Tv className="w-4 h-4 text-amber-400" />
+              <Tv className={`w-4 h-4 ${activeTheme.accentTextClass}`} />
               <span className="hidden sm:inline">Projeter TV</span>
             </button>
             <button
               type="button"
               onClick={() => setRulesModalOpen(true)}
-              className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-semibold text-slate-200 hover:text-amber-300 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Règles des 6 jeux"
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Règles des 11 jeux"
             >
-              <HelpCircle className="w-4 h-4 text-amber-400" />
+              <HelpCircle className={`w-4 h-4 ${activeTheme.accentTextClass}`} />
               <span className="hidden sm:inline">Règles</span>
             </button>
             <button
@@ -1499,7 +1561,7 @@ export function HostView({
                 </>
               ) : (
                 <>
-                  <Volume2 className="w-4 h-4 text-amber-400" />
+                  <Volume2 className={`w-4 h-4 ${activeTheme.accentTextClass}`} />
                   <span className="hidden sm:inline">Son actif</span>
                 </>
               )}
@@ -1534,10 +1596,10 @@ export function HostView({
           <div className="lg:col-span-6 space-y-6">
             <QrJoinCard roomCode={roomState.roomCode} cloudMode={cloudMode} />
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+            <div className={`border ${activeTheme.surfaceClass} rounded-2xl p-6`}>
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h2 className="font-display text-xl font-bold text-white flex items-center gap-2">
-                  <Users className="w-5 h-5 text-amber-400" />
+                  <Users className={`w-5 h-5 ${activeTheme.accentTextClass}`} />
                   <span>Joueurs autour de la table</span>
                 </h2>
                 <div className="flex items-center gap-3">
@@ -1626,12 +1688,12 @@ export function HostView({
 
           {/* Right: Game Tabs Switcher + Game Config + Launch Fullscreen */}
           <div className="lg:col-span-6 space-y-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <div className={`border ${activeTheme.surfaceClass} rounded-2xl p-5 space-y-3`}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-base font-bold text-white">
                   Jeu de la table (sans déconnecter les joueurs)
                 </h2>
-                <span className="text-xs text-slate-400 font-mono">
+                <span className={`text-xs ${activeTheme.accentTextClass} font-mono font-bold`}>
                   Table {roomState.roomCode}
                 </span>
               </div>
@@ -1718,13 +1780,14 @@ export function HostView({
                   <span className="block text-xs font-medium text-slate-400 mb-2">
                     Chrono d’écriture par question
                   </span>
-                  <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
                     {[
-                      { v: 0, label: 'Libre' },
+                      { v: 0, label: 'Sans' },
                       { v: 20, label: '20s' },
                       { v: 30, label: '30s' },
                       { v: 45, label: '45s' },
-                      { v: 60, label: '60s' },
+                      { v: 60, label: '1 min' },
+                      { v: 90, label: '1min30' },
                     ].map((opt) => (
                       <button
                         key={opt.v}
@@ -1773,25 +1836,49 @@ export function HostView({
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updatePartyConfig({
-                            moutonThemes: [],
-                            moutonTheme: 'mix',
-                          })
-                        }
-                        className={`w-full min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                          selectedMoutonThemes.length === 0
-                            ? 'bg-emerald-400 text-slate-950 border-emerald-300'
-                            : 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-200'
-                        }`}
-                      >
-                        <Shuffle className="w-3.5 h-3.5" />
-                        <span>
-                          Tout mélanger ({MOUTON_PROMPTS.length} questions)
-                        </span>
-                      </button>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePartyConfig({
+                              moutonThemes: MOUTON_THEME_CATEGORIES.map((c) => c.id),
+                              moutonTheme: MOUTON_THEME_CATEGORIES.map((c) => c.id).join(','),
+                            })
+                          }
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-xs font-bold text-emerald-200 cursor-pointer whitespace-nowrap"
+                        >
+                          Tout sélectionner
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePartyConfig({
+                              moutonThemes: [],
+                              moutonTheme: 'mix',
+                            })
+                          }
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer whitespace-nowrap"
+                        >
+                          Tout désélectionner
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePartyConfig({
+                              moutonThemes: [],
+                              moutonTheme: 'mix',
+                            })
+                          }
+                          className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                            selectedMoutonThemes.length === 0
+                              ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                              : 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-200'
+                          }`}
+                        >
+                          <Shuffle className="w-3.5 h-3.5" />
+                          <span>Tout mélanger ({MOUTON_PROMPTS.length})</span>
+                        </button>
+                      </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {MOUTON_THEME_CATEGORIES.map((tg) => {
@@ -2010,10 +2097,10 @@ export function HostView({
                     </span>
                     <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
                       {[
-                        { v: 0, label: 'Libre' },
+                        { v: 0, label: 'Sans' },
                         { v: 45, label: '45s' },
-                        { v: 60, label: '60s' },
-                        { v: 90, label: '90s' },
+                        { v: 60, label: '1 min' },
+                        { v: 90, label: '1min30' },
                         { v: 120, label: '2 min' },
                       ].map((opt) => (
                         <button
@@ -2101,12 +2188,18 @@ export function HostView({
               </div>
             )}
 
-            {activeGame === 'loup_garou' && (
-              <div className="bg-slate-900 border border-rose-500/40 rounded-2xl p-6 space-y-5">
+            {activeGame === 'loup_garou' && (() => {
+              const previewN = Math.max(3, roomState.players.length);
+              const lgRec = getRecommendedLgComposition(previewN);
+              const isAutoBalance = partyCfg.lgAutoBalance !== false;
+              const isWolfyMode = partyCfg.lgFastWolfyMode !== false;
+
+              return (
+              <div className="bg-[#1F0F19]/95 border border-rose-500/40 rounded-2xl p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-mono font-bold text-rose-400">
-                      Loup-Garou · 10 rôles Oufti &amp; Rituel Bips / Yeux fermés
+                      Loup-Garou · Mode Wolfy Rapide ou Rituel Bips
                     </p>
                     <h2 className="font-display text-2xl font-extrabold text-white mt-1">
                       🐺 Les Loups-Garous de Barakiville
@@ -2116,23 +2209,30 @@ export function HostView({
                     <button
                       type="button"
                       onClick={() => openLgGuide('walkthrough')}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-xs font-extrabold text-rose-100 inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-xs font-extrabold text-rose-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Play className="w-3.5 h-3.5 text-rose-300" />
                       <span>Partie explicative</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => openLgGuide('roles', 'loup')}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 inline-flex items-center gap-1.5 cursor-pointer"
+                      onClick={() => openLgGuide('balance')}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-xs font-extrabold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
-                      <Users className="w-3.5 h-3.5" />
+                      <span>📊 Conseils &amp; Priorités</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openLgGuide('roles', 'loup')}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Users className="w-3.5 h-3.5 text-rose-300" />
                       <span>10 rôles</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setRulesModalOpen(true)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-rose-300 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <HelpCircle className="w-3.5 h-3.5" />
                       <span>Règles</span>
@@ -2140,15 +2240,130 @@ export function HostView({
                   </div>
                 </div>
 
-                <p className="text-sm text-slate-300">
-                  L’écran central dirige le rituel (compte à rebours + 3 bips + gros bip) et les loups se concertent en silence avec voile anti-curieux sur les téléphones.
-                </p>
+                {/* Night Mode Selector: Wolfy Rapide (table-friendly simultaneous) vs Rituel Bips */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-medium text-slate-400">
+                    Style de nuit autour de la table
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updatePartyConfig({ lgFastWolfyMode: true })}
+                      className={`min-h-[54px] px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        isWolfyMode
+                          ? 'bg-rose-500/20 border-rose-400 text-white'
+                          : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <p className="text-xs font-extrabold flex items-center justify-between gap-2">
+                        <span>⚡ Mode Wolfy Rapide (Recommandé)</span>
+                        {isWolfyMode && <Check className="w-4 h-4 text-rose-300 shrink-0" />}
+                      </p>
+                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                        Nuit simultanée sur téléphones voilés (yeux ouverts autour de la table, zéro temps mort).
+                      </p>
+                    </button>
 
-                {/* 8 Toggleable Oufti Special Roles */}
+                    <button
+                      type="button"
+                      onClick={() => updatePartyConfig({ lgFastWolfyMode: false })}
+                      className={`min-h-[54px] px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        !isWolfyMode
+                          ? 'bg-indigo-500/20 border-indigo-400 text-white'
+                          : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <p className="text-xs font-extrabold flex items-center justify-between gap-2">
+                        <span>🎙️ Rituel Bips (Yeux fermés)</span>
+                        {!isWolfyMode && <Check className="w-4 h-4 text-indigo-300 shrink-0" />}
+                      </p>
+                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                        Veillée classique guidée à la voix avec les 3 bips rôle par rôle.
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Recommended Composition Box + Auto-Balance */}
+                <div className="rounded-xl bg-slate-950/85 border border-rose-500/35 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-extrabold text-rose-200">
+                        Conseil pour {previewN} joueurs : {lgRec.summary}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Classés par ordre de priorité (#1 à #8) · {isAutoBalance ? 'Équilibrage auto actif' : 'Réglage manuel'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePartyConfig({
+                            lgAutoBalance: true,
+                            lgWolfCount: 0,
+                            lgRoles: lgRec.roles,
+                          })
+                        }
+                        className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-extrabold cursor-pointer whitespace-nowrap ${
+                          isAutoBalance
+                            ? 'bg-rose-500 border-rose-400 text-white'
+                            : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-rose-200'
+                        }`}
+                      >
+                        🎯 Équilibre auto
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePartyConfig({
+                            lgAutoBalance: false,
+                            lgRoles: {
+                              voyante: true,
+                              sorciere: true,
+                              chasseur: true,
+                              cupidon: true,
+                              salvateur: true,
+                              corbeau: true,
+                              ancien: true,
+                              petite_fille: true,
+                            },
+                          })
+                        }
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 cursor-pointer whitespace-nowrap"
+                      >
+                        Tout activer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePartyConfig({
+                            lgAutoBalance: false,
+                            lgRoles: {
+                              voyante: false,
+                              sorciere: false,
+                              chasseur: false,
+                              cupidon: false,
+                              salvateur: false,
+                              corbeau: false,
+                              ancien: false,
+                              petite_fille: false,
+                            },
+                          })
+                        }
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-400 hover:text-white cursor-pointer whitespace-nowrap"
+                      >
+                        Tout couper
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 8 Toggleable Oufti Special Roles ordered by priority */}
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-slate-400">
-                      Rôles spéciaux actifs (touche « ? » sur un rôle pour l’expliquer)
+                      Rôles spéciaux actifs (ordre de priorité · touche « ? » pour détailler)
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -2168,23 +2383,12 @@ export function HostView({
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {(
-                      [
-                        { key: 'voyante', label: '🔮 Madame Irma (Voyante)' },
-                        { key: 'sorciere', label: '🧪 Tonton Pharmacien (Sorcière)' },
-                        { key: 'chasseur', label: '🔫 Garde-Chasse (Chasseur)' },
-                        { key: 'cupidon', label: '💘 Cupidon de Kermesse' },
-                        { key: 'salvateur', label: '🛡️ Le Videur du Carré (Salvateur)' },
-                        { key: 'corbeau', label: '🐦‍⬛ Le Corbeau de Wallonie' },
-                        { key: 'ancien', label: '👴 Le Doyen de la Batte (Ancien)' },
-                        { key: 'petite_fille', label: '👀 La Commère du Balcon (Petite Fille)' },
-                      ] as const
-                    ).map((item) => {
+                    {LG_ROLE_PRIORITY_ORDER.map((item) => {
                       const enabled = Boolean(partyCfg.lgRoles[item.key]);
                       return (
                         <div
                           key={item.key}
-                          className={`min-h-[42px] rounded-xl border flex items-stretch overflow-hidden ${
+                          className={`min-h-[46px] rounded-xl border flex items-stretch overflow-hidden ${
                             enabled
                               ? 'bg-rose-500/15 border-rose-400/60 text-white'
                               : 'bg-slate-950 border-slate-800 text-slate-500'
@@ -2192,10 +2396,18 @@ export function HostView({
                         >
                           <button
                             type="button"
-                            onClick={() => updateLgRoles({ [item.key]: !enabled })}
+                            onClick={() => updateLgRoles({ [item.key]: !enabled }, true)}
                             className="flex-1 px-3 py-2 text-left text-xs font-bold flex items-center justify-between gap-2 min-w-0 cursor-pointer"
                           >
-                            <span className="truncate">{item.label}</span>
+                            <div className="min-w-0">
+                              <span className="block truncate">
+                                <span className="font-mono text-rose-300 mr-1.5">#{item.priority}</span>
+                                {item.label}
+                              </span>
+                              <span className="block text-[10px] font-normal text-slate-400">
+                                Dès {item.minPlayersRecommended} joueurs
+                              </span>
+                            </div>
                             <span className="shrink-0">{enabled ? 'Oui' : 'Non'}</span>
                           </button>
                           <button
@@ -2216,9 +2428,14 @@ export function HostView({
                 {/* Wolf count + Vote System + Phase Timer */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <span className="block text-xs font-medium text-slate-400 mb-2">
-                      Nombre de Baraki-Garous
-                    </span>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="text-xs font-medium text-slate-400">
+                        Nombre de Baraki-Garous
+                      </span>
+                      <span className="text-[11px] font-bold text-rose-300">
+                        Conseillé ({previewN} j.) : {lgRec.wolfCount}
+                      </span>
+                    </div>
                     <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
                       {[
                         { v: 0, label: 'Auto' },
@@ -2230,7 +2447,12 @@ export function HostView({
                         <button
                           key={opt.v}
                           type="button"
-                          onClick={() => updatePartyConfig({ lgWolfCount: opt.v })}
+                          onClick={() =>
+                            updatePartyConfig({
+                              lgWolfCount: opt.v,
+                              ...(opt.v > 0 ? { lgAutoBalance: false } : {}),
+                            })
+                          }
                           className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
                             partyCfg.lgWolfCount === opt.v
                               ? 'bg-rose-500 text-white'
@@ -2249,11 +2471,11 @@ export function HostView({
                     </span>
                     <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
                       {[
-                        { v: 0, label: 'Manuel' },
+                        { v: 0, label: 'Sans' },
                         { v: 30, label: '30s' },
                         { v: 45, label: '45s' },
-                        { v: 60, label: '60s' },
-                        { v: 90, label: '90s' },
+                        { v: 60, label: '1 min' },
+                        { v: 90, label: '1min30' },
                       ].map((opt) => (
                         <button
                           key={opt.v}
@@ -2332,143 +2554,145 @@ export function HostView({
                   </button>
                 </div>
 
-                {/* Night Eyes-Closed Ritual Config */}
-                <div className="rounded-xl bg-slate-950/80 border border-indigo-500/35 p-3.5 space-y-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updatePartyConfig({ lgRitualEnabled: !partyCfg.lgRitualEnabled })
-                    }
-                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-                  >
-                    <div>
-                      <p className="text-xs font-extrabold text-indigo-200">
-                        🔊 Rituel écran central (Yeux fermés + Compte à rebours + 3 Bips)
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        {partyCfg.lgRitualEnabled
-                          ? 'Énoncé 2e Bip → Bip 1 (fermer) → Bip 2 (validation téléphone) → Bip 3 (rouvrir & lire prochain rôle)'
-                          : 'Désactivé : mode discret yeux ouverts (carnet de soupçons pour tous)'}
-                      </p>
-                    </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 ${
-                        partyCfg.lgRitualEnabled
-                          ? 'bg-indigo-500/25 text-indigo-200'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
+                {/* Night Eyes-Closed Ritual Config (shown only in Rituel Bips mode) */}
+                {!isWolfyMode && (
+                  <div className="rounded-xl bg-slate-950/80 border border-indigo-500/35 p-3.5 space-y-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePartyConfig({ lgRitualEnabled: !partyCfg.lgRitualEnabled })
+                      }
+                      className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
                     >
-                      {partyCfg.lgRitualEnabled ? 'Activé' : 'Yeux ouverts'}
-                    </span>
-                  </button>
-
-                  {partyCfg.lgRitualEnabled && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
                       <div>
-                        <span className="block text-[11px] text-slate-400 mb-1">
-                          Lecture avant Bip 1 (1er énoncé)
-                        </span>
-                        <div className="grid grid-cols-3 gap-1">
-                          {[5, 7, 10].map((sec) => (
-                            <button
-                              key={sec}
-                              type="button"
-                              onClick={() => updatePartyConfig({ lgCloseCountdownSec: sec })}
-                              className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
-                                (partyCfg.lgCloseCountdownSec ?? 7) === sec
-                                  ? 'bg-indigo-400 text-slate-950'
-                                  : 'bg-slate-900 text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              {sec}s
-                            </button>
-                          ))}
-                        </div>
+                        <p className="text-xs font-extrabold text-indigo-200">
+                          🔊 Rituel écran central (Yeux fermés + Compte à rebours + 3 Bips)
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {partyCfg.lgRitualEnabled
+                            ? 'Énoncé 2e Bip → Bip 1 (fermer) → Bip 2 (validation téléphone) → Bip 3 (rouvrir & lire prochain rôle)'
+                            : 'Désactivé : mode discret yeux ouverts (carnet de soupçons pour tous)'}
+                        </p>
                       </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 ${
+                          partyCfg.lgRitualEnabled
+                            ? 'bg-indigo-500/25 text-indigo-200'
+                            : 'bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {partyCfg.lgRitualEnabled ? 'Activé' : 'Yeux ouverts'}
+                      </span>
+                    </button>
 
-                      <div>
-                        <span className="block text-[11px] text-slate-400 mb-1">
-                          Pause yeux fermés avant Bip 2
-                        </span>
-                        <div className="grid grid-cols-3 gap-1">
-                          {[5, 10, 15].map((sec) => (
-                            <button
-                              key={sec}
-                              type="button"
-                              onClick={() => updatePartyConfig({ lgCloseWaitSec: sec })}
-                              className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
-                                (partyCfg.lgCloseWaitSec ?? 10) === sec
-                                  ? 'bg-indigo-400 text-slate-950'
-                                  : 'bg-slate-900 text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              {sec}s
-                            </button>
-                          ))}
+                    {partyCfg.lgRitualEnabled && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+                        <div>
+                          <span className="block text-[11px] text-slate-400 mb-1">
+                            Lecture avant Bip 1 (1er énoncé)
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {[5, 7, 10].map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => updatePartyConfig({ lgCloseCountdownSec: sec })}
+                                className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                                  (partyCfg.lgCloseCountdownSec ?? 7) === sec
+                                    ? 'bg-indigo-400 text-slate-950'
+                                    : 'bg-slate-900 text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {sec}s
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                      </div>
 
-                      <div>
-                        <span className="block text-[11px] text-slate-400 mb-1">
-                          Attente après rôle avant Bip 3
-                        </span>
-                        <div className="grid grid-cols-3 gap-1">
-                          {[3, 5, 8].map((sec) => (
-                            <button
-                              key={sec}
-                              type="button"
-                              onClick={() => updatePartyConfig({ lgRecloseWaitSec: sec })}
-                              className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
-                                (partyCfg.lgRecloseWaitSec ?? 5) === sec
-                                  ? 'bg-indigo-400 text-slate-950'
-                                  : 'bg-slate-900 text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              {sec}s
-                            </button>
-                          ))}
+                        <div>
+                          <span className="block text-[11px] text-slate-400 mb-1">
+                            Pause yeux fermés avant Bip 2
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {[5, 10, 15].map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => updatePartyConfig({ lgCloseWaitSec: sec })}
+                                className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                                  (partyCfg.lgCloseWaitSec ?? 10) === sec
+                                    ? 'bg-indigo-400 text-slate-950'
+                                    : 'bg-slate-900 text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {sec}s
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-end">
+                        <div>
+                          <span className="block text-[11px] text-slate-400 mb-1">
+                            Attente après rôle avant Bip 3
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {[3, 5, 8].map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => updatePartyConfig({ lgRecloseWaitSec: sec })}
+                                className={`min-h-[32px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                                  (partyCfg.lgRecloseWaitSec ?? 5) === sec
+                                    ? 'bg-indigo-400 text-slate-950'
+                                    : 'bg-slate-900 text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {sec}s
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundEngine.unlock();
+                              soundEngine.playNightWolfWake();
+                            }}
+                            className="w-full min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/45 text-[11px] font-bold text-amber-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>Tester bip &amp; cri du loup 🐺🦆</span>
+                          </button>
+                        </div>
+
                         <button
                           type="button"
-                          onClick={() => {
-                            soundEngine.unlock();
-                            soundEngine.playNightWolfWake();
-                          }}
-                          className="w-full min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/45 text-[11px] font-bold text-amber-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          onClick={() =>
+                            updatePartyConfig({
+                              lgReopenBetweenRoles: !partyCfg.lgReopenBetweenRoles,
+                            })
+                          }
+                          className="sm:col-span-2 min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-[11px] font-semibold cursor-pointer"
                         >
-                          <Volume2 className="w-3.5 h-3.5" />
-                          <span>Tester bip &amp; cri du loup 🐺🦆</span>
+                          <span className="text-slate-300">
+                            3e Bip : rouvrir les yeux entre chaque rôle (2e énoncé)
+                          </span>
+                          <span
+                            className={
+                              partyCfg.lgReopenBetweenRoles
+                                ? 'text-indigo-300 font-bold'
+                                : 'text-slate-500'
+                            }
+                          >
+                            {partyCfg.lgReopenBetweenRoles ? 'Oui' : 'Direct'}
+                          </span>
                         </button>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updatePartyConfig({
-                            lgReopenBetweenRoles: !partyCfg.lgReopenBetweenRoles,
-                          })
-                        }
-                        className="sm:col-span-2 min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-[11px] font-semibold cursor-pointer"
-                      >
-                        <span className="text-slate-300">
-                          3e Bip : rouvrir les yeux entre chaque rôle (2e énoncé)
-                        </span>
-                        <span
-                          className={
-                            partyCfg.lgReopenBetweenRoles
-                              ? 'text-indigo-300 font-bold'
-                              : 'text-slate-500'
-                          }
-                        >
-                          {partyCfg.lgReopenBetweenRoles ? 'Oui' : 'Direct'}
-                        </span>
-                      </button>
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -2480,11 +2704,14 @@ export function HostView({
                   <span>
                     {roomState.players.length < 2
                       ? 'Attends au moins 2 joueurs'
-                      : 'Distribuer les rôles secrets'}
+                      : isWolfyMode
+                        ? 'Distribuer les rôles (Wolfy Rapide)'
+                        : 'Distribuer les rôles secrets'}
                   </span>
                 </button>
               </div>
-            )}
+              );
+            })()}
 
             {activeGame === 'qui_suis_je' && (
               <div className="bg-slate-900 border border-violet-500/40 rounded-2xl p-6 space-y-5">
@@ -2565,13 +2792,14 @@ export function HostView({
                   <span className="block text-xs font-medium text-slate-400 mb-2">
                     Chrono par question
                   </span>
-                  <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
                     {[
-                      { v: 0, label: 'Libre' },
+                      { v: 0, label: 'Sans' },
                       { v: 20, label: '20s' },
                       { v: 30, label: '30s' },
                       { v: 45, label: '45s' },
-                      { v: 60, label: '60s' },
+                      { v: 60, label: '1 min' },
+                      { v: 90, label: '1min30' },
                     ].map((opt) => (
                       <button
                         key={opt.v}
@@ -2589,27 +2817,93 @@ export function HostView({
                   </div>
                 </div>
 
-                <div>
-                  <span className="block text-xs font-medium text-slate-400 mb-2">
-                    Catégorie de personnages
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {QS_CATEGORY_GROUPS.map((cat) => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => updatePartyConfig({ qsCategory: cat.id })}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
-                          partyCfg.qsCategory === cat.id
-                            ? 'bg-violet-500/20 border-violet-400 text-violet-200'
-                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {(() => {
+                  const qsChoices = QS_CATEGORY_GROUPS.filter((c) => c.id !== 'mix');
+                  const selectedQs =
+                    partyCfg.qsCategories && partyCfg.qsCategories.length > 0
+                      ? partyCfg.qsCategories
+                      : partyCfg.qsCategory && partyCfg.qsCategory !== 'mix'
+                        ? partyCfg.qsCategory.split(',').map((t) => t.trim()).filter(Boolean)
+                        : [];
+                  const toggleQsCat = (catId: string) => {
+                    const exists = selectedQs.includes(catId);
+                    const next = exists
+                      ? selectedQs.filter((id) => id !== catId)
+                      : [...selectedQs, catId];
+                    updatePartyConfig({
+                      qsCategories: next,
+                      qsCategory: next.length > 0 ? next.join(',') : 'mix',
+                    });
+                  };
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-slate-400">
+                          Catégories de personnages (plusieurs possibles)
+                        </span>
+                        <span className="text-[11px] font-mono font-bold text-purple-300">
+                          {selectedQs.length === 0
+                            ? 'Tout mélangé'
+                            : `${selectedQs.length} sélectionnée${selectedQs.length > 1 ? 's' : ''}`}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePartyConfig({
+                              qsCategories: qsChoices.map((c) => c.id),
+                              qsCategory: qsChoices.map((c) => c.id).join(','),
+                            })
+                          }
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/50 text-xs font-bold text-purple-200 cursor-pointer whitespace-nowrap"
+                        >
+                          Tout sélectionner
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePartyConfig({
+                              qsCategories: [],
+                              qsCategory: 'mix',
+                            })
+                          }
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer whitespace-nowrap"
+                        >
+                          Tout désélectionner
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {qsChoices.map((cat) => {
+                          const active = selectedQs.includes(cat.id);
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => toggleQsCat(cat.id)}
+                              className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+                                active
+                                  ? 'bg-purple-500/20 border-purple-400 text-purple-100'
+                                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              <span className="truncate">{cat.label}</span>
+                              <span
+                                className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${
+                                  active
+                                    ? 'bg-purple-400 text-slate-950'
+                                    : 'bg-slate-800 text-transparent'
+                                }`}
+                              >
+                                <Check className="w-3 h-3" />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <button
                   type="button"
@@ -2648,12 +2942,54 @@ export function HostView({
               </div>
             )}
 
-            {activeGame === 'imposteur' && (
-              <div className="bg-slate-900 border border-cyan-500/40 rounded-2xl p-6 space-y-5">
+            {activeGame === 'imposteur' && (() => {
+              const previewN = Math.max(3, roomState.players.length);
+              const recImp = getRecommendedImposteurSetup(previewN);
+              const effectiveMode =
+                partyCfg.imposteurMode ??
+                (partyCfg.imposteurMrWhite ? 'mix' : 'impostor_only');
+              const curMin = partyCfg.imposteurMinCount ?? partyCfg.imposteurCount ?? 0;
+              const curMax = partyCfg.imposteurMaxCount ?? partyCfg.imposteurCount ?? 0;
+              const countPresets = [
+                { label: 'Auto', min: 0, max: 0 },
+                { label: '1', min: 1, max: 1 },
+                { label: '2', min: 2, max: 2 },
+                { label: '3', min: 3, max: 3 },
+                { label: '1 ou 2', min: 1, max: 2 },
+                { label: '2 ou 3', min: 2, max: 3 },
+                { label: '3 ou 4', min: 3, max: 4 },
+              ];
+              const impThemesList = IMPOSTEUR_THEMES.filter((t) => t.id !== 'mix');
+              const selectedImpThemes =
+                partyCfg.imposteurThemes && partyCfg.imposteurThemes.length > 0
+                  ? partyCfg.imposteurThemes
+                  : partyCfg.imposteurTheme && partyCfg.imposteurTheme !== 'mix'
+                    ? partyCfg.imposteurTheme.split(',').map((t) => t.trim()).filter(Boolean)
+                    : [];
+              const toggleImpTheme = (themeId: string) => {
+                const exists = selectedImpThemes.includes(themeId);
+                const next = exists
+                  ? selectedImpThemes.filter((id) => id !== themeId)
+                  : [...selectedImpThemes, themeId];
+                updatePartyConfig({
+                  imposteurThemes: next,
+                  imposteurTheme: next.length > 0 ? next.join(',') : 'mix',
+                });
+              };
+              const preview = getImposteurBalanceLimits(
+                previewN,
+                curMin,
+                effectiveMode !== 'impostor_only',
+                curMax,
+                effectiveMode
+              );
+
+              return (
+              <div className="bg-[#0A1F22]/95 border border-teal-500/40 rounded-2xl p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-mono font-bold text-cyan-400">
-                      Undercover &amp; Mr. White · Paramètres
+                    <p className="text-xs font-mono font-bold text-teal-300">
+                      Undercover &amp; Mr. White · Paramètres avancés
                     </p>
                     <h2 className="font-display text-2xl font-extrabold text-white mt-1">
                       🕵️‍♂️ L’Imposteur (Barak)
@@ -2662,7 +2998,7 @@ export function HostView({
                   <button
                     type="button"
                     onClick={() => setRulesModalOpen(true)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-teal-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
                     <span>Règles</span>
@@ -2670,37 +3006,100 @@ export function HostView({
                 </div>
 
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Les Civils ont le même mot secret, L’Imposteur a un mot proche et Mr. White n’a rien du tout ! Donnez chacun un indice puis démasquez l’intrus.
+                  Choisis un mix classique, uniquement des Imposteurs, ou 100 % Mr. White (aucun mot secret !), avec un nombre fixe ou une fourchette aléatoire (ex. « 2 ou 3 »).
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <span className="block text-xs font-medium text-slate-400 mb-2">
-                      Nombre d’Imposteurs
-                    </span>
-                    <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
-                      {[
-                        { v: 0, label: 'Auto' },
-                        { v: 1, label: '1' },
-                        { v: 2, label: '2' },
-                        { v: 3, label: '3' },
-                      ].map((opt) => (
-                        <button
-                          key={opt.v}
-                          type="button"
-                          onClick={() => updatePartyConfig({ imposteurCount: opt.v })}
-                          className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
-                            partyCfg.imposteurCount === opt.v
-                              ? 'bg-cyan-400 text-slate-950'
-                              : 'text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                {/* Role Mode Selector */}
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Type d’intrus autour de la table
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {(
+                      [
+                        { id: 'mix', label: '🕵️ + ❓ Mix (Imposteur + Mr. White)' },
+                        { id: 'impostor_only', label: '🕵️ Que des Imposteurs' },
+                        { id: 'mr_white_only', label: '❓ Que des Mr. White' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() =>
+                          updatePartyConfig({
+                            imposteurMode: m.id,
+                            imposteurMrWhite: m.id !== 'impostor_only',
+                          })
+                        }
+                        className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                          effectiveMode === m.id
+                            ? 'bg-teal-400 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Count Advice + Exact / Range Selector */}
+                <div className="rounded-xl bg-slate-950/85 border border-teal-500/35 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-extrabold text-teal-200">
+                        Conseil pour {previewN} joueurs : {recImp.label}
+                      </p>
+                      <p className="text-[11px] text-slate-400">{recImp.hint}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePartyConfig({
+                          imposteurCount: recImp.minIntruders,
+                          imposteurMinCount: recImp.minIntruders,
+                          imposteurMaxCount: recImp.maxIntruders,
+                        })
+                      }
+                      className="min-h-[34px] px-3 py-1 rounded-lg bg-teal-400/20 hover:bg-teal-400/30 border border-teal-400/50 text-xs font-bold text-teal-200 cursor-pointer whitespace-nowrap"
+                    >
+                      Appliquer conseil ({recImp.label})
+                    </button>
                   </div>
 
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Nombre d’intrus (fixe ou fourchette aléatoire)
+                    </span>
+                    <div className="grid grid-cols-4 sm:grid-cols-7 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                      {countPresets.map((opt) => {
+                        const active = curMin === opt.min && curMax === opt.max;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() =>
+                              updatePartyConfig({
+                                imposteurCount: opt.min,
+                                imposteurMinCount: opt.min,
+                                imposteurMaxCount: opt.max,
+                              })
+                            }
+                            className={`min-h-[36px] px-1.5 rounded-lg text-xs font-mono font-bold cursor-pointer whitespace-nowrap ${
+                              active
+                                ? 'bg-teal-400 text-slate-950'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <span className="block text-xs font-medium text-slate-400 mb-2">
                       Manches pour gagner
@@ -2713,7 +3112,7 @@ export function HostView({
                           onClick={() => updatePartyConfig({ imposteurRoundsToWin: m })}
                           className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
                             partyCfg.imposteurRoundsToWin === m
-                              ? 'bg-cyan-400 text-slate-950'
+                              ? 'bg-teal-400 text-slate-950'
                               : 'text-slate-400 hover:text-white'
                           }`}
                         >
@@ -2722,72 +3121,105 @@ export function HostView({
                       ))}
                     </div>
                   </div>
-                </div>
 
-                <div>
-                  <span className="block text-xs font-medium text-slate-400 mb-2">
-                    Chrono de discussion &amp; vote
-                  </span>
-                  <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
-                    {[
-                      { v: 0, label: 'Libre' },
-                      { v: 45, label: '45s' },
-                      { v: 60, label: '60s' },
-                      { v: 90, label: '90s' },
-                      { v: 120, label: '2 min' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.v}
-                        type="button"
-                        onClick={() => updatePartyConfig({ imposteurVoteTimerSec: opt.v })}
-                        className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
-                          partyCfg.imposteurVoteTimerSec === opt.v
-                            ? 'bg-cyan-400 text-slate-950'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="block text-xs font-medium text-slate-400 mb-2">
-                    Thématique des paires de mots
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {IMPOSTEUR_THEMES.map((th) => (
-                      <button
-                        key={th.id}
-                        type="button"
-                        onClick={() => updatePartyConfig({ imposteurTheme: th.id })}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
-                          partyCfg.imposteurTheme === th.id
-                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {th.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updatePartyConfig({ imposteurMrWhite: !partyCfg.imposteurMrWhite })
-                    }
-                    className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
-                  >
-                    <span className="text-slate-200">❓ Mr. White (dès 5 j.)</span>
-                    <span className={partyCfg.imposteurMrWhite ? 'text-cyan-300 font-bold' : 'text-slate-500'}>
-                      {partyCfg.imposteurMrWhite ? 'Oui' : 'Non'}
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Chrono de discussion &amp; vote
                     </span>
-                  </button>
+                    <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[
+                        { v: 0, label: 'Sans' },
+                        { v: 45, label: '45s' },
+                        { v: 60, label: '1 min' },
+                        { v: 90, label: '1min30' },
+                        { v: 120, label: '2 min' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => updatePartyConfig({ imposteurVoteTimerSec: opt.v })}
+                          className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            partyCfg.imposteurVoteTimerSec === opt.v
+                              ? 'bg-teal-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
 
+                {/* Multi-select themes with Select All / Deselect All */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-400">
+                      Thématiques des mots (plusieurs possibles)
+                    </span>
+                    <span className="text-[11px] font-mono font-bold text-teal-300">
+                      {selectedImpThemes.length === 0
+                        ? 'Tout mélangé (380+ paires)'
+                        : `${selectedImpThemes.length} catégorie${selectedImpThemes.length > 1 ? 's' : ''}`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePartyConfig({
+                          imposteurThemes: impThemesList.map((t) => t.id),
+                          imposteurTheme: impThemesList.map((t) => t.id).join(','),
+                        })
+                      }
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/50 text-xs font-bold text-teal-200 cursor-pointer whitespace-nowrap"
+                    >
+                      Tout sélectionner
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePartyConfig({
+                          imposteurThemes: [],
+                          imposteurTheme: 'mix',
+                        })
+                      }
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer whitespace-nowrap"
+                    >
+                      Tout désélectionner
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {impThemesList.map((th) => {
+                      const active = selectedImpThemes.includes(th.id);
+                      return (
+                        <button
+                          key={th.id}
+                          type="button"
+                          onClick={() => toggleImpTheme(th.id)}
+                          className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+                            active
+                              ? 'bg-teal-500/20 border-teal-400 text-teal-100'
+                              : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate">{th.label}</span>
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${
+                              active
+                                ? 'bg-teal-400 text-slate-950'
+                                : 'bg-slate-800 text-transparent'
+                            }`}
+                          >
+                            <Check className="w-3 h-3" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -2796,7 +3228,7 @@ export function HostView({
                     className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
                   >
                     <span className="text-slate-200">Révéler son rôle au joueur</span>
-                    <span className={partyCfg.imposteurKnowsRole ? 'text-cyan-300 font-bold' : 'text-slate-500'}>
+                    <span className={partyCfg.imposteurKnowsRole ? 'text-teal-300 font-bold' : 'text-slate-500'}>
                       {partyCfg.imposteurKnowsRole ? 'Oui' : 'Secret'}
                     </span>
                   </button>
@@ -2812,52 +3244,806 @@ export function HostView({
                     className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"
                   >
                     <span className="text-slate-200">Indices</span>
-                    <span className="text-cyan-300 font-bold">
+                    <span className="text-teal-300 font-bold">
                       {partyCfg.imposteurClueMode === 'written' ? 'Écrits' : 'À l’oral'}
                     </span>
                   </button>
                 </div>
 
-                {(() => {
-                  const previewN = Math.max(3, roomState.players.length);
-                  const preview = getImposteurBalanceLimits(
-                    previewN,
-                    partyCfg.imposteurCount,
-                    partyCfg.imposteurMrWhite
-                  );
-                  return (
-                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-cyan-500/30 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        Répartition pour <strong className="text-white">{previewN} j.</strong> :{' '}
-                        <strong className="text-emerald-300">{preview.civilCount} Civils</strong> ·{' '}
-                        <strong className="text-cyan-300">
-                          {preview.impCount} Imposteur{preview.impCount > 1 ? 's' : ''}
-                        </strong>
-                        {preview.mrWhiteCount > 0 ? (
-                          <>
-                            {' '}
-                            · <strong className="text-amber-300">1 Mr. White</strong>
-                          </>
-                        ) : null}
+                <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-teal-500/30 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Répartition pour <strong className="text-white">{previewN} j.</strong> :{' '}
+                    <strong className="text-emerald-300">{preview.civilCount} Civils</strong> ·{' '}
+                    {preview.impCount > 0 && (
+                      <strong className="text-teal-300">
+                        {preview.impCount} Imposteur{preview.impCount > 1 ? 's' : ''}
+                      </strong>
+                    )}
+                    {preview.impCount > 0 && preview.mrWhiteCount > 0 ? ' · ' : ''}
+                    {preview.mrWhiteCount > 0 && (
+                      <strong className="text-amber-300">
+                        {preview.mrWhiteCount} Mr. White
+                      </strong>
+                    )}
+                    {preview.minTotalIntruders < preview.maxConfiguredIntruders && (
+                      <span className="text-slate-400">
+                        {' '}
+                        (aléatoire {preview.minTotalIntruders} à {preview.maxConfiguredIntruders} intrus)
                       </span>
-                      <span className="text-[11px] text-slate-400">
-                        Min. 2 Civils · Intrus ≤ Civils − 1
-                      </span>
-                    </div>
-                  );
-                })()}
+                    )}
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Min. 2 Civils · Intrus ≤ Civils − 1
+                  </span>
+                </div>
 
                 <button
                   type="button"
                   disabled={roomState.players.length < 3}
                   onClick={handleStartGame}
-                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Maximize2 className="w-5 h-5" />
                   <span>
                     {roomState.players.length < 3
                       ? 'Attends au moins 3 joueurs'
                       : 'Distribuer les mots secrets'}
+                  </span>
+                </button>
+              </div>
+              );
+            })()}
+
+            {/* TIME BOMB (Barak'Boom) */}
+            {activeGame === 'time_bomb' && (() => {
+              const previewN = Math.max(4, Math.min(12, roomState.players.length || 4));
+              const rec = getTimeBombRecommendedSetup(previewN);
+              const bombCount: 1 | 2 = partyCfg.tbBombCount === 2 ? 2 : 1;
+              const isAutoMoriarty = !partyCfg.tbMoriartyMin || partyCfg.tbMoriartyMin <= 0;
+              const activeMin = isAutoMoriarty
+                ? rec.moriartyMin
+                : Math.min(previewN - 1, Math.max(1, partyCfg.tbMoriartyMin ?? rec.moriartyMin));
+              const activeMax = isAutoMoriarty
+                ? rec.moriartyMax
+                : Math.min(previewN - 1, Math.max(activeMin, partyCfg.tbMoriartyMax ?? activeMin));
+              const sherlockMin = Math.max(1, previewN - activeMax);
+              const sherlockMax = Math.max(1, previewN - activeMin);
+              const moriartyLabel =
+                activeMin === activeMax
+                  ? `${activeMin} Moriarty`
+                  : `${activeMin} ou ${activeMax} Moriarty`;
+              const sherlockLabel =
+                sherlockMin === sherlockMax
+                  ? `${sherlockMin} Sherlock`
+                  : `${sherlockMin} ou ${sherlockMax} Sherlock`;
+
+              const tbPresets: Array<{ label: string; min: number; max: number }> = [
+                { label: 'Auto (Conseillé)', min: 0, max: 0 },
+                { label: '1 méchant', min: 1, max: 1 },
+                { label: '1 ou 2', min: 1, max: 2 },
+                { label: '2 méchants', min: 2, max: 2 },
+                { label: '2 ou 3', min: 2, max: 3 },
+                { label: '3 méchants', min: 3, max: 3 },
+                { label: '3 ou 4', min: 3, max: 4 },
+                { label: '4 méchants', min: 4, max: 4 },
+                { label: '4 ou 5', min: 4, max: 5 },
+                { label: '5 méchants', min: 5, max: 5 },
+              ];
+
+              return (
+                <div className="bg-[#210E10]/95 border border-red-500/40 rounded-2xl p-6 space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-mono font-bold text-red-400">
+                        Time Bomb · 4 à 12 joueurs · 1 ou 2 bombes · Ballottage possible
+                      </p>
+                      <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                        💣 Time Bomb Barak
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRulesModalOpen(true)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-red-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                      <span>Règles</span>
+                    </button>
+                  </div>
+
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    Chacun lit son camp derrière un voile secret puis regarde sa main avant qu’elle se recache face cachée. En mode ballottage (ex. 2 ou 3, 3 ou 4 méchants), la table connaît l’ordre de grandeur sans certitude absolue !
+                  </p>
+
+                  {/* Bomb count + Recommended Banner */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <span className="block text-xs font-medium text-slate-400 mb-2">
+                        Nombre de bombes dans le paquet
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        {([1, 2] as const).map((b) => (
+                          <button
+                            key={b}
+                            type="button"
+                            onClick={() => updatePartyConfig({ tbBombCount: b })}
+                            className={`min-h-[40px] px-2 rounded-lg text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 ${
+                              bombCount === b
+                                ? 'bg-red-500 text-white'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            <span>{b === 1 ? '💣 1 Bombe' : '💣💣 2 Bombes'}</span>
+                            {rec.recommendedBombs === b && (
+                              <span
+                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                                  bombCount === b
+                                    ? 'bg-slate-950/35 text-white'
+                                    : 'bg-red-500/20 text-red-300'
+                                }`}
+                              >
+                                Conseil
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-medium text-slate-400 mb-2">
+                        Chrono par tour de coupe
+                      </span>
+                      <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        {[
+                          { v: 0, label: 'Sans' },
+                          { v: 30, label: '30s' },
+                          { v: 45, label: '45s' },
+                          { v: 60, label: '1 min' },
+                          { v: 90, label: '1min30' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.v}
+                            type="button"
+                            onClick={() => updatePartyConfig({ tbTimerSec: opt.v })}
+                            className={`min-h-[40px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                              (partyCfg.tbTimerSec ?? 0) === opt.v
+                                ? 'bg-red-500 text-white'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Sherlock vs Moriarty manual + ballottage configurator */}
+                  <div className="rounded-xl bg-slate-950/85 border border-red-500/35 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-white">
+                          Répartition Gentils / Méchants ({previewN} joueurs)
+                        </p>
+                        <p className="text-[11px] text-slate-400">{rec.note}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTbTableModalOpen(true)}
+                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <Table2 className="w-3.5 h-3.5 text-red-400" />
+                          <span>Tableau conseillé</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePartyConfig({
+                              tbBombCount: rec.recommendedBombs,
+                              tbMoriartyMin: 0,
+                              tbMoriartyMax: 0,
+                            })
+                          }
+                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/50 text-xs font-bold text-red-200 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Appliquer conseil ({previewN} j.)
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                      {tbPresets.map((preset) => {
+                        const disabled = preset.min >= previewN;
+                        const active =
+                          preset.min === 0
+                            ? isAutoMoriarty
+                            : !isAutoMoriarty &&
+                              activeMin === preset.min &&
+                              activeMax === preset.max;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() =>
+                              updatePartyConfig({
+                                tbMoriartyMin: preset.min,
+                                tbMoriartyMax: preset.max,
+                              })
+                            }
+                            className={`min-h-[38px] px-2 rounded-lg border text-xs font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                              active
+                                ? 'bg-red-500 border-red-400 text-white'
+                                : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Annonce à table :{' '}
+                        <strong className="text-sky-300">{sherlockLabel}</strong> ·{' '}
+                        <strong className="text-red-300">{moriartyLabel}</strong> ·{' '}
+                        <strong className="text-amber-300">
+                          {bombCount} Bombe{bombCount > 1 ? 's' : ''}
+                        </strong>
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        4 manches max · 5 → 4 → 3 → 2 cartes
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={roomState.players.length < 3}
+                    onClick={handleStartGame}
+                    className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-red-500 hover:bg-red-400 disabled:bg-slate-800 disabled:text-slate-500 text-white font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Maximize2 className="w-5 h-5" />
+                    <span>
+                      {roomState.players.length < 3
+                        ? 'Attends au moins 3 joueurs (4–12 recommandé)'
+                        : 'Distribuer les rôles secrets'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+
+            {/* GARTIC PHONE (Gartic Barak) */}
+            {activeGame === 'gartic_phone' && (
+              <div className="bg-[#230F21]/95 border border-pink-500/40 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-pink-400">
+                      Gartic Phone · Téléphone arabe dessiné
+                    </p>
+                    <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                      📞 Gartic Barak
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-pink-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Règles</span>
+                  </button>
+                </div>
+
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Chacun invente une phrase absurde, le voisin la dessine au doigt, le suivant devine le dessin, et on projette tout l’album à la TV !
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Temps d’écriture &amp; devinette
+                    </span>
+                    <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[
+                        { v: 0, label: 'Sans' },
+                        { v: 30, label: '30s' },
+                        { v: 45, label: '45s' },
+                        { v: 60, label: '1 min' },
+                        { v: 90, label: '1min30' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => updatePartyConfig({ gpWriteSec: opt.v })}
+                          className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            (partyCfg.gpWriteSec ?? 60) === opt.v
+                              ? 'bg-pink-500 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Temps de dessin
+                    </span>
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[
+                        { v: 0, label: 'Sans' },
+                        { v: 45, label: '45s' },
+                        { v: 60, label: '1 min' },
+                        { v: 75, label: '75s' },
+                        { v: 90, label: '1min30' },
+                        { v: 120, label: '2 min' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => updatePartyConfig({ gpDrawSec: opt.v })}
+                          className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            (partyCfg.gpDrawSec ?? 75) === opt.v
+                              ? 'bg-pink-500 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={roomState.players.length < 2}
+                  onClick={handleStartGame}
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-pink-500 hover:bg-pink-400 disabled:bg-slate-800 disabled:text-slate-500 text-white font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {roomState.players.length < 2
+                      ? 'Attends au moins 2 joueurs'
+                      : 'Lancer Gartic Barak'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* FAKE ARTIST GOES TO NEW YORK */}
+            {activeGame === 'fake_artist' && (() => {
+              const faCategories = Array.from(new Set(FAKE_ARTIST_WORDS.map((w) => w.category)));
+              const selectedFaCats =
+                partyCfg.faCategories && partyCfg.faCategories.length > 0
+                  ? partyCfg.faCategories
+                  : partyCfg.faCategory && partyCfg.faCategory !== 'mix'
+                    ? partyCfg.faCategory.split(',').map((t) => t.trim()).filter(Boolean)
+                    : [];
+              const selectedWordCount =
+                selectedFaCats.length === 0
+                  ? FAKE_ARTIST_WORDS.length
+                  : FAKE_ARTIST_WORDS.filter((w) => selectedFaCats.includes(w.category)).length;
+              const toggleFaCat = (cat: string) => {
+                const exists = selectedFaCats.includes(cat);
+                const next = exists
+                  ? selectedFaCats.filter((c) => c !== cat)
+                  : [...selectedFaCats, cat];
+                updatePartyConfig({
+                  faCategories: next,
+                  faCategory: next.length > 0 ? next.join(',') : 'mix',
+                });
+              };
+              return (
+                <div className="bg-[#21160B]/95 border border-orange-500/40 rounded-2xl p-6 space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-mono font-bold text-orange-400">
+                        Fake Artist Goes to New York · 1 trait par tour
+                      </p>
+                      <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                        🎨 Le Faux Artiste à Barakiville
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRulesModalOpen(true)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-orange-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                      <span>Règles</span>
+                    </button>
+                  </div>
+
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    Tous les Artistes reçoivent le mot secret sauf le Faux Artiste qui n’a que la catégorie ! Chacun ajoute 1 seul trait continu sur la toile commune puis on vote pour démasquer l’imposteur.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <span className="block text-xs font-medium text-slate-400 mb-2">
+                        Tours de traits
+                      </span>
+                      <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        {[1, 2, 3].map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => updatePartyConfig({ faRounds: r })}
+                            className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                              (partyCfg.faRounds ?? 2) === r
+                                ? 'bg-orange-400 text-slate-950'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {r} {r === 1 ? 'tour' : 'tours'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-medium text-slate-400 mb-2">
+                        Chrono par trait
+                      </span>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        {[
+                          { v: 0, label: 'Sans' },
+                          { v: 15, label: '15s' },
+                          { v: 30, label: '30s' },
+                          { v: 45, label: '45s' },
+                          { v: 60, label: '1 min' },
+                          { v: 90, label: '1min30' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.v}
+                            type="button"
+                            onClick={() => updatePartyConfig({ faStrokeTimerSec: opt.v })}
+                            className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                              (partyCfg.faStrokeTimerSec ?? 0) === opt.v
+                                ? 'bg-orange-400 text-slate-950'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Multi-select Fake Artist categories with Select All / Deselect All */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-400">
+                        Catégories de mots à dessiner (plusieurs possibles)
+                      </span>
+                      <span className="text-[11px] font-mono font-bold text-orange-300 tabular-nums">
+                        {selectedFaCats.length === 0
+                          ? `Tout mélangé · ${FAKE_ARTIST_WORDS.length} mots`
+                          : `${selectedWordCount} mots · ${selectedFaCats.length} catégorie${selectedFaCats.length > 1 ? 's' : ''}`}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePartyConfig({
+                            faCategories: faCategories,
+                            faCategory: faCategories.join(','),
+                          })
+                        }
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-400/50 text-xs font-bold text-orange-200 cursor-pointer whitespace-nowrap"
+                      >
+                        Tout sélectionner
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePartyConfig({
+                            faCategories: [],
+                            faCategory: 'mix',
+                          })
+                        }
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer whitespace-nowrap"
+                      >
+                        Tout désélectionner
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {faCategories.map((cat) => {
+                        const active = selectedFaCats.includes(cat);
+                        const countInCat = FAKE_ARTIST_WORDS.filter((w) => w.category === cat).length;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => toggleFaCat(cat)}
+                            className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+                              active
+                                ? 'bg-orange-500/20 border-orange-400 text-orange-200'
+                                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <span className="truncate">{cat}</span>
+                            <span className="text-[10px] font-mono text-slate-400 shrink-0 tabular-nums">
+                              {countInCat}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={roomState.players.length < 3}
+                    onClick={handleStartGame}
+                    className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-orange-400 hover:bg-orange-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Maximize2 className="w-5 h-5" />
+                    <span>
+                      {roomState.players.length < 3
+                        ? 'Attends au moins 3 joueurs'
+                        : 'Lancer Faux Artiste'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+
+            {/* JACKBOX (BarakBox · Quiplash) */}
+            {activeGame === 'jackbox' && (
+              <div className="bg-[#121533]/95 border border-indigo-500/40 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-indigo-300">
+                      Jackbox Party Pack · Duels de punchlines Quiplash
+                    </p>
+                    <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                      📺 BarakBox (Quiplash Belge)
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-indigo-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Règles</span>
+                  </button>
+                </div>
+
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Chaque joueur répond à des situations belges absurdes en secret. Les réponses s’affrontent en duels 1 contre 1 anonymes devant la table qui vote pour la plus drôle !
+                </p>
+
+                <div className="grid grid-cols-1 gap-4">
+                  <div>
+                    <span className="block text-xs font-medium text-slate-400 mb-2">
+                      Manches
+                    </span>
+                    <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                      {[1, 2, 3].map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => updatePartyConfig({ jbRounds: r })}
+                          className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                            (partyCfg.jbRounds ?? 2) === r
+                              ? 'bg-indigo-400 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {r} {r === 1 ? 'manche' : 'manches'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <span className="block text-xs font-medium text-slate-400 mb-2">
+                        Chrono écriture
+                      </span>
+                      <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        {[
+                          { v: 0, label: 'Sans' },
+                          { v: 30, label: '30s' },
+                          { v: 45, label: '45s' },
+                          { v: 60, label: '1 min' },
+                          { v: 90, label: '1min30' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.v}
+                            type="button"
+                            onClick={() => updatePartyConfig({ jbWriteSec: opt.v })}
+                            className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                              (partyCfg.jbWriteSec ?? 60) === opt.v
+                                ? 'bg-indigo-400 text-slate-950'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-medium text-slate-400 mb-2">
+                        Chrono vote duel
+                      </span>
+                      <div className="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        {[
+                          { v: 0, label: 'Sans' },
+                          { v: 20, label: '20s' },
+                          { v: 30, label: '30s' },
+                          { v: 60, label: '1 min' },
+                          { v: 90, label: '1min30' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.v}
+                            type="button"
+                            onClick={() => updatePartyConfig({ jbVoteSec: opt.v })}
+                            className={`min-h-[36px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                              (partyCfg.jbVoteSec ?? 30) === opt.v
+                                ? 'bg-indigo-400 text-slate-950'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={roomState.players.length < 2}
+                  onClick={handleStartGame}
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-indigo-400 hover:bg-indigo-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {roomState.players.length < 2
+                      ? 'Attends au moins 2 joueurs'
+                      : 'Lancer BarakBox'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* BLOOKET (Barak'Quest · Course aux Coffres) */}
+            {activeGame === 'blooket' && (
+              <div className="bg-[#1E180A]/95 border border-yellow-500/40 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono font-bold text-yellow-300">
+                      Blooket Gold Quest · Rapidité &amp; Coffres pirates
+                    </p>
+                    <h2 className="font-display text-2xl font-extrabold text-white mt-1">
+                      🏴‍☠️ Barak’Quest (Course aux Coffres)
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-yellow-300 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Règles</span>
+                  </button>
+                </div>
+
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Chacun enchaîne les questions à son propre rythme sur son téléphone ! Chaque bonne réponse ouvre 3 coffres mystères : +Or, ×2, vol de 25 % ou échange complet de score avec le leader !
+                </p>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-400 mb-2">
+                    Durée de la course aux coffres
+                  </span>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    {[
+                      { sec: 0, label: 'Sans' },
+                      { sec: 60, label: '1 min' },
+                      { sec: 90, label: '1min30' },
+                      { sec: 120, label: '2 min' },
+                      { sec: 180, label: '3 min' },
+                      { sec: 300, label: '5 min' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.sec}
+                        type="button"
+                        onClick={() => updatePartyConfig({ bkDurationSec: opt.sec })}
+                        className={`min-h-[38px] rounded-lg text-xs font-mono font-bold cursor-pointer ${
+                          (partyCfg.bkDurationSec ?? 180) === opt.sec
+                            ? 'bg-yellow-400 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Multi-select Quiz categories for Blooket with Select All / Deselect All */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-400">
+                      Catégories de questions ({roomState.settings.categories.length === 0 ? 'Toutes' : roomState.settings.categories.length} sélectionnée{roomState.settings.categories.length > 1 ? 's' : ''})
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => applyMixPreset(CATEGORIES_META.map((c) => c.id))}
+                        className="min-h-[34px] px-3 py-1 rounded-lg bg-yellow-500/15 hover:bg-yellow-500/25 border border-yellow-400/50 text-xs font-bold text-yellow-200 cursor-pointer whitespace-nowrap"
+                      >
+                        Tout sélectionner
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyMixPreset([])}
+                        className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer whitespace-nowrap"
+                      >
+                        Tout désélectionner
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                    {CATEGORIES_META.map((cat) => {
+                      const active = roomState.settings.categories.includes(cat.id);
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => toggleCategory(cat.id)}
+                          className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+                            active
+                              ? 'bg-yellow-500/20 border-yellow-400 text-white'
+                              : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          <span className="truncate">{cat.shortLabel}</span>
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${
+                              active
+                                ? 'bg-yellow-400 text-slate-950'
+                                : 'bg-slate-800 text-transparent'
+                            }`}
+                          >
+                            <Check className="w-3 h-3" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={roomState.players.length < 1}
+                  onClick={handleStartGame}
+                  className="w-full min-h-[54px] px-6 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {roomState.players.length < 1
+                      ? 'Attends au moins 1 joueur'
+                      : 'Lancer Barak’Quest'}
                   </span>
                 </button>
               </div>
@@ -2988,7 +4174,28 @@ export function HostView({
                 </div>
               </div>
 
-              {/* Category Toggles */}
+              {/* Category Toggles with Select All / Deselect All */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-400">
+                  Catégories ({roomState.settings.categories.length === 0 ? 'Toutes (mix complet)' : `${roomState.settings.categories.length} / ${CATEGORIES_META.length}`})
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => applyMixPreset(CATEGORIES_META.map((c) => c.id))}
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-xs font-bold text-amber-200 cursor-pointer whitespace-nowrap"
+                  >
+                    Tout sélectionner
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyMixPreset([])}
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer whitespace-nowrap"
+                  >
+                    Tout désélectionner
+                  </button>
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {CATEGORIES_META.map((cat) => {
                   const active = roomState.settings.categories.includes(cat.id);
@@ -3101,14 +4308,15 @@ export function HostView({
                   <span className="block text-xs font-medium text-slate-400 mb-2">
                     Timer par question
                   </span>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
                     {[
-                      { sec: 10, label: '10s' },
+                      { sec: 0, label: 'Sans' },
                       { sec: 15, label: '15s' },
                       { sec: 20, label: '20s' },
                       { sec: 30, label: '30s' },
+                      { sec: 45, label: '45s' },
                       { sec: 60, label: '1 min' },
-                      { sec: 0, label: 'Sans' },
+                      { sec: 90, label: '1min30' },
                     ].map(({ sec, label }) => (
                       <button
                         key={sec}
@@ -3845,6 +5053,7 @@ export function HostView({
         onClose={() => setLgGuideOpen(false)}
         initialTab={lgGuideTab}
         initialRole={lgGuideRole}
+        playerCount={roomState.players.length}
       />
 
       <CodeBarakGuideModal
@@ -3859,6 +5068,95 @@ export function HostView({
         roomCode={roomState.roomCode}
         cloudMode={cloudMode}
       />
+
+      {tbTableModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setTbTableModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tb-table-modal-title"
+        >
+          <div
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[#210E10] border border-red-500/45 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-red-500/25 pb-3.5">
+              <div>
+                <h2
+                  id="tb-table-modal-title"
+                  className="font-display text-xl font-extrabold text-white"
+                >
+                  💣 Répartition conseillée — Time Bomb
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Équilibre conseillé selon le nombre de joueurs (4 à 12)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTbTableModalOpen(false)}
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white inline-flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-red-500/30 bg-slate-950/90">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-red-500/30 bg-red-500/10 text-xs font-mono uppercase tracking-wider text-slate-300">
+                    <th className="py-3 px-4 font-bold">Nbr de joueurs</th>
+                    <th className="py-3 px-4 font-bold text-sky-300">Gentils</th>
+                    <th className="py-3 px-4 font-bold text-red-300">Méchants</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((count) => {
+                    const rowRec = getTimeBombRecommendedSetup(count);
+                    const gentilsTxt =
+                      rowRec.sherlockMin === rowRec.sherlockMax
+                        ? `${rowRec.sherlockMin}`
+                        : `${rowRec.sherlockMin} ou ${rowRec.sherlockMax}`;
+                    const mechantsTxt =
+                      rowRec.moriartyMin === rowRec.moriartyMax
+                        ? `${rowRec.moriartyMin}`
+                        : `${rowRec.moriartyMin} ou ${rowRec.moriartyMax}`;
+                    const isCurrent = roomState.players.length === count;
+
+                    return (
+                      <tr
+                        key={count}
+                        className={
+                          isCurrent
+                            ? 'bg-red-500/20 text-white font-bold'
+                            : 'text-slate-200 hover:bg-slate-900/70'
+                        }
+                      >
+                        <td className="py-2.5 px-4 font-mono tabular-nums">
+                          {count} joueurs
+                          {isCurrent ? ' (actuel)' : ''}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono font-bold text-sky-300 tabular-nums">
+                          {gentilsTxt}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono font-bold text-red-300 tabular-nums">
+                          {mechantsTxt}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Lorsque deux valeurs apparaissent (ex. 2 ou 3), une carte rôle reste cachée de côté pour créer le ballottage. À partir de 9 joueurs, 2 bombes sont conseillées.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

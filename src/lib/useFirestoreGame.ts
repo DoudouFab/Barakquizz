@@ -77,6 +77,30 @@ import {
   pickLgRandomLine,
   shuffleQuiSuisJeDeck,
 } from '../../shared/partyData';
+import {
+  applyBlooketAction,
+  applyFakeArtistAction,
+  applyGarticPhoneAction,
+  applyJackboxAction,
+  applyTimeBombAction,
+  initBlooket,
+  initFakeArtist,
+  initGarticPhone,
+  initJackbox,
+  initTimeBomb,
+  pickTimeBombTimeoutCut,
+  projectBlooketPrivate,
+  projectFakeArtistPrivate,
+  projectGarticPhonePrivate,
+  projectJackboxPrivate,
+  projectTimeBombPrivate,
+  type BlooketSecrets,
+  type FakeArtistSecrets,
+  type GarticPhoneSecrets,
+  type JackboxSecrets,
+  type TimeBombSecrets,
+} from '../../shared/newPartyGames';
+import { selectQuestionsForGame } from '../../shared/questionEngine';
 import { buildSpecialRoundSchedule } from '../../shared/specialRounds';
 import {
   auth,
@@ -107,6 +131,7 @@ interface FirestoreLgSecrets {
   dayVotes: Record<string, string | 'skip'>;
   pendingVictimId: string | null;
   witchSaved: boolean;
+  witchProtectTargetId?: string | null;
   poisonTargetId: string | null;
   salvateurTargetId: string | null;
   lastSalvateurTargetId: string | null;
@@ -115,6 +140,13 @@ interface FirestoreLgSecrets {
   peekInfoByPlayer: Record<string, string>;
   afterHunterStage: 'DAWN' | 'NIGHT';
 }
+
+type FirestoreNewGameSecrets =
+  | { game: 'time_bomb'; data: TimeBombSecrets }
+  | { game: 'gartic_phone'; data: GarticPhoneSecrets }
+  | { game: 'fake_artist'; data: FakeArtistSecrets }
+  | { game: 'jackbox'; data: JackboxSecrets }
+  | { game: 'blooket'; data: BlooketSecrets };
 
 interface FirestoreQsSecrets {
   assignments: Record<string, { character: string; category: string }>;
@@ -177,6 +209,10 @@ interface FirestorePlayerRecord extends Player {
   impMrWhiteGuess?: string | null;
   impActionType?: 'clue' | 'vote' | 'mr_white_guess' | null;
   impActionNonce?: number | null;
+  ngType?: string | null;
+  ngPayload?: unknown;
+  ngNonce?: number | null;
+  ngPrivate?: Partial<PartyPrivateView> | null;
   partyAction?: Record<string, unknown> | null;
   partySecret?: Record<string, unknown> | null;
   createdAt?: unknown;
@@ -209,6 +245,9 @@ const PARTY_ACTION_KEYS = new Set<string>([
   'impMrWhiteGuess',
   'impActionType',
   'impActionNonce',
+  'ngType',
+  'ngPayload',
+  'ngNonce',
 ]);
 
 const PARTY_SECRET_KEYS = new Set<string>([
@@ -224,6 +263,7 @@ const PARTY_SECRET_KEYS = new Set<string>([
   'qsFoundWords',
   'impSecretWord',
   'impSecretRoleHint',
+  'ngPrivate',
 ]);
 
 function unpackPlayerDoc(id: string, raw: Record<string, unknown>): FirestorePlayerRecord {
@@ -711,13 +751,24 @@ function lgForceDefaultForRoleTimeoutFs(
   lg: LoupGarouPublicState,
   secrets: FirestoreLgSecrets
 ): boolean {
-  if (lg.stage === 'NIGHT_CUPIDON' && !secrets.lovers) {
-    const alive = lg.players.filter((p) => p.alive);
-    if (alive.length >= 2) {
-      secrets.lovers = [alive[0].id, alive[1].id];
-      return true;
+  let dirty = false;
+  if (
+    (lg.stage === 'NIGHT_CUPIDON' || lg.stage === 'NIGHT_WOLFY') &&
+    lg.nightNumber === 1 &&
+    !secrets.lovers
+  ) {
+    const hasCupidon = lg.players.some(
+      (p) => p.alive && secrets.roles[p.id] === 'cupidon'
+    );
+    if (hasCupidon || lg.stage === 'NIGHT_CUPIDON') {
+      const alive = lg.players.filter((p) => p.alive);
+      if (alive.length >= 2) {
+        secrets.lovers = [alive[0].id, alive[1].id];
+        dirty = true;
+      }
     }
-  } else if (lg.stage === 'NIGHT_LOUPS' && !secrets.pendingVictimId) {
+  }
+  if ((lg.stage === 'NIGHT_LOUPS' || lg.stage === 'NIGHT_WOLFY') && !secrets.pendingVictimId) {
     const tally = new Map<string, number>();
     Object.values(secrets.wolfVotes).forEach((tid) => {
       tally.set(tid, (tally.get(tid) ?? 0) + 1);
@@ -731,9 +782,9 @@ function lgForceDefaultForRoleTimeoutFs(
         lg.players.find((p) => p.alive);
       secrets.pendingVictimId = fallback?.id ?? null;
     }
-    return true;
+    dirty = true;
   }
-  return false;
+  return dirty;
 }
 
 function lgResolveNightToDawnFs(
@@ -745,6 +796,18 @@ function lgResolveNightToDawnFs(
   const revealOnDeath = lg.revealRoleOnDeath ?? cfg.lgRevealRoleOnDeath;
   const kills: Array<{ playerId: string; cause: string }> = [];
   const extraDawnNotes: string[] = [];
+
+  if (
+    secrets.witchProtectTargetId &&
+    secrets.pendingVictimId &&
+    secrets.witchProtectTargetId === secrets.pendingVictimId &&
+    secrets.witchHealAvailable
+  ) {
+    secrets.witchSaved = true;
+    secrets.witchHealAvailable = false;
+    lg.witchHealAvailable = false;
+    extraDawnNotes.push('🧪 Tonton Pharmacien a deviné la cible des loups et l’a sauvée !');
+  }
 
   if (secrets.pendingVictimId) {
     if (secrets.salvateurTargetId === secrets.pendingVictimId) {
@@ -985,6 +1048,29 @@ function lgMaybeAdvanceNightFs(
   secrets: FirestoreLgSecrets,
   cfg: PartyConfig
 ): { advanced: boolean; petiteFillePatch: { playerId: string; clue: string } | null } {
+  if (lg.stage === 'NIGHT_WOLFY') {
+    const allAliveValidated = lg.players.every((p) => !p.alive || p.nightActionDone);
+    if (!allAliveValidated) return { advanced: false, petiteFillePatch: null };
+    if (
+      lg.nightNumber === 1 &&
+      lg.players.some((p) => p.alive && secrets.roles[p.id] === 'cupidon') &&
+      !secrets.lovers
+    ) {
+      return { advanced: false, petiteFillePatch: null };
+    }
+    const aliveWolves = lg.players.filter(
+      (p) => p.alive && secrets.roles[p.id] === 'loup'
+    );
+    if (
+      aliveWolves.length > 0 &&
+      !aliveWolves.every((w) => Boolean(secrets.wolfVotes[w.id]))
+    ) {
+      return { advanced: false, petiteFillePatch: null };
+    }
+    lgResolveNightToDawnFs(lg, secrets, cfg, false);
+    return { advanced: true, petiteFillePatch: null };
+  }
+
   if (cfg.lgRitualEnabled !== false) {
     if (lg.ritual && lg.ritual.beat !== 'ROLE_ACTIVE') {
       return { advanced: false, petiteFillePatch: null };
@@ -1144,6 +1230,7 @@ function lgBeginNightFs(
   secrets.dayVotes = {};
   secrets.pendingVictimId = null;
   secrets.witchSaved = false;
+  secrets.witchProtectTargetId = null;
   secrets.poisonTargetId = null;
   secrets.lastSalvateurTargetId = secrets.salvateurTargetId ?? null;
   secrets.salvateurTargetId = null;
@@ -1163,6 +1250,17 @@ function lgBeginNightFs(
     p.dayVoteTargetId = null;
   });
 
+  if (cfg.lgFastWolfyMode !== false) {
+    lg.fastWolfyMode = true;
+    lg.stage = 'NIGHT_WOLFY';
+    lg.ritual = null;
+    const petiteFillePatch = lgMaybeTriggerPetiteFilleClueFs(lg, secrets, 'NIGHT_LOUPS');
+    lg.stageEndsAt =
+      cfg.lgPhaseTimerSec > 0 ? Date.now() + cfg.lgPhaseTimerSec * 1000 : null;
+    return { petiteFillePatch };
+  }
+
+  lg.fastWolfyMode = false;
   const next = lgFindNextStageFs(lg, secrets, 'ROLE_REVEAL');
   if (next === 'RESOLVE_DAWN') {
     lg.dawnEvents = [
@@ -1381,17 +1479,20 @@ export function useFirestoreGame() {
   const lgSecretsRef = useRef<FirestoreLgSecrets | null>(null);
   const qsSecretsRef = useRef<FirestoreQsSecrets | null>(null);
   const impSecretsRef = useRef<FirestoreImpSecrets | null>(null);
+  const newGameSecretsRef = useRef<FirestoreNewGameSecrets | null>(null);
   const processedCnNonceRef = useRef<Map<string, number>>(new Map());
   const processedLgNonceRef = useRef<Map<string, number>>(new Map());
   const processedLgWolfProposeNonceRef = useRef<Map<string, number>>(new Map());
   const processedQsNonceRef = useRef<Map<string, number>>(new Map());
   const processedImpNonceRef = useRef<Map<string, number>>(new Map());
+  const processedNgNonceRef = useRef<Map<string, number>>(new Map());
   const prevSpyByTeamRef = useRef<{ red: string | null; blue: string | null }>({
     red: null,
     blue: null,
   });
   const hostPartyQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lgRitualTimerRef = useRef<number | null>(null);
+  const ngStageTimerRef = useRef<number | null>(null);
   const cnTurnTimerRef = useRef<number | null>(null);
   const cnSpyColorsRef = useRef<CodenamesCardColor[] | null>(null);
   const rebuildPlayerViewFnRef = useRef<(() => void) | null>(null);
@@ -1404,6 +1505,10 @@ export function useFirestoreGame() {
     if (lgRitualTimerRef.current !== null) {
       window.clearTimeout(lgRitualTimerRef.current);
       lgRitualTimerRef.current = null;
+    }
+    if (ngStageTimerRef.current !== null) {
+      window.clearTimeout(ngStageTimerRef.current);
+      ngStageTimerRef.current = null;
     }
     if (cnTurnTimerRef.current !== null) {
       window.clearTimeout(cnTurnTimerRef.current);
@@ -1456,6 +1561,7 @@ export function useFirestoreGame() {
               lgSecrets?: FirestoreLgSecrets | null;
               qsSecrets?: FirestoreQsSecrets | null;
               impSecrets?: FirestoreImpSecrets | null;
+              newGameSecrets?: FirestoreNewGameSecrets | null;
             };
             gameQuestionsRef.current = secret.gameQuestions ?? [];
             specialScheduleRef.current = secret.specialSchedule ?? [];
@@ -1465,6 +1571,7 @@ export function useFirestoreGame() {
                   ...secret.lgSecrets,
                   wolfProposals: secret.lgSecrets.wolfProposals ?? {},
                   dayVotes: secret.lgSecrets.dayVotes ?? {},
+                  witchProtectTargetId: secret.lgSecrets.witchProtectTargetId ?? null,
                   salvateurTargetId: secret.lgSecrets.salvateurTargetId ?? null,
                   lastSalvateurTargetId: secret.lgSecrets.lastSalvateurTargetId ?? null,
                   corbeauTargetId: secret.lgSecrets.corbeauTargetId ?? null,
@@ -1479,6 +1586,7 @@ export function useFirestoreGame() {
                   usedVillageWords: secret.impSecrets.usedVillageWords ?? [],
                 }
               : null;
+            newGameSecretsRef.current = secret.newGameSecrets ?? null;
           }
           if (data.activeGame === 'codenames') {
             const keySnap = await getDoc(
@@ -2157,6 +2265,7 @@ export function useFirestoreGame() {
               dayVotes: { ...(secrets.dayVotes ?? {}) },
               pendingVictimId: secrets.pendingVictimId ?? null,
               witchSaved: Boolean(secrets.witchSaved),
+              witchProtectTargetId: secrets.witchProtectTargetId ?? null,
               poisonTargetId: secrets.poisonTargetId ?? null,
               salvateurTargetId: secrets.salvateurTargetId ?? null,
               lastSalvateurTargetId: secrets.lastSalvateurTargetId ?? null,
@@ -2269,6 +2378,55 @@ export function useFirestoreGame() {
     },
     []
   );
+
+  // Host helper: persist TimeBomb/Gartic/FakeArtist/Jackbox/Blooket secrets safely to hostSecrets/state
+  const syncNewGameSecretsDoc = useCallback(
+    async (roomCode: string, hostUid: string, secrets: FirestoreNewGameSecrets | null) => {
+      const secretRef = doc(db, 'rooms', roomCode, 'hostSecrets', 'state');
+      const secretPath = `rooms/${roomCode}/hostSecrets/state`;
+      try {
+        const snap = await getDoc(secretRef);
+        if (snap.exists()) {
+          await updateDoc(secretRef, {
+            newGameSecrets: secrets,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(secretRef, {
+            roomCode,
+            hostUid,
+            gameQuestions: gameQuestionsRef.current,
+            subsidiaryIndices: Array.from(subsidiaryIndicesRef.current),
+            specialSchedule: specialScheduleRef.current,
+            newGameSecrets: secrets,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, secretPath);
+      }
+    },
+    []
+  );
+
+  const projectNewGamePrivateForPlayer = (
+    secrets: FirestoreNewGameSecrets,
+    playerId: string
+  ): Partial<PartyPrivateView> => {
+    if (secrets.game === 'time_bomb') {
+      return projectTimeBombPrivate(secrets.data, playerId);
+    }
+    if (secrets.game === 'gartic_phone') {
+      return projectGarticPhonePrivate(secrets.data, playerId);
+    }
+    if (secrets.game === 'fake_artist') {
+      return projectFakeArtistPrivate(secrets.data, playerId);
+    }
+    if (secrets.game === 'jackbox') {
+      return projectJackboxPrivate(secrets.data, playerId);
+    }
+    return projectBlooketPrivate(secrets.data, playerId);
+  };
 
   // Host helper: build per-player Qui Suis-Je visible others list (strictly excluding player's own character)
   const buildQsVisibleOthersForPlayer = (
@@ -2447,6 +2605,227 @@ export function useFirestoreGame() {
   );
 
   scheduleLgRitualTimerRef.current = scheduleLgRitualTimerFs;
+
+  const scheduleLgWolfyTimerFs = useCallback(
+    (code: string, hostUid: string, stageEndsAt: number | null | undefined) => {
+      if (lgRitualTimerRef.current !== null) {
+        window.clearTimeout(lgRitualTimerRef.current);
+        lgRitualTimerRef.current = null;
+      }
+      if (!stageEndsAt) return;
+      const delay = Math.max(200, stageEndsAt - Date.now());
+      lgRitualTimerRef.current = window.setTimeout(() => {
+        lgRitualTimerRef.current = null;
+        hostPartyQueueRef.current = hostPartyQueueRef.current
+          .then(async () => {
+            const curRoom = roomDocRef.current;
+            const secrets = lgSecretsRef.current;
+            if (
+              !curRoom ||
+              curRoom.phase !== 'PARTY_ACTIVE' ||
+              curRoom.partyState?.game !== 'loup_garou' ||
+              !secrets
+            ) {
+              return;
+            }
+            const lg: LoupGarouPublicState = {
+              ...curRoom.partyState.loupGarou,
+              players: curRoom.partyState.loupGarou.players.map((p) => ({ ...p })),
+              dawnEvents: [...curRoom.partyState.loupGarou.dawnEvents],
+            };
+            if (lg.stage !== 'NIGHT_WOLFY') return;
+            const cfg = normalizePartyConfig(curRoom.settings.partyConfig);
+            lgForceDefaultForRoleTimeoutFs(lg, secrets);
+            lgResolveNightToDawnFs(lg, secrets, cfg, false);
+
+            const pBatch = writeBatch(db);
+            let pBatchDirty = false;
+            if (secrets.lovers) {
+              const [id1, id2] = secrets.lovers;
+              const n1 = lg.players.find((x) => x.id === id1)?.name.slice(0, 30) ?? '';
+              const n2 = lg.players.find((x) => x.id === id2)?.name.slice(0, 30) ?? '';
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', id1),
+                packPlayerPatch({ lgLoverName: n2, updatedAt: serverTimestamp() })
+              );
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', id2),
+                packPlayerPatch({ lgLoverName: n1, updatedAt: serverTimestamp() })
+              );
+              pBatchDirty = true;
+            }
+            for (const p of lg.players) {
+              if (secrets.roles[p.id] === 'loup') {
+                pBatch.update(
+                  doc(db, 'rooms', code, 'players', p.id),
+                  packPlayerPatch({
+                    lgWolfProposals: [],
+                    lgWolfConsensus: null,
+                    lgWolfDraftTargetId: null,
+                    lgWolfSignal: null,
+                    lgWolfDraftNote: null,
+                    updatedAt: serverTimestamp(),
+                  })
+                );
+                pBatchDirty = true;
+              }
+            }
+            if (pBatchDirty) await pBatch.commit().catch(() => {});
+
+            lgSecretsRef.current = secrets;
+            await syncLgSecretsDoc(code, hostUid, secrets);
+            const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
+            const standings = buildPublicStandings(
+              hostPlayersRef.current,
+              curRoom.settings,
+              'PARTY_ACTIVE',
+              nextParty
+            );
+            lastStandingsJsonRef.current = JSON.stringify(standings);
+            roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
+            await updateRoomFields(code, { partyState: nextParty, standings });
+          })
+          .catch(() => {});
+      }, delay);
+    },
+    [syncLgSecretsDoc, updateRoomFields]
+  );
+
+  const scheduleNewGameStageTimerRef = useRef<(code: string, hostUid: string) => void>(() => {});
+
+  const scheduleNewGameStageTimerFs = useCallback(
+    (code: string, hostUid: string) => {
+      if (ngStageTimerRef.current !== null) {
+        window.clearTimeout(ngStageTimerRef.current);
+        ngStageTimerRef.current = null;
+      }
+      const ng = newGameSecretsRef.current;
+      if (!ng) return;
+      let endsAt: number | null = null;
+      if (ng.game === 'time_bomb' && ng.data.publicState.stage === 'CUTTING') {
+        endsAt = ng.data.publicState.stageEndsAt;
+      } else if (ng.game === 'gartic_phone') endsAt = ng.data.publicState.stageEndsAt;
+      else if (ng.game === 'fake_artist') endsAt = ng.data.publicState.stageEndsAt;
+      else if (ng.game === 'jackbox') endsAt = ng.data.publicState.stageEndsAt;
+      else if (ng.game === 'blooket' && ng.data.publicState.stage === 'PLAYING') {
+        endsAt = ng.data.publicState.endsAt;
+      }
+      if (!endsAt) return;
+      const delay = Math.max(200, endsAt - Date.now());
+      ngStageTimerRef.current = window.setTimeout(() => {
+        ngStageTimerRef.current = null;
+        hostPartyQueueRef.current = hostPartyQueueRef.current
+          .then(async () => {
+            const curRoom = roomDocRef.current;
+            const curNg = newGameSecretsRef.current;
+            if (!curRoom || curRoom.phase !== 'PARTY_ACTIVE' || !curNg) return;
+            const cfg = normalizePartyConfig(curRoom.settings.partyConfig);
+            let changed = false;
+            let nextParty: PartyPublicState | null = null;
+            let finalScores: Record<string, number> | undefined;
+
+            if (curNg.game === 'time_bomb') {
+              const cut = pickTimeBombTimeoutCut(curNg.data);
+              if (cut) {
+                const res = applyTimeBombAction(
+                  curNg.data,
+                  null,
+                  true,
+                  {
+                    type: 'tb_cut_card',
+                    targetPlayerId: cut.targetPlayerId,
+                    cardIndex: cut.cardIndex,
+                  },
+                  cfg
+                );
+                changed = res.changed;
+                finalScores = res.winnerScores;
+                if (changed) {
+                  nextParty = { game: 'time_bomb', timeBomb: curNg.data.publicState };
+                }
+              }
+            } else if (curNg.game === 'gartic_phone') {
+              changed = applyGarticPhoneAction(curNg.data, null, true, cfg, {
+                type: 'gp_advance_stage',
+              });
+              if (changed) {
+                nextParty = { game: 'gartic_phone', garticPhone: curNg.data.publicState };
+              }
+            } else if (curNg.game === 'fake_artist') {
+              const res = applyFakeArtistAction(curNg.data, null, true, cfg, {
+                type: 'fa_submit_stroke',
+                points: [],
+              });
+              changed = res.changed;
+              finalScores = res.winnerScores;
+              if (changed) {
+                nextParty = { game: 'fake_artist', fakeArtist: curNg.data.publicState };
+              }
+            } else if (curNg.game === 'jackbox') {
+              const st = curNg.data.publicState;
+              const msg: ClientMessage =
+                st.stage === 'WRITING' ? { type: 'jb_start_voting' } : { type: 'jb_next_step' };
+              const res = applyJackboxAction(curNg.data, null, true, cfg, msg);
+              changed = res.changed;
+              finalScores = res.finalScores;
+              if (changed) {
+                nextParty = { game: 'jackbox', jackbox: curNg.data.publicState };
+              }
+            } else if (curNg.game === 'blooket') {
+              const res = applyBlooketAction(curNg.data, null, true, {
+                type: 'bk_finish_game',
+              });
+              changed = res.changed;
+              finalScores = res.finalScores;
+              if (changed) {
+                nextParty = { game: 'blooket', blooket: curNg.data.publicState };
+              }
+            }
+
+            if (!changed || !nextParty) return;
+
+            if (finalScores) {
+              hostPlayersRef.current = hostPlayersRef.current.map((p) => ({
+                ...p,
+                score: finalScores![p.id] ?? p.score,
+              }));
+            }
+
+            const pBatch = writeBatch(db);
+            for (const p of hostPlayersRef.current) {
+              const priv = projectNewGamePrivateForPlayer(curNg, p.id);
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', p.id),
+                packPlayerPatch({
+                  ...(finalScores && finalScores[p.id] !== undefined
+                    ? { score: finalScores[p.id] }
+                    : {}),
+                  ngPrivate: priv,
+                  updatedAt: serverTimestamp(),
+                })
+              );
+            }
+            await pBatch.commit().catch(() => {});
+            await syncNewGameSecretsDoc(code, hostUid, curNg);
+
+            const standings = buildPublicStandings(
+              hostPlayersRef.current,
+              curRoom.settings,
+              'PARTY_ACTIVE',
+              nextParty
+            );
+            lastStandingsJsonRef.current = JSON.stringify(standings);
+            roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
+            await updateRoomFields(code, { partyState: nextParty, standings });
+            scheduleNewGameStageTimerRef.current(code, hostUid);
+          })
+          .catch(() => {});
+      }, delay);
+    },
+    [syncNewGameSecretsDoc, updateRoomFields]
+  );
+
+  scheduleNewGameStageTimerRef.current = scheduleNewGameStageTimerFs;
 
   const scheduleCodenamesTurnTimerRef = useRef<
     (code: string, stageEndsAt: number | null | undefined) => void
@@ -2660,11 +3039,17 @@ export function useFirestoreGame() {
       clearHostTimer();
       const cfg = normalizePartyConfig(settings.partyConfig);
       const playerIds = playersList.map((p) => p.id);
-      const pair = pickImposteurPair(cfg.imposteurTheme, new Set(usedVillageWords));
+      const impThemeArg =
+        cfg.imposteurThemes && cfg.imposteurThemes.length > 0
+          ? cfg.imposteurThemes
+          : cfg.imposteurTheme;
+      const pair = pickImposteurPair(impThemeArg, new Set(usedVillageWords));
       const roles = assignImposteurRoles(
         playerIds,
-        cfg.imposteurCount,
-        cfg.imposteurMrWhite
+        cfg.imposteurMinCount ?? cfg.imposteurCount,
+        cfg.imposteurMrWhite,
+        cfg.imposteurMaxCount ?? cfg.imposteurCount,
+        cfg.imposteurMode
       );
       const words: Record<string, string | null> = {};
       for (const pid of playerIds) {
@@ -3091,6 +3476,7 @@ export function useFirestoreGame() {
             const pendingLgWolfPropose: FirestorePlayerRecord[] = [];
             const pendingQs: FirestorePlayerRecord[] = [];
             const pendingImp: FirestorePlayerRecord[] = [];
+            const pendingNg: FirestorePlayerRecord[] = [];
             if (room.partyState.game === 'codenames') {
               for (const p of list) {
                 const nonce = p.cnActionNonce ?? 0;
@@ -3131,6 +3517,21 @@ export function useFirestoreGame() {
                 if (iNonce > iSeen && p.impActionType) {
                   processedImpNonceRef.current.set(p.id, iNonce);
                   pendingImp.push({ ...p });
+                }
+              }
+            } else if (
+              room.partyState.game === 'time_bomb' ||
+              room.partyState.game === 'gartic_phone' ||
+              room.partyState.game === 'fake_artist' ||
+              room.partyState.game === 'jackbox' ||
+              room.partyState.game === 'blooket'
+            ) {
+              for (const p of list) {
+                const n = p.ngNonce ?? 0;
+                const seen = processedNgNonceRef.current.get(p.id) ?? 0;
+                if (n > seen && p.ngType) {
+                  processedNgNonceRef.current.set(p.id, n);
+                  pendingNg.push({ ...p });
                 }
               }
             }
@@ -3515,8 +3916,11 @@ export function useFirestoreGame() {
                     }
                   }
 
-                  // Silent wolf concertation proposals during NIGHT_LOUPS
-                  if (lg.stage === 'NIGHT_LOUPS' && pendingLgWolfPropose.length > 0) {
+                  // Silent wolf concertation proposals during NIGHT_LOUPS or NIGHT_WOLFY
+                  if (
+                    (lg.stage === 'NIGHT_LOUPS' || lg.stage === 'NIGHT_WOLFY') &&
+                    pendingLgWolfPropose.length > 0
+                  ) {
                     const allowedSignals: LgWolfSignal[] = [
                       'target',
                       'ok',
@@ -3560,7 +3964,181 @@ export function useFirestoreGame() {
                     const myRole = secrets.roles[actor.id];
                     if (!lgActor || !myRole) continue;
 
-                    if (lg.stage === 'NIGHT_CUPIDON' && lgActor.alive && !ritualLockedNight) {
+                    if (lg.stage === 'NIGHT_WOLFY' && lgActor.alive && !ritualLockedNight) {
+                      if (myRole === 'cupidon') {
+                        if (
+                          lg.nightNumber === 1 &&
+                          !secrets.lovers &&
+                          actor.lgNightTargetId &&
+                          actor.lgNightTarget2Id
+                        ) {
+                          const t1 = actor.lgNightTargetId;
+                          const t2 = actor.lgNightTarget2Id;
+                          const p1 = lg.players.find((x) => x.id === t1 && x.alive);
+                          const p2 = lg.players.find((x) => x.id === t2 && x.alive);
+                          if (p1 && p2 && t1 !== t2) {
+                            secrets.lovers = [t1, t2];
+                            lgActor.nightActionDone = true;
+                            queuePlayerPatch(t1, { lgLoverName: p2.name.slice(0, 30) });
+                            queuePlayerPatch(t2, { lgLoverName: p1.name.slice(0, 30) });
+                            lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                            lgChanged = true;
+                            secretsDirty = true;
+                          }
+                        } else if (
+                          actor.lgNightTargetId === 'decoy' ||
+                          actor.lgNightTargetId === 'ack'
+                        ) {
+                          lgActor.nightActionDone = true;
+                          lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                          lgChanged = true;
+                        }
+                      } else if (myRole === 'salvateur') {
+                        if (
+                          actor.lgNightTargetId === 'skip' ||
+                          actor.lgNightTargetId === 'decoy'
+                        ) {
+                          lgActor.nightActionDone = true;
+                          lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                          lgChanged = true;
+                        } else if (actor.lgNightTargetId) {
+                          const target = lg.players.find(
+                            (x) => x.id === actor.lgNightTargetId && x.alive
+                          );
+                          if (target && target.id !== secrets.lastSalvateurTargetId) {
+                            secrets.salvateurTargetId = target.id;
+                            lgActor.nightActionDone = true;
+                            lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                            lgChanged = true;
+                            secretsDirty = true;
+                          }
+                        }
+                      } else if (myRole === 'voyante') {
+                        if (
+                          actor.lgNightTargetId === 'confirm_peek' ||
+                          actor.lgNightTargetId === 'decoy'
+                        ) {
+                          lgActor.nightActionDone = true;
+                          lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                          lgChanged = true;
+                        } else if (actor.lgNightTargetId) {
+                          const target = lg.players.find(
+                            (x) => x.id === actor.lgNightTargetId && x.alive
+                          );
+                          if (target && target.id !== actor.id) {
+                            const roleMeta = LOUP_GAROU_ROLES_META[secrets.roles[target.id]];
+                            const peekText =
+                              `🔮 ${target.name} est ${roleMeta.emoji} ${roleMeta.name}`.slice(
+                                0,
+                                160
+                              );
+                            secrets.peekInfoByPlayer[actor.id] = peekText;
+                            queuePlayerPatch(actor.id, { lgPeekInfo: peekText });
+                            secretsDirty = true;
+                            if (actor.lgNightTarget2Id !== 'peek') {
+                              lgActor.nightActionDone = true;
+                              lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                              lgChanged = true;
+                            }
+                          }
+                        }
+                      } else if (myRole === 'loup' && actor.lgNightTargetId) {
+                        const target = lg.players.find(
+                          (x) => x.id === actor.lgNightTargetId && x.alive
+                        );
+                        if (target) {
+                          secrets.wolfVotes[actor.id] = target.id;
+                          secrets.wolfProposals[actor.id] = {
+                            targetId: target.id,
+                            signal: 'target',
+                            note: secrets.wolfProposals[actor.id]?.note ?? null,
+                          };
+                          wolfConcertationDirty = true;
+                          lgActor.nightActionDone = true;
+                          const aliveWolves = lg.players.filter(
+                            (x) => x.alive && secrets.roles[x.id] === 'loup'
+                          );
+                          if (aliveWolves.every((w) => Boolean(secrets.wolfVotes[w.id]))) {
+                            const tally = new Map<string, number>();
+                            Object.values(secrets.wolfVotes).forEach((tid) => {
+                              tally.set(tid, (tally.get(tid) ?? 0) + 1);
+                            });
+                            const sorted = Array.from(tally.entries()).sort(
+                              (a, b) => b[1] - a[1]
+                            );
+                            secrets.pendingVictimId = sorted[0]?.[0] ?? null;
+                          }
+                          lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                          lgChanged = true;
+                          secretsDirty = true;
+                        }
+                      } else if (myRole === 'sorciere') {
+                        if (actor.lgWitchAction) {
+                          if (
+                            actor.lgWitchAction === 'save' &&
+                            secrets.witchHealAvailable
+                          ) {
+                            const targetId = actor.lgNightTargetId ?? secrets.pendingVictimId;
+                            if (
+                              targetId &&
+                              lg.players.some((x) => x.id === targetId && x.alive) &&
+                              (cfg.lgWitchCanSelfHeal || targetId !== actor.id)
+                            ) {
+                              secrets.witchProtectTargetId = targetId;
+                            }
+                          } else if (
+                            actor.lgWitchAction === 'poison' &&
+                            secrets.witchPoisonAvailable &&
+                            actor.lgNightTargetId &&
+                            lg.players.some(
+                              (x) => x.id === actor.lgNightTargetId && x.alive
+                            )
+                          ) {
+                            secrets.poisonTargetId = actor.lgNightTargetId;
+                            secrets.witchPoisonAvailable = false;
+                            lg.witchPoisonAvailable = false;
+                          }
+                          lgActor.nightActionDone = true;
+                          lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                          lgChanged = true;
+                          secretsDirty = true;
+                        } else if (actor.lgNightTargetId === 'decoy') {
+                          lgActor.nightActionDone = true;
+                          lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                          lgChanged = true;
+                        }
+                      } else if (myRole === 'corbeau' && actor.lgNightTargetId) {
+                        if (
+                          actor.lgNightTargetId === 'skip' ||
+                          actor.lgNightTargetId === 'decoy'
+                        ) {
+                          secrets.corbeauTargetId = null;
+                          lgActor.nightActionDone = true;
+                          lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                          lgChanged = true;
+                          secretsDirty = true;
+                        } else {
+                          const target = lg.players.find(
+                            (x) => x.id === actor.lgNightTargetId && x.alive
+                          );
+                          if (target) {
+                            secrets.corbeauTargetId = target.id;
+                            lgActor.nightActionDone = true;
+                            lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                            lgChanged = true;
+                            secretsDirty = true;
+                          }
+                        }
+                      } else {
+                        lgActor.nightActionDone = true;
+                        lgMaybeAdvanceNightFs(lg, secrets, cfg);
+                        lgChanged = true;
+                      }
+                    } else if (
+                      lg.stage === 'NIGHT_CUPIDON' &&
+                      lgActor.alive &&
+                      !ritualLockedNight
+                    ) {
                       if (
                         myRole === 'cupidon' &&
                         actor.lgNightTargetId &&
@@ -3829,10 +4407,11 @@ export function useFirestoreGame() {
                   }
 
                   // Push private wolf concertation updates strictly to wolf players
-                  if (
-                    lg.stage === 'NIGHT_LOUPS' &&
-                    (wolfConcertationDirty || prevStage !== 'NIGHT_LOUPS')
-                  ) {
+                  const inWolfStage =
+                    lg.stage === 'NIGHT_LOUPS' || lg.stage === 'NIGHT_WOLFY';
+                  const wasInWolfStage =
+                    prevStage === 'NIGHT_LOUPS' || prevStage === 'NIGHT_WOLFY';
+                  if (inWolfStage && (wolfConcertationDirty || !wasInWolfStage)) {
                     const concertation = lgBuildWolfConcertationFs(lg, secrets);
                     for (const p of lg.players) {
                       if (secrets.roles[p.id] === 'loup') {
@@ -3842,7 +4421,7 @@ export function useFirestoreGame() {
                         });
                       }
                     }
-                  } else if (prevStage === 'NIGHT_LOUPS' && lg.stage !== 'NIGHT_LOUPS') {
+                  } else if (wasInWolfStage && !inWolfStage) {
                     for (const p of lg.players) {
                       if (secrets.roles[p.id] === 'loup') {
                         queuePlayerPatch(p.id, {
@@ -3940,6 +4519,12 @@ export function useFirestoreGame() {
                       partyState: nextParty,
                       standings,
                     });
+                    if (lg.stage !== 'NIGHT_WOLFY' && prevStage === 'NIGHT_WOLFY') {
+                      if (lgRitualTimerRef.current !== null) {
+                        window.clearTimeout(lgRitualTimerRef.current);
+                        lgRitualTimerRef.current = null;
+                      }
+                    }
                     if (lg.ritual?.endsAt && lg.ritual.beat !== 'DAWN_AWAKE') {
                       scheduleLgRitualTimerFs(
                         activeRoomCode,
@@ -4267,6 +4852,136 @@ export function useFirestoreGame() {
                   }
                 }
               }
+
+              // --- NEW PARTY GAMES (TIME BOMB, GARTIC PHONE, FAKE ARTIST, JACKBOX, BLOOKET) ---
+              if (
+                (curRoom.partyState.game === 'time_bomb' ||
+                  curRoom.partyState.game === 'gartic_phone' ||
+                  curRoom.partyState.game === 'fake_artist' ||
+                  curRoom.partyState.game === 'jackbox' ||
+                  curRoom.partyState.game === 'blooket') &&
+                pendingNg.length > 0
+              ) {
+                if (!newGameSecretsRef.current) {
+                  const secSnap = await getDoc(
+                    doc(db, 'rooms', activeRoomCode, 'hostSecrets', 'state')
+                  );
+                  if (secSnap.exists()) {
+                    newGameSecretsRef.current =
+                      (secSnap.data() as { newGameSecrets?: FirestoreNewGameSecrets | null })
+                        .newGameSecrets ?? null;
+                  }
+                }
+                const ng = newGameSecretsRef.current;
+                if (ng && ng.game === curRoom.partyState.game) {
+                  const cfg = normalizePartyConfig(curRoom.settings.partyConfig);
+                  let ngChanged = false;
+                  let finalScores: Record<string, number> | undefined;
+                  const affectedPlayerIds = new Set<string>();
+                  let updateAllPlayers = ng.game !== 'blooket';
+
+                  for (const actor of pendingNg) {
+                    const payload =
+                      actor.ngPayload && typeof actor.ngPayload === 'object'
+                        ? (actor.ngPayload as Record<string, unknown>)
+                        : {};
+                    const msg = { type: actor.ngType, ...payload } as ClientMessage;
+                    if (ng.game === 'time_bomb') {
+                      const res = applyTimeBombAction(ng.data, actor.id, false, msg, cfg);
+                      if (res.changed) {
+                        ngChanged = true;
+                        if (res.winnerScores) finalScores = res.winnerScores;
+                      }
+                    } else if (ng.game === 'gartic_phone') {
+                      const c = applyGarticPhoneAction(ng.data, actor.id, false, cfg, msg);
+                      if (c) ngChanged = true;
+                    } else if (ng.game === 'fake_artist') {
+                      const res = applyFakeArtistAction(ng.data, actor.id, false, cfg, msg);
+                      if (res.changed) {
+                        ngChanged = true;
+                        if (res.winnerScores) finalScores = res.winnerScores;
+                      }
+                    } else if (ng.game === 'jackbox') {
+                      const res = applyJackboxAction(ng.data, actor.id, false, cfg, msg);
+                      if (res.changed) {
+                        ngChanged = true;
+                        if (res.finalScores) finalScores = res.finalScores;
+                      }
+                    } else if (ng.game === 'blooket') {
+                      const res = applyBlooketAction(ng.data, actor.id, false, msg);
+                      if (res.changed) {
+                        ngChanged = true;
+                        affectedPlayerIds.add(actor.id);
+                        if (msg.type === 'bk_pick_target' && msg.targetPlayerId) {
+                          affectedPlayerIds.add(msg.targetPlayerId);
+                        }
+                        if (res.finalScores) {
+                          finalScores = res.finalScores;
+                          updateAllPlayers = true;
+                        }
+                      }
+                    }
+                  }
+
+                  if (ngChanged) {
+                    if (ng.game === 'blooket') {
+                      const scoresMap = new Map(
+                        ng.data.publicState.players.map((bp) => [bp.id, bp.score])
+                      );
+                      hostPlayersRef.current = hostPlayersRef.current.map((p) => ({
+                        ...p,
+                        score: scoresMap.get(p.id) ?? p.score,
+                      }));
+                    } else if (finalScores) {
+                      hostPlayersRef.current = hostPlayersRef.current.map((p) => ({
+                        ...p,
+                        score: finalScores![p.id] ?? p.score,
+                      }));
+                    }
+
+                    const pBatch = writeBatch(db);
+                    for (const p of hostPlayersRef.current) {
+                      if (!updateAllPlayers && !affectedPlayerIds.has(p.id)) continue;
+                      const priv = projectNewGamePrivateForPlayer(ng, p.id);
+                      pBatch.update(
+                        doc(db, 'rooms', activeRoomCode, 'players', p.id),
+                        packPlayerPatch({
+                          score: p.score,
+                          ngPrivate: priv,
+                          updatedAt: serverTimestamp(),
+                        })
+                      );
+                    }
+                    await pBatch.commit().catch(() => {});
+                    await syncNewGameSecretsDoc(activeRoomCode, firebaseUser.uid, ng);
+
+                    const nextParty: PartyPublicState =
+                      ng.game === 'time_bomb'
+                        ? { game: 'time_bomb', timeBomb: ng.data.publicState }
+                        : ng.game === 'gartic_phone'
+                          ? { game: 'gartic_phone', garticPhone: ng.data.publicState }
+                          : ng.game === 'fake_artist'
+                            ? { game: 'fake_artist', fakeArtist: ng.data.publicState }
+                            : ng.game === 'jackbox'
+                              ? { game: 'jackbox', jackbox: ng.data.publicState }
+                              : { game: 'blooket', blooket: ng.data.publicState };
+
+                    const standings = buildPublicStandings(
+                      hostPlayersRef.current,
+                      curRoom.settings,
+                      'PARTY_ACTIVE',
+                      nextParty
+                    );
+                    lastStandingsJsonRef.current = JSON.stringify(standings);
+                    roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
+                    await updateRoomFields(activeRoomCode, {
+                      partyState: nextParty,
+                      standings,
+                    });
+                    scheduleNewGameStageTimerFs(activeRoomCode, firebaseUser.uid);
+                  }
+                }
+              }
             }).catch(() => {});
           }
 
@@ -4346,8 +5061,10 @@ export function useFirestoreGame() {
     role,
     activeRoomCode,
     clearHostTimer,
+    scheduleNewGameStageTimerFs,
     syncImpSecretsDoc,
     syncLgSecretsDoc,
+    syncNewGameSecretsDoc,
     updateRoomFields,
   ]);
 
@@ -4452,6 +5169,14 @@ export function useFirestoreGame() {
             impMyRoleHint: me?.impSecretRoleHint ?? 'unknown',
             impMyVoteTargetId: me?.impMyVoteTargetId ?? null,
           };
+        } else if (
+          room.partyState.game === 'time_bomb' ||
+          room.partyState.game === 'gartic_phone' ||
+          room.partyState.game === 'fake_artist' ||
+          room.partyState.game === 'jackbox' ||
+          room.partyState.game === 'blooket'
+        ) {
+          partyPrivate = (me?.ngPrivate as PartyPrivateView | null) ?? null;
         }
       }
 
@@ -4639,14 +5364,21 @@ export function useFirestoreGame() {
           code = String(Math.floor(10000 + Math.random() * 89999));
         }
 
+        const allowedGames: PartyGameId[] = [
+          'quiz',
+          'mouton',
+          'codenames',
+          'loup_garou',
+          'qui_suis_je',
+          'imposteur',
+          'time_bomb',
+          'gartic_phone',
+          'fake_artist',
+          'jackbox',
+          'blooket',
+        ];
         const initialGame: PartyGameId =
-          game === 'mouton' ||
-          game === 'codenames' ||
-          game === 'loup_garou' ||
-          game === 'qui_suis_je' ||
-          game === 'imposteur'
-            ? game
-            : 'quiz';
+          game && allowedGames.includes(game) ? game : 'quiz';
         const initialSettings = defaultSettings();
         const nowMs = Date.now();
         const roomPayload = {
@@ -4696,11 +5428,13 @@ export function useFirestoreGame() {
         lgSecretsRef.current = null;
         qsSecretsRef.current = null;
         impSecretsRef.current = null;
+        newGameSecretsRef.current = null;
         processedCnNonceRef.current = new Map();
         processedLgNonceRef.current = new Map();
         processedLgWolfProposeNonceRef.current = new Map();
         processedQsNonceRef.current = new Map();
         processedImpNonceRef.current = new Map();
+        processedNgNonceRef.current = new Map();
         prevSpyByTeamRef.current = { red: null, blue: null };
 
         const optimisticRoom: FirestoreRoomDoc = {
@@ -4901,6 +5635,7 @@ export function useFirestoreGame() {
     lgSecretsRef.current = null;
     qsSecretsRef.current = null;
     impSecretsRef.current = null;
+    newGameSecretsRef.current = null;
     cnColorsRef.current = [];
     moutonAnswersRef.current = new Map();
     moutonBlackSheepIdRef.current = null;
@@ -4944,6 +5679,11 @@ export function useFirestoreGame() {
               'loup_garou',
               'qui_suis_je',
               'imposteur',
+              'time_bomb',
+              'gartic_phone',
+              'fake_artist',
+              'jackbox',
+              'blooket',
             ];
             if (!validGames.includes(msg.game)) return;
             clearHostTimer();
@@ -4957,6 +5697,8 @@ export function useFirestoreGame() {
             lgSecretsRef.current = null;
             qsSecretsRef.current = null;
             impSecretsRef.current = null;
+            newGameSecretsRef.current = null;
+            processedNgNonceRef.current = new Map();
 
             const resetPlayers: FirestorePlayerRecord[] = hostPlayersRef.current.map((p) => ({
               ...p,
@@ -5371,6 +6113,7 @@ export function useFirestoreGame() {
                 stageEndsAt: null,
                 voteSystem: cfg.lgVoteSystem,
                 revealRoleOnDeath: cfg.lgRevealRoleOnDeath,
+                fastWolfyMode: cfg.lgFastWolfyMode !== false,
               };
               const partyState: PartyPublicState = {
                 game: 'loup_garou',
@@ -5474,7 +6217,11 @@ export function useFirestoreGame() {
                 1,
                 Math.min(20, Math.round(msg.options?.qsTargetScore ?? cfg.qsTargetScore))
               );
-              const deck = shuffleQuiSuisJeDeck(new Set(), cfg.qsCategory);
+              const qsCatSelection =
+                cfg.qsCategories && cfg.qsCategories.length > 0
+                  ? cfg.qsCategories
+                  : cfg.qsCategory;
+              const deck = shuffleQuiSuisJeDeck(new Set(), qsCatSelection);
               const assignments: Record<string, { character: string; category: string }> = {};
               const foundWordsByPlayer: Record<string, string[]> = {};
               for (const p of players) {
@@ -5603,6 +6350,355 @@ export function useFirestoreGame() {
               return;
             }
 
+            // --- START TIME BOMB ---
+            if (activeGame === 'time_bomb') {
+              if (players.length < 3) {
+                setErrorMessage('Il faut au moins 3 joueurs pour lancer Time Bomb !');
+                return;
+              }
+              clearHostTimer();
+              setErrorMessage(null);
+              const tb = initTimeBomb(
+                players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })),
+                cfg
+              );
+              const ng: FirestoreNewGameSecrets = { game: 'time_bomb', data: tb };
+              newGameSecretsRef.current = ng;
+              processedNgNonceRef.current = new Map();
+              await syncNewGameSecretsDoc(code, user.uid, ng);
+              const partyState: PartyPublicState = {
+                game: 'time_bomb',
+                timeBomb: tb.publicState,
+              };
+              const resetPlayers = players.map((p) => ({
+                ...p,
+                score: 0,
+                ready: false,
+                ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
+              }));
+              hostPlayersRef.current = resetPlayers;
+              const standings = buildPublicStandings(
+                resetPlayers,
+                room.settings,
+                'PARTY_ACTIVE',
+                partyState
+              );
+              lastStandingsJsonRef.current = JSON.stringify(standings);
+              const batch = writeBatch(db);
+              for (const p of resetPlayers) {
+                batch.update(doc(db, 'rooms', code, 'players', p.id), {
+                  score: 0,
+                  ready: false,
+                  partyAction: null,
+                  partySecret: { ngPrivate: p.ngPrivate },
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              batch.update(doc(db, 'rooms', code), {
+                activeGame: 'time_bomb',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              });
+              roomDocRef.current = {
+                ...room,
+                activeGame: 'time_bomb',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+              };
+              await batch.commit().catch((err) =>
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
+              );
+              scheduleNewGameStageTimerFs(code, user.uid);
+              return;
+            }
+
+            // --- START GARTIC PHONE ---
+            if (activeGame === 'gartic_phone') {
+              if (players.length < 2) {
+                setErrorMessage('Il faut au moins 2 joueurs pour Gartic Barak !');
+                return;
+              }
+              clearHostTimer();
+              setErrorMessage(null);
+              const gp = initGarticPhone(
+                players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })),
+                cfg
+              );
+              const ng: FirestoreNewGameSecrets = { game: 'gartic_phone', data: gp };
+              newGameSecretsRef.current = ng;
+              processedNgNonceRef.current = new Map();
+              await syncNewGameSecretsDoc(code, user.uid, ng);
+              const partyState: PartyPublicState = {
+                game: 'gartic_phone',
+                garticPhone: gp.publicState,
+              };
+              const resetPlayers = players.map((p) => ({
+                ...p,
+                score: 0,
+                ready: false,
+                ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
+              }));
+              hostPlayersRef.current = resetPlayers;
+              const standings = buildPublicStandings(
+                resetPlayers,
+                room.settings,
+                'PARTY_ACTIVE',
+                partyState
+              );
+              lastStandingsJsonRef.current = JSON.stringify(standings);
+              const batch = writeBatch(db);
+              for (const p of resetPlayers) {
+                batch.update(doc(db, 'rooms', code, 'players', p.id), {
+                  score: 0,
+                  ready: false,
+                  partyAction: null,
+                  partySecret: { ngPrivate: p.ngPrivate },
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              batch.update(doc(db, 'rooms', code), {
+                activeGame: 'gartic_phone',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              });
+              roomDocRef.current = {
+                ...room,
+                activeGame: 'gartic_phone',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+              };
+              await batch.commit().catch((err) =>
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
+              );
+              scheduleNewGameStageTimerFs(code, user.uid);
+              return;
+            }
+
+            // --- START FAKE ARTIST ---
+            if (activeGame === 'fake_artist') {
+              if (players.length < 3) {
+                setErrorMessage('Il faut au moins 3 joueurs pour le Faux Artiste !');
+                return;
+              }
+              clearHostTimer();
+              setErrorMessage(null);
+              const fa = initFakeArtist(
+                players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })),
+                cfg
+              );
+              const ng: FirestoreNewGameSecrets = { game: 'fake_artist', data: fa };
+              newGameSecretsRef.current = ng;
+              processedNgNonceRef.current = new Map();
+              await syncNewGameSecretsDoc(code, user.uid, ng);
+              const partyState: PartyPublicState = {
+                game: 'fake_artist',
+                fakeArtist: fa.publicState,
+              };
+              const resetPlayers = players.map((p) => ({
+                ...p,
+                score: 0,
+                ready: false,
+                ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
+              }));
+              hostPlayersRef.current = resetPlayers;
+              const standings = buildPublicStandings(
+                resetPlayers,
+                room.settings,
+                'PARTY_ACTIVE',
+                partyState
+              );
+              lastStandingsJsonRef.current = JSON.stringify(standings);
+              const batch = writeBatch(db);
+              for (const p of resetPlayers) {
+                batch.update(doc(db, 'rooms', code, 'players', p.id), {
+                  score: 0,
+                  ready: false,
+                  partyAction: null,
+                  partySecret: { ngPrivate: p.ngPrivate },
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              batch.update(doc(db, 'rooms', code), {
+                activeGame: 'fake_artist',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              });
+              roomDocRef.current = {
+                ...room,
+                activeGame: 'fake_artist',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+              };
+              await batch.commit().catch((err) =>
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
+              );
+              return;
+            }
+
+            // --- START JACKBOX ---
+            if (activeGame === 'jackbox') {
+              if (players.length < 3) {
+                setErrorMessage('Il faut au moins 3 joueurs pour les duels BarakBox !');
+                return;
+              }
+              clearHostTimer();
+              setErrorMessage(null);
+              const jb = initJackbox(
+                players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })),
+                cfg
+              );
+              const ng: FirestoreNewGameSecrets = { game: 'jackbox', data: jb };
+              newGameSecretsRef.current = ng;
+              processedNgNonceRef.current = new Map();
+              await syncNewGameSecretsDoc(code, user.uid, ng);
+              const partyState: PartyPublicState = {
+                game: 'jackbox',
+                jackbox: jb.publicState,
+              };
+              const resetPlayers = players.map((p) => ({
+                ...p,
+                score: 0,
+                ready: false,
+                ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
+              }));
+              hostPlayersRef.current = resetPlayers;
+              const standings = buildPublicStandings(
+                resetPlayers,
+                room.settings,
+                'PARTY_ACTIVE',
+                partyState
+              );
+              lastStandingsJsonRef.current = JSON.stringify(standings);
+              const batch = writeBatch(db);
+              for (const p of resetPlayers) {
+                batch.update(doc(db, 'rooms', code, 'players', p.id), {
+                  score: 0,
+                  ready: false,
+                  partyAction: null,
+                  partySecret: { ngPrivate: p.ngPrivate },
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              batch.update(doc(db, 'rooms', code), {
+                activeGame: 'jackbox',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              });
+              roomDocRef.current = {
+                ...room,
+                activeGame: 'jackbox',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+              };
+              await batch.commit().catch((err) =>
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
+              );
+              scheduleNewGameStageTimerFs(code, user.uid);
+              return;
+            }
+
+            // --- START BLOOKET ---
+            if (activeGame === 'blooket') {
+              if (players.length < 2) {
+                setErrorMessage('Il faut au moins 2 joueurs pour la course Blooket !');
+                return;
+              }
+              clearHostTimer();
+              setErrorMessage(null);
+              const pool = selectQuestionsForGame(
+                room.settings.categories.length > 0
+                  ? room.settings.categories
+                  : CATEGORIES_META.map((c) => c.id),
+                100,
+                room.customQuestions,
+                recentHistoryRef.current,
+                room.settings.difficulty
+              );
+              const effectivePool =
+                pool.length > 0
+                  ? pool
+                  : selectQuestionsForGame(
+                      CATEGORIES_META.map((c) => c.id),
+                      60,
+                      room.customQuestions,
+                      [],
+                      'mix'
+                    );
+              const bk = initBlooket(
+                players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })),
+                effectivePool,
+                cfg.bkDurationSec ?? 180
+              );
+              const ng: FirestoreNewGameSecrets = { game: 'blooket', data: bk };
+              newGameSecretsRef.current = ng;
+              processedNgNonceRef.current = new Map();
+              await syncNewGameSecretsDoc(code, user.uid, ng);
+              const partyState: PartyPublicState = {
+                game: 'blooket',
+                blooket: bk.publicState,
+              };
+              const resetPlayers = players.map((p) => ({
+                ...p,
+                score: 100,
+                ready: false,
+                ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
+              }));
+              hostPlayersRef.current = resetPlayers;
+              const standings = buildPublicStandings(
+                resetPlayers,
+                room.settings,
+                'PARTY_ACTIVE',
+                partyState
+              );
+              lastStandingsJsonRef.current = JSON.stringify(standings);
+              const batch = writeBatch(db);
+              for (const p of resetPlayers) {
+                batch.update(doc(db, 'rooms', code, 'players', p.id), {
+                  score: 100,
+                  ready: false,
+                  partyAction: null,
+                  partySecret: { ngPrivate: p.ngPrivate },
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              batch.update(doc(db, 'rooms', code), {
+                activeGame: 'blooket',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              });
+              roomDocRef.current = {
+                ...room,
+                activeGame: 'blooket',
+                phase: 'PARTY_ACTIVE',
+                partyState,
+                standings,
+              };
+              await batch.commit().catch((err) =>
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
+              );
+              scheduleNewGameStageTimerFs(code, user.uid);
+              return;
+            }
+
             // --- START QUIZ ---
             if (room.settings.readyMode !== 'off') {
               const connectedPlayers = players.filter((p) => p.connected);
@@ -5615,7 +6711,6 @@ export function useFirestoreGame() {
             }
 
             setErrorMessage(null);
-            const { selectQuestionsForGame } = await import('../../shared/questionEngine');
             const picked = selectQuestionsForGame(
               room.settings.categories,
               room.settings.questionCount,
@@ -5819,6 +6914,8 @@ export function useFirestoreGame() {
             lgSecretsRef.current = null;
             qsSecretsRef.current = null;
             impSecretsRef.current = null;
+            newGameSecretsRef.current = null;
+            processedNgNonceRef.current = new Map();
 
             const batch = writeBatch(db);
             const resetPlayers: FirestorePlayerRecord[] = hostPlayersRef.current.map((p) => ({
@@ -6498,7 +7595,7 @@ export function useFirestoreGame() {
 
             const enteredStage = lg.stage as LoupGarouStage;
             const initialWolfConcertation =
-              enteredStage === 'NIGHT_LOUPS'
+              enteredStage === 'NIGHT_LOUPS' || enteredStage === 'NIGHT_WOLFY'
                 ? lgBuildWolfConcertationFs(lg, secrets)
                 : null;
             const salvHint =
@@ -6544,7 +7641,11 @@ export function useFirestoreGame() {
             lastStandingsJsonRef.current = JSON.stringify(standings);
             roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
-            scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
+            if ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY') {
+              scheduleLgWolfyTimerFs(code, user.uid, lg.stageEndsAt);
+            } else {
+              scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
+            }
             return;
           }
 
@@ -6561,6 +7662,64 @@ export function useFirestoreGame() {
               players: room.partyState.loupGarou.players.map((p) => ({ ...p })),
               dawnEvents: [...room.partyState.loupGarou.dawnEvents],
             };
+            if (lg.stage === 'NIGHT_WOLFY') {
+              const cfg = normalizePartyConfig(room.settings.partyConfig);
+              const secrets = lgSecretsRef.current;
+              lgForceDefaultForRoleTimeoutFs(lg, secrets);
+              lgResolveNightToDawnFs(lg, secrets, cfg, false);
+
+              const pBatch = writeBatch(db);
+              let pBatchDirty = false;
+              if (secrets.lovers) {
+                const [id1, id2] = secrets.lovers;
+                const n1 = lg.players.find((x) => x.id === id1)?.name.slice(0, 30) ?? '';
+                const n2 = lg.players.find((x) => x.id === id2)?.name.slice(0, 30) ?? '';
+                pBatch.update(
+                  doc(db, 'rooms', code, 'players', id1),
+                  packPlayerPatch({ lgLoverName: n2, updatedAt: serverTimestamp() })
+                );
+                pBatch.update(
+                  doc(db, 'rooms', code, 'players', id2),
+                  packPlayerPatch({ lgLoverName: n1, updatedAt: serverTimestamp() })
+                );
+                pBatchDirty = true;
+              }
+              for (const p of lg.players) {
+                if (secrets.roles[p.id] === 'loup') {
+                  pBatch.update(
+                    doc(db, 'rooms', code, 'players', p.id),
+                    packPlayerPatch({
+                      lgWolfProposals: [],
+                      lgWolfConsensus: null,
+                      lgWolfDraftTargetId: null,
+                      lgWolfSignal: null,
+                      lgWolfDraftNote: null,
+                      updatedAt: serverTimestamp(),
+                    })
+                  );
+                  pBatchDirty = true;
+                }
+              }
+              if (pBatchDirty) await pBatch.commit().catch(() => {});
+
+              lgSecretsRef.current = secrets;
+              await syncLgSecretsDoc(code, user.uid, secrets);
+              if (lgRitualTimerRef.current !== null) {
+                window.clearTimeout(lgRitualTimerRef.current);
+                lgRitualTimerRef.current = null;
+              }
+              const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
+              const standings = buildPublicStandings(
+                hostPlayersRef.current,
+                room.settings,
+                'PARTY_ACTIVE',
+                nextParty
+              );
+              lastStandingsJsonRef.current = JSON.stringify(standings);
+              roomDocRef.current = { ...room, partyState: nextParty, standings };
+              await updateRoomFields(code, { partyState: nextParty, standings });
+              return;
+            }
             if (
               lg.stage !== 'NIGHT_CUPIDON' &&
               lg.stage !== 'NIGHT_SALVATEUR' &&
@@ -6920,8 +8079,15 @@ export function useFirestoreGame() {
                 (!lg.ritual || lg.ritual.beat === 'ROLE_ACTIVE')
                   ? lgBuildSalvateurHintFs(lg, secrets)
                   : null;
+              const wolfConcertation =
+                resetNightPeek &&
+                ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY' ||
+                  (lg.stage as LoupGarouStage) === 'NIGHT_LOUPS')
+                  ? lgBuildWolfConcertationFs(lg, secrets)
+                  : null;
               const pBatch = writeBatch(db);
               for (const p of lg.players) {
+                const isWolf = secrets.roles[p.id] === 'loup';
                 const patch: Record<string, unknown> = {
                   lgMyDayVoteTargetId: null,
                   updatedAt: serverTimestamp(),
@@ -6933,6 +8099,10 @@ export function useFirestoreGame() {
                       : salvHint && salvHint.playerId === p.id
                         ? salvHint.hint
                         : null;
+                  if (wolfConcertation && isWolf) {
+                    patch.lgWolfProposals = wolfConcertation.proposals;
+                    patch.lgWolfConsensus = wolfConcertation.consensus;
+                  }
                 } else if (pfPatch && pfPatch.playerId === p.id) {
                   patch.lgPeekInfo = pfPatch.clue;
                 }
@@ -6995,7 +8165,11 @@ export function useFirestoreGame() {
                 lastStandingsJsonRef.current = JSON.stringify(standings);
                 roomDocRef.current = { ...room, partyState: nextParty, standings };
                 await updateRoomFields(code, { partyState: nextParty, standings });
-                scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
+                if ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY') {
+                  scheduleLgWolfyTimerFs(code, user.uid, lg.stageEndsAt);
+                } else {
+                  scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
+                }
                 return;
               }
             }
@@ -7043,7 +8217,11 @@ export function useFirestoreGame() {
             lastStandingsJsonRef.current = JSON.stringify(standings);
             roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
-            scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
+            if ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY') {
+              scheduleLgWolfyTimerFs(code, user.uid, lg.stageEndsAt);
+            } else {
+              scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
+            }
             return;
           }
 
@@ -7096,8 +8274,14 @@ export function useFirestoreGame() {
                 (!lg.ritual || lg.ritual.beat === 'ROLE_ACTIVE')
                   ? lgBuildSalvateurHintFs(lg, secrets)
                   : null;
+              const wolfConcertation =
+                (lg.stage as LoupGarouStage) === 'NIGHT_WOLFY' ||
+                (lg.stage as LoupGarouStage) === 'NIGHT_LOUPS'
+                  ? lgBuildWolfConcertationFs(lg, secrets)
+                  : null;
               const pBatch = writeBatch(db);
               for (const p of lg.players) {
+                const isWolf = secrets.roles[p.id] === 'loup';
                 const nextPeek =
                   petiteFillePatch && petiteFillePatch.playerId === p.id
                     ? petiteFillePatch.clue
@@ -7109,6 +8293,12 @@ export function useFirestoreGame() {
                   packPlayerPatch({
                     lgPeekInfo: nextPeek,
                     lgMyDayVoteTargetId: null,
+                    ...(wolfConcertation && isWolf
+                      ? {
+                          lgWolfProposals: wolfConcertation.proposals,
+                          lgWolfConsensus: wolfConcertation.consensus,
+                        }
+                      : {}),
                     updatedAt: serverTimestamp(),
                   })
                 );
@@ -7136,7 +8326,11 @@ export function useFirestoreGame() {
             lastStandingsJsonRef.current = JSON.stringify(standings);
             roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
-            scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
+            if ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY') {
+              scheduleLgWolfyTimerFs(code, user.uid, lg.stageEndsAt);
+            } else {
+              scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
+            }
             return;
           }
 
@@ -7925,6 +9119,91 @@ export function useFirestoreGame() {
             return;
           }
 
+          // --- 5 NEW PARTY GAMES HOST CONTROLS ---
+          case 'tb_deal_round':
+          case 'tb_start_cuts':
+          case 'tb_cut_card':
+          case 'gp_advance_stage':
+          case 'gp_reveal_nav':
+          case 'fa_start_drawing':
+          case 'fa_submit_stroke':
+          case 'fa_resolve_vote':
+          case 'fa_fake_guess':
+          case 'jb_start_voting':
+          case 'jb_next_step':
+          case 'bk_finish_game': {
+            const ng = newGameSecretsRef.current;
+            if (!ng || room.phase !== 'PARTY_ACTIVE') return;
+            const cfg = normalizePartyConfig(room.settings.partyConfig);
+            let changed = false;
+            let nextParty: PartyPublicState | null = null;
+            let finalScores: Record<string, number> | undefined;
+
+            if (ng.game === 'time_bomb' && (msg.type === 'tb_deal_round' || msg.type === 'tb_start_cuts' || msg.type === 'tb_cut_card')) {
+              const res = applyTimeBombAction(ng.data, null, true, msg, cfg);
+              changed = res.changed;
+              finalScores = res.winnerScores;
+              if (changed) nextParty = { game: 'time_bomb', timeBomb: ng.data.publicState };
+            } else if (ng.game === 'gartic_phone' && (msg.type === 'gp_advance_stage' || msg.type === 'gp_reveal_nav')) {
+              changed = applyGarticPhoneAction(ng.data, null, true, cfg, msg);
+              if (changed) nextParty = { game: 'gartic_phone', garticPhone: ng.data.publicState };
+            } else if (
+              ng.game === 'fake_artist' &&
+              (msg.type === 'fa_start_drawing' ||
+                msg.type === 'fa_submit_stroke' ||
+                msg.type === 'fa_resolve_vote' ||
+                msg.type === 'fa_fake_guess')
+            ) {
+              const res = applyFakeArtistAction(ng.data, null, true, cfg, msg);
+              changed = res.changed;
+              finalScores = res.winnerScores;
+              if (changed) nextParty = { game: 'fake_artist', fakeArtist: ng.data.publicState };
+            } else if (ng.game === 'jackbox' && (msg.type === 'jb_start_voting' || msg.type === 'jb_next_step')) {
+              const res = applyJackboxAction(ng.data, null, true, cfg, msg);
+              changed = res.changed;
+              finalScores = res.finalScores;
+              if (changed) nextParty = { game: 'jackbox', jackbox: ng.data.publicState };
+            } else if (ng.game === 'blooket' && msg.type === 'bk_finish_game') {
+              const res = applyBlooketAction(ng.data, null, true, msg);
+              changed = res.changed;
+              finalScores = res.finalScores;
+              if (changed) nextParty = { game: 'blooket', blooket: ng.data.publicState };
+            }
+
+            if (!changed || !nextParty) return;
+
+            if (finalScores) {
+              hostPlayersRef.current = hostPlayersRef.current.map((p) => ({
+                ...p,
+                score: finalScores![p.id] ?? p.score,
+              }));
+            }
+            const pBatch = writeBatch(db);
+            for (const p of hostPlayersRef.current) {
+              pBatch.update(
+                doc(db, 'rooms', code, 'players', p.id),
+                packPlayerPatch({
+                  score: p.score,
+                  ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
+                  updatedAt: serverTimestamp(),
+                })
+              );
+            }
+            await pBatch.commit().catch(() => {});
+            await syncNewGameSecretsDoc(code, user.uid, ng);
+            const standings = buildPublicStandings(
+              hostPlayersRef.current,
+              room.settings,
+              'PARTY_ACTIVE',
+              nextParty
+            );
+            lastStandingsJsonRef.current = JSON.stringify(standings);
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
+            await updateRoomFields(code, { partyState: nextParty, standings });
+            scheduleNewGameStageTimerFs(code, user.uid);
+            return;
+          }
+
           case 'kick_player': {
             const pPath = `rooms/${code}/players/${msg.playerId}`;
             try {
@@ -8260,7 +9539,8 @@ export function useFirestoreGame() {
             if (
               room.phase !== 'PARTY_ACTIVE' ||
               room.partyState?.game !== 'loup_garou' ||
-              room.partyState.loupGarou.stage !== 'NIGHT_SORCIERE'
+              (room.partyState.loupGarou.stage !== 'NIGHT_SORCIERE' &&
+                room.partyState.loupGarou.stage !== 'NIGHT_WOLFY')
             ) {
               return;
             }
@@ -8285,7 +9565,8 @@ export function useFirestoreGame() {
             if (
               room.phase !== 'PARTY_ACTIVE' ||
               room.partyState?.game !== 'loup_garou' ||
-              room.partyState.loupGarou.stage !== 'NIGHT_LOUPS'
+              (room.partyState.loupGarou.stage !== 'NIGHT_LOUPS' &&
+                room.partyState.loupGarou.stage !== 'NIGHT_WOLFY')
             ) {
               return;
             }
@@ -8515,6 +9796,40 @@ export function useFirestoreGame() {
             return;
           }
 
+          // --- 5 NEW PARTY GAMES PLAYER ACTIONS ---
+          case 'tb_ack_role':
+          case 'tb_ack_hand':
+          case 'tb_cut_card':
+          case 'gp_submit_write':
+          case 'gp_submit_draw':
+          case 'gp_submit_guess':
+          case 'fa_ack_role':
+          case 'fa_submit_stroke':
+          case 'fa_vote':
+          case 'fa_fake_guess':
+          case 'jb_submit_answers':
+          case 'jb_vote':
+          case 'bk_answer':
+          case 'bk_pick_chest':
+          case 'bk_pick_target': {
+            if (room.phase !== 'PARTY_ACTIVE' || !room.partyState) return;
+            const { type, ...rest } = msg;
+            try {
+              await updateDoc(
+                pRef,
+                packPlayerPatch({
+                  ngType: type,
+                  ngPayload: rest,
+                  ngNonce: nextPlayerNonce(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
+            } catch (err) {
+              handleFirestoreError(err, OperationType.UPDATE, pPath);
+            }
+            return;
+          }
+
           case 'send_reaction': {
             if (!me) return;
             const text = msg.text.trim().slice(0, BLUEPRINT_LIMITS.REACTION_TEXT_MAX);
@@ -8548,11 +9863,14 @@ export function useFirestoreGame() {
       role,
       scheduleCodenamesTurnTimerFs,
       scheduleLgRitualTimerFs,
+      scheduleLgWolfyTimerFs,
+      scheduleNewGameStageTimerFs,
       scheduleRevealAdvance,
       startCodenamesBoardFs,
       startQuestionIntro,
       syncImpSecretsDoc,
       syncLgSecretsDoc,
+      syncNewGameSecretsDoc,
       syncQsSecretsDoc,
       updateRoomFields,
     ]
