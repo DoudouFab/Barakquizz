@@ -5078,7 +5078,7 @@ export function HostView({
           aria-labelledby="tb-table-modal-title"
         >
           <div
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[#210E10] border border-red-500/45 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#210E10] border border-red-500/45 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-red-500/25 pb-3.5">
@@ -5103,13 +5103,14 @@ export function HostView({
               </button>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-red-500/30 bg-slate-950/90">
+            <div className="overflow-x-auto rounded-2xl border border-red-500/30 bg-slate-950/90">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-red-500/30 bg-red-500/10 text-xs font-mono uppercase tracking-wider text-slate-300">
-                    <th className="py-3 px-4 font-bold">Nbr de joueurs</th>
-                    <th className="py-3 px-4 font-bold text-sky-300">Gentils</th>
-                    <th className="py-3 px-4 font-bold text-red-300">Méchants</th>
+                    <th className="py-3 px-3 sm:px-4 font-bold">Nbr de joueurs</th>
+                    <th className="py-3 px-3 sm:px-4 font-bold text-sky-300">Gentils</th>
+                    <th className="py-3 px-3 sm:px-4 font-bold text-red-300">Méchants</th>
+                    <th className="py-3 px-3 sm:px-4 font-bold text-amber-300">Bombes</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
@@ -5134,15 +5135,18 @@ export function HostView({
                             : 'text-slate-200 hover:bg-slate-900/70'
                         }
                       >
-                        <td className="py-2.5 px-4 font-mono tabular-nums">
+                        <td className="py-2.5 px-3 sm:px-4 font-mono tabular-nums whitespace-nowrap">
                           {count} joueurs
                           {isCurrent ? ' (actuel)' : ''}
                         </td>
-                        <td className="py-2.5 px-4 font-mono font-bold text-sky-300 tabular-nums">
+                        <td className="py-2.5 px-3 sm:px-4 font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
                           {gentilsTxt}
                         </td>
-                        <td className="py-2.5 px-4 font-mono font-bold text-red-300 tabular-nums">
+                        <td className="py-2.5 px-3 sm:px-4 font-mono font-bold text-red-300 tabular-nums whitespace-nowrap">
                           {mechantsTxt}
+                        </td>
+                        <td className="py-2.5 px-3 sm:px-4 font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">
+                          {rowRec.recommendedBombs === 2 ? '💣💣 2' : '💣 1'}
                         </td>
                       </tr>
                     );
