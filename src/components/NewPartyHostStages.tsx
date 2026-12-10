@@ -172,7 +172,8 @@ function TimeBombHostArena({
             >
               <Sparkles className="w-5 h-5" />
               <span>
-                Distribuer les cartes — Manche 1/4 ({ackedRolesCount}/{tb.players.length} prêts)
+                Distribuer les cartes — Manche {tb.roundNumber}/{tb.maxRounds} ({ackedRolesCount}/
+                {tb.players.length} prêts)
               </span>
             </button>
           )}

@@ -39,6 +39,7 @@ interface PlayerViewProps {
   muted: boolean;
   onToggleMute: () => void;
   onSend: (msg: ClientMessage) => void;
+  onClearError?: () => void;
   onBrowseHome?: () => void;
   onLeave: () => void;
 }
@@ -51,6 +52,7 @@ export function PlayerView({
   muted,
   onToggleMute,
   onSend,
+  onClearError,
   onBrowseHome,
   onLeave,
 }: PlayerViewProps) {
@@ -335,9 +337,19 @@ export function PlayerView({
         {errorMessage && (
           <div
             role="alert"
-            className="shrink-0 px-3 py-2 rounded-xl bg-rose-950/70 border border-rose-700/60 text-rose-200 text-xs sm:text-sm"
+            className="shrink-0 px-3 py-2 rounded-xl bg-rose-950/70 border border-rose-700/60 text-rose-200 text-xs sm:text-sm flex items-center justify-between gap-2"
           >
-            {errorMessage}
+            <span>{errorMessage}</span>
+            {onClearError && (
+              <button
+                type="button"
+                onClick={onClearError}
+                className="p-1 rounded-lg hover:bg-rose-900/60 text-rose-200 cursor-pointer shrink-0"
+                aria-label="Fermer le message"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         )}
 

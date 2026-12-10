@@ -126,6 +126,7 @@ interface HostViewProps {
   cloudMode?: boolean;
   onToggleMute: () => void;
   onSend: (msg: ClientMessage) => void;
+  onClearError?: () => void;
   onBrowseHome?: () => void;
   onLeave: () => void;
 }
@@ -139,6 +140,7 @@ export function HostView({
   cloudMode = false,
   onToggleMute,
   onSend,
+  onClearError,
   onBrowseHome,
   onLeave,
 }: HostViewProps) {
@@ -400,6 +402,8 @@ export function HostView({
     });
   };
 
+  const lastLgAutoKeyRef = useRef<string>('');
+
   // Auto-balance Loup-Garou special roles when player count changes while lgAutoBalance is enabled
   useEffect(() => {
     if (
@@ -407,6 +411,7 @@ export function HostView({
       activeGame !== 'loup_garou' ||
       partyCfg.lgAutoBalance === false
     ) {
+      lastLgAutoKeyRef.current = '';
       return;
     }
     const rec = getRecommendedLgComposition(Math.max(3, roomState.players.length));
@@ -422,26 +427,34 @@ export function HostView({
       Boolean(cur.petite_fille) !== Boolean(rec.roles.petite_fille) ||
       partyCfg.lgWolfCount !== 0;
 
-    if (differs) {
-      onSend({
-        type: 'update_settings',
-        settings: {
-          partyConfig: {
-            ...partyCfg,
-            lgAutoBalance: true,
-            lgWolfCount: 0,
-            lgRoles: rec.roles,
-          },
-        },
-      });
+    if (!differs) {
+      lastLgAutoKeyRef.current = '';
+      return;
     }
+
+    const syncKey = `${roomState.players.length}:${JSON.stringify(rec.roles)}`;
+    if (lastLgAutoKeyRef.current === syncKey) return;
+    lastLgAutoKeyRef.current = syncKey;
+
+    onSend({
+      type: 'update_settings',
+      settings: {
+        partyConfig: {
+          ...partyCfg,
+          lgAutoBalance: true,
+          lgWolfCount: 0,
+          lgRoles: rec.roles,
+        },
+      },
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomState.phase, activeGame, roomState.players.length, partyCfg.lgAutoBalance]);
 
   const handleStartGame = () => {
     soundEngine.unlock();
-    document.documentElement.requestFullscreen?.().catch(() => {});
+    onClearError?.();
     onSend({ type: 'start_game' });
+    document.documentElement.requestFullscreen?.().catch(() => {});
   };
 
   const handleAddCustomQuestion = (e: React.FormEvent) => {
@@ -612,6 +625,25 @@ export function HostView({
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-10 pt-2 pb-6 sm:py-6 flex flex-col">
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mb-4 px-4 py-3 rounded-xl bg-rose-950/85 border border-rose-500/60 text-rose-100 text-sm flex items-center justify-between gap-3"
+            >
+              <span>{errorMessage}</span>
+              {onClearError && (
+                <button
+                  type="button"
+                  onClick={onClearError}
+                  className="p-1 rounded-lg hover:bg-rose-900/60 text-rose-200 cursor-pointer shrink-0"
+                  aria-label="Fermer le message"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+
           {/* PARTY GAMES (Mouton / Code Name / Loup-Garou / Qui Suis-Je / L'Imposteur) */}
           {roomState.phase === 'PARTY_ACTIVE' && roomState.partyState && (
             <PartyHostStage
@@ -1585,9 +1617,19 @@ export function HostView({
         {errorMessage && (
           <div
             role="alert"
-            className="mb-6 px-4 py-3 rounded-xl bg-rose-950/70 border border-rose-700/60 text-rose-200 text-sm"
+            className="mb-6 px-4 py-3 rounded-xl bg-rose-950/70 border border-rose-700/60 text-rose-200 text-sm flex items-center justify-between gap-3"
           >
-            {errorMessage}
+            <span>{errorMessage}</span>
+            {onClearError && (
+              <button
+                type="button"
+                onClick={onClearError}
+                className="p-1 rounded-lg hover:bg-rose-900/60 text-rose-200 cursor-pointer shrink-0"
+                aria-label="Fermer le message"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
 

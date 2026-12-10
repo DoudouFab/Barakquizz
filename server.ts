@@ -2994,10 +2994,10 @@ async function bootstrap() {
           }
 
           if (room.activeGame === 'jackbox') {
-            if (room.players.size < 3) {
+            if (room.players.size < 2) {
               sendJson(ws, {
                 type: 'error',
-                message: 'Il faut au moins 3 joueurs pour les duels BarakBox !',
+                message: 'Il faut au moins 2 joueurs pour les duels BarakBox !',
               });
               return;
             }

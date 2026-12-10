@@ -145,7 +145,7 @@ export function PodiumReviewSection({
                       <span className="text-slate-400 truncate">
                         {catMeta?.shortLabel ?? 'Question privée'}
                       </span>
-                      {q.specialRound !== 'normal' && (
+                      {q.specialRound && q.specialRound !== 'normal' && SPECIAL_ROUND_LABELS[q.specialRound] && (
                         <span className="px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 font-semibold">
                           {SPECIAL_ROUND_LABELS[q.specialRound]}
                         </span>
@@ -219,7 +219,7 @@ export function PodiumReviewSection({
                 {isExpanded && (
                   <div className="border-t border-slate-800/80 px-3.5 py-3 space-y-2.5 bg-slate-950/60">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {q.options.map((opt, optIdx) => {
+                      {(q.options ?? []).map((opt, optIdx) => {
                         const isRightOpt = optIdx === q.correctIndex;
                         const isMyPick = myChoice === optIdx;
                         const letter = ANSWER_THEMES[optIdx]?.letter ?? '?';

@@ -627,7 +627,7 @@ export function applyGarticPhoneAction(
   ) {
     const url = String(msg.dataUrl || '').trim();
     if (!url.startsWith('data:image/')) return false;
-    secrets.submissions[actorId] = url.slice(0, 140000);
+    secrets.submissions[actorId] = url.slice(0, 50000);
     if (!st.submittedPlayerIds.includes(actorId)) {
       st.submittedPlayerIds.push(actorId);
     }

@@ -283,21 +283,45 @@ function unpackPlayerDoc(id: string, raw: Record<string, unknown>): FirestorePla
   } as FirestorePlayerRecord;
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  if (value === undefined) return value;
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    // Preserve Firestore FieldValue sentinels (e.g. serverTimestamp()) and class instances
+    return value;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v !== undefined) {
+      out[k] = stripUndefinedDeep(v);
+    }
+  }
+  return out as T;
+}
+
 function packPlayerPatch(patch: Record<string, unknown>): Record<string, unknown> {
   const hasExplicitAction = Object.prototype.hasOwnProperty.call(patch, 'partyAction');
   const hasExplicitSecret = Object.prototype.hasOwnProperty.call(patch, 'partySecret');
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue;
+    const cleanVal = stripUndefinedDeep(v);
     if (PARTY_ACTION_KEYS.has(k)) {
       if (!hasExplicitAction) {
-        out[`partyAction.${k}`] = v;
+        out[`partyAction.${k}`] = cleanVal;
       }
     } else if (PARTY_SECRET_KEYS.has(k)) {
       if (!hasExplicitSecret) {
-        out[`partySecret.${k}`] = v;
+        out[`partySecret.${k}`] = cleanVal;
       }
     } else {
-      out[k] = v;
+      out[k] = cleanVal;
     }
   }
   return out;
@@ -1365,9 +1389,11 @@ function buildPodiumQuestionsList(
       category: q.category,
       theme: q.theme || 'Thème Apéro',
       prompt: q.prompt,
-      options: [q.options[0], q.options[1], q.options[2], q.options[3]],
+      options: (Array.isArray(q.options) ? q.options : []).filter(
+        (opt): opt is string => typeof opt === 'string'
+      ),
       correctIndex: q.correctIndex,
-      punchline: q.punchline,
+      punchline: q.punchline ?? '',
       specialRound: schedule[i] ?? 'normal',
     });
   }
@@ -1428,6 +1454,12 @@ function formatFirestoreActionError(err: unknown): string {
   if (lower.includes('quota exceeded')) {
     return 'Quota Firestore quotidien atteint pour aujourd’hui (réessaie demain ou passe sur Serveur local).';
   }
+  if (lower.includes('exceeds the maximum size') || lower.includes('document too large')) {
+    return 'Les données envoyées dépassent la taille maximale autorisée par Cloud Firestore. Passe sur Serveur local ou allège les dessins/questions.';
+  }
+  if (lower.includes('unsupported field value') || lower.includes('invalid-argument')) {
+    return `Données invalides pour Cloud Firestore${opInfo}. Réessaie ou passe sur Serveur local.`;
+  }
   if (lower.includes('permission') || lower.includes('insufficient permissions')) {
     if (auth.currentUser?.isAnonymous) {
       return 'Les règles Firestore déployées bloquent encore les invités sans compte Google. Déploie les règles firestore.rules à jour ou connecte-toi avec Google ci-dessus.';
@@ -1437,7 +1469,7 @@ function formatFirestoreActionError(err: unknown): string {
   if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
     return 'Cloud Firestore est momentanément inaccessible. Vérifie ta connexion Internet ou utilise le mode Serveur local.';
   }
-  return 'Impossible de créer ou rejoindre la table Cloud Firestore pour le moment.';
+  return `Erreur Cloud Firestore${opInfo} : réessaie ou passe sur Serveur local.`;
 }
 
 export function useFirestoreGame() {
@@ -1667,8 +1699,9 @@ export function useFirestoreGame() {
     async (roomCode: string, patch: Record<string, unknown>) => {
       const path = `rooms/${roomCode}`;
       try {
+        const cleanPatch = stripUndefinedDeep(patch);
         await updateDoc(doc(db, 'rooms', roomCode), {
-          ...patch,
+          ...cleanPatch,
           hostNow: Date.now(),
           updatedAt: serverTimestamp(),
         });
@@ -1678,6 +1711,86 @@ export function useFirestoreGame() {
     },
     []
   );
+
+  // Host helper: hydrate hostSecrets/state & codenamesKey/state if refs were cleared (e.g. HMR or reconnect)
+  const ensureHostSecretsLoaded = useCallback(async (roomCode: string) => {
+    const curRoom = roomDocRef.current;
+    const game: PartyGameId = curRoom?.activeGame ?? 'quiz';
+    const needsQuiz = game === 'quiz' && gameQuestionsRef.current.length === 0;
+    const needsLg = game === 'loup_garou' && !lgSecretsRef.current;
+    const needsQs = game === 'qui_suis_je' && !qsSecretsRef.current;
+    const needsImp = game === 'imposteur' && !impSecretsRef.current;
+    const needsNg =
+      (game === 'time_bomb' ||
+        game === 'gartic_phone' ||
+        game === 'fake_artist' ||
+        game === 'jackbox' ||
+        game === 'blooket') &&
+      (!newGameSecretsRef.current || newGameSecretsRef.current.game !== game);
+    const needsCn = game === 'codenames' && cnColorsRef.current.length !== 25;
+
+    if (needsQuiz || needsLg || needsQs || needsImp || needsNg) {
+      try {
+        const secretSnap = await getDoc(doc(db, 'rooms', roomCode, 'hostSecrets', 'state'));
+        if (secretSnap.exists()) {
+          const secret = secretSnap.data() as {
+            gameQuestions?: Question[];
+            subsidiaryIndices?: number[];
+            specialSchedule?: SpecialRoundType[];
+            lgSecrets?: FirestoreLgSecrets | null;
+            qsSecrets?: FirestoreQsSecrets | null;
+            impSecrets?: FirestoreImpSecrets | null;
+            newGameSecrets?: FirestoreNewGameSecrets | null;
+          };
+          if (needsQuiz && Array.isArray(secret.gameQuestions)) {
+            gameQuestionsRef.current = secret.gameQuestions;
+            specialScheduleRef.current = secret.specialSchedule ?? [];
+            subsidiaryIndicesRef.current = new Set(secret.subsidiaryIndices ?? []);
+          }
+          if (needsLg && secret.lgSecrets) {
+            lgSecretsRef.current = {
+              ...secret.lgSecrets,
+              wolfProposals: secret.lgSecrets.wolfProposals ?? {},
+              dayVotes: secret.lgSecrets.dayVotes ?? {},
+              witchProtectTargetId: secret.lgSecrets.witchProtectTargetId ?? null,
+              salvateurTargetId: secret.lgSecrets.salvateurTargetId ?? null,
+              lastSalvateurTargetId: secret.lgSecrets.lastSalvateurTargetId ?? null,
+              corbeauTargetId: secret.lgSecrets.corbeauTargetId ?? null,
+              ancienShieldAvailable: secret.lgSecrets.ancienShieldAvailable ?? true,
+            };
+          }
+          if (needsQs && secret.qsSecrets) {
+            qsSecretsRef.current = secret.qsSecrets;
+          }
+          if (needsImp && secret.impSecrets) {
+            impSecretsRef.current = {
+              ...secret.impSecrets,
+              votes: secret.impSecrets.votes ?? {},
+              usedVillageWords: secret.impSecrets.usedVillageWords ?? [],
+            };
+          }
+          if (needsNg && secret.newGameSecrets && secret.newGameSecrets.game === game) {
+            newGameSecretsRef.current = secret.newGameSecrets;
+          }
+        }
+      } catch (err) {
+        console.error('ensureHostSecretsLoaded failed:', err);
+      }
+    }
+    if (needsCn) {
+      try {
+        const keySnap = await getDoc(doc(db, 'rooms', roomCode, 'codenamesKey', 'state'));
+        if (keySnap.exists()) {
+          const keyData = keySnap.data() as { colors?: CodenamesCardColor[] };
+          if (Array.isArray(keyData.colors)) {
+            cnColorsRef.current = keyData.colors;
+          }
+        }
+      } catch (err) {
+        console.error('ensureHostSecretsLoaded codenames failed:', err);
+      }
+    }
+  }, []);
 
   const revealQuestionRef = useRef<() => Promise<void>>(async () => {});
   const advancePhaseRef = useRef<() => Promise<void>>(async () => {});
@@ -1769,7 +1882,10 @@ export function useFirestoreGame() {
 
       if (!waitForReady) {
         phaseTimerRef.current = window.setTimeout(() => {
-          void startQuestionActiveRef.current();
+          void startQuestionActiveRef.current().catch((err) => {
+            console.error('startQuestionActive timer error:', err);
+            setErrorMessage(formatFirestoreActionError(err));
+          });
         }, introDurationMs);
       }
     },
@@ -1779,6 +1895,7 @@ export function useFirestoreGame() {
   const startQuestionActive = useCallback(async () => {
     const room = roomDocRef.current;
     if (!room) return;
+    await ensureHostSecretsLoaded(room.roomCode);
     clearHostTimer();
     questionExtraMsRef.current = 0;
 
@@ -1801,7 +1918,10 @@ export function useFirestoreGame() {
     await updateRoomFields(room.roomCode, {
       phase: 'QUESTION_ACTIVE',
       currentQuestionIndex: room.currentQuestionIndex,
-      totalQuestions: gameQuestionsRef.current.length,
+      totalQuestions:
+        gameQuestionsRef.current.length > 0
+          ? gameQuestionsRef.current.length
+          : room.totalQuestions,
       specialRound,
       isDoublePoints,
       isSubsidiary,
@@ -1817,15 +1937,18 @@ export function useFirestoreGame() {
 
     if (durationMs > 0) {
       phaseTimerRef.current = window.setTimeout(() => {
-        void revealQuestionRef.current();
+        void revealQuestionRef.current().catch((err) => {
+          console.error('revealQuestion timer error:', err);
+          setErrorMessage(formatFirestoreActionError(err));
+        });
       }, durationMs);
     }
-  }, [clearHostTimer, updateRoomFields]);
+  }, [clearHostTimer, ensureHostSecretsLoaded, updateRoomFields]);
 
   startQuestionActiveRef.current = startQuestionActive;
 
   const scheduleRevealAdvance = useCallback(
-    (roomCode: string, settings: RoomSettings, paused: boolean): number | null => {
+    (_roomCode: string, settings: RoomSettings, paused: boolean): number | null => {
       clearHostTimer();
       if (!settings.autoAdvance || paused) {
         return null;
@@ -1833,7 +1956,10 @@ export function useFirestoreGame() {
       const revealMs = Math.max(3, settings.revealDurationSec) * 1000;
       const endsAt = Date.now() + revealMs;
       phaseTimerRef.current = window.setTimeout(() => {
-        void advancePhaseRef.current();
+        void advancePhaseRef.current().catch((err) => {
+          console.error('advancePhase timer error:', err);
+          setErrorMessage(formatFirestoreActionError(err));
+        });
       }, revealMs);
       return endsAt;
     },
@@ -1847,8 +1973,12 @@ export function useFirestoreGame() {
     clearHostTimer();
 
     try {
+      await ensureHostSecretsLoaded(room.roomCode);
       const question = gameQuestionsRef.current[room.currentQuestionIndex];
-      if (!question) return;
+      if (!question) {
+        setErrorMessage('Question introuvable pour cette manche. Utilise Suivant ou Salon.');
+        return;
+      }
 
       const players = hostPlayersRef.current.map((p) => ({ ...p }));
       const durationMs =
@@ -2076,7 +2206,10 @@ export function useFirestoreGame() {
         repechage,
       };
 
-      const phaseEndsAt = scheduleRevealAdvance(room.roomCode, room.settings, false);
+      const autoAdvanceEndsAt =
+        !room.settings.autoAdvance
+          ? null
+          : Date.now() + Math.max(3, room.settings.revealDurationSec) * 1000;
       const standings = buildPublicStandings(players, room.settings, 'QUESTION_REVEAL');
       lastStandingsJsonRef.current = JSON.stringify(standings);
 
@@ -2095,32 +2228,36 @@ export function useFirestoreGame() {
         });
       }
 
-      batch.update(doc(db, 'rooms', room.roomCode), {
-        phase: 'QUESTION_REVEAL',
-        currentQuestionIndex: room.currentQuestionIndex,
-        totalQuestions: gameQuestionsRef.current.length,
-        specialRound,
-        isDoublePoints,
-        isSubsidiary,
-        currentQuestion: room.currentQuestion,
-        questionStartedAt: room.questionStartedAt,
-        questionDurationMs: durationMs,
-        phaseEndsAt,
-        autoAdvancePaused: false,
-        revealStats,
-        podiumQuestions: null,
-        standings,
-        hostNow: Date.now(),
-        updatedAt: serverTimestamp(),
-      });
+      batch.update(
+        doc(db, 'rooms', room.roomCode),
+        stripUndefinedDeep({
+          phase: 'QUESTION_REVEAL',
+          currentQuestionIndex: room.currentQuestionIndex,
+          totalQuestions: gameQuestionsRef.current.length,
+          specialRound,
+          isDoublePoints,
+          isSubsidiary,
+          currentQuestion: room.currentQuestion,
+          questionStartedAt: room.questionStartedAt,
+          questionDurationMs: durationMs,
+          phaseEndsAt: autoAdvanceEndsAt,
+          autoAdvancePaused: false,
+          revealStats,
+          podiumQuestions: null,
+          standings,
+          hostNow: Date.now(),
+          updatedAt: serverTimestamp(),
+        })
+      );
 
       await batch.commit();
+      scheduleRevealAdvance(room.roomCode, room.settings, false);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `rooms/${room.roomCode}`);
     } finally {
       processingRevealRef.current = false;
     }
-  }, [clearHostTimer, scheduleRevealAdvance]);
+  }, [clearHostTimer, ensureHostSecretsLoaded, scheduleRevealAdvance]);
 
   revealQuestionRef.current = revealQuestion;
 
@@ -2139,6 +2276,12 @@ export function useFirestoreGame() {
       return;
     }
 
+    await ensureHostSecretsLoaded(room.roomCode);
+    const totalCount =
+      gameQuestionsRef.current.length > 0
+        ? gameQuestionsRef.current.length
+        : Math.max(0, room.totalQuestions || 0);
+
     if (room.phase === 'QUESTION_REVEAL') {
       const remainingSurvivors = hostPlayersRef.current.filter((p) => !p.eliminated).length;
       const suddenDeathFinished =
@@ -2146,7 +2289,7 @@ export function useFirestoreGame() {
         hostPlayersRef.current.length >= 2 &&
         remainingSurvivors <= 1;
       const isLastQuestion =
-        room.currentQuestionIndex >= gameQuestionsRef.current.length - 1;
+        totalCount <= 0 || room.currentQuestionIndex >= totalCount - 1;
 
       if (isLastQuestion || suddenDeathFinished) {
         const standings = buildPublicStandings(hostPlayersRef.current, room.settings, 'PODIUM');
@@ -2159,7 +2302,7 @@ export function useFirestoreGame() {
         await updateRoomFields(room.roomCode, {
           phase: 'PODIUM',
           currentQuestionIndex: room.currentQuestionIndex,
-          totalQuestions: gameQuestionsRef.current.length,
+          totalQuestions: totalCount,
           specialRound: room.specialRound ?? 'normal',
           isDoublePoints: room.isDoublePoints,
           isSubsidiary: room.isSubsidiary,
@@ -2182,7 +2325,7 @@ export function useFirestoreGame() {
         await updateRoomFields(room.roomCode, {
           phase: 'LEADERBOARD',
           currentQuestionIndex: room.currentQuestionIndex,
-          totalQuestions: gameQuestionsRef.current.length,
+          totalQuestions: totalCount,
           specialRound: room.specialRound ?? 'normal',
           isDoublePoints: room.isDoublePoints,
           isSubsidiary: room.isSubsidiary,
@@ -2229,7 +2372,7 @@ export function useFirestoreGame() {
         await updateRoomFields(room.roomCode, {
           phase: 'PODIUM',
           currentQuestionIndex: room.currentQuestionIndex,
-          totalQuestions: gameQuestionsRef.current.length,
+          totalQuestions: totalCount,
           specialRound: room.specialRound ?? 'normal',
           isDoublePoints: room.isDoublePoints,
           isSubsidiary: room.isSubsidiary,
@@ -2244,7 +2387,14 @@ export function useFirestoreGame() {
         });
       }
     }
-  }, [clearHostTimer, revealQuestion, startQuestionActive, startQuestionIntro, updateRoomFields]);
+  }, [
+    clearHostTimer,
+    ensureHostSecretsLoaded,
+    revealQuestion,
+    startQuestionActive,
+    startQuestionIntro,
+    updateRoomFields,
+  ]);
 
   advancePhaseRef.current = advancePhase;
 
@@ -2275,20 +2425,27 @@ export function useFirestoreGame() {
               afterHunterStage: secrets.afterHunterStage === 'NIGHT' ? 'NIGHT' : 'DAWN',
             }
           : null;
+        const cleanPayload = stripUndefinedDeep(cleanSecrets);
         const snap = await getDoc(secretRef);
         if (snap.exists()) {
           await updateDoc(secretRef, {
-            lgSecrets: cleanSecrets,
+            gameQuestions: [],
+            subsidiaryIndices: [],
+            specialSchedule: [],
+            lgSecrets: cleanPayload,
+            qsSecrets: null,
+            impSecrets: null,
+            newGameSecrets: null,
             updatedAt: serverTimestamp(),
           });
         } else {
           await setDoc(secretRef, {
             roomCode,
             hostUid,
-            gameQuestions: gameQuestionsRef.current,
-            subsidiaryIndices: Array.from(subsidiaryIndicesRef.current),
-            specialSchedule: specialScheduleRef.current,
-            lgSecrets: cleanSecrets,
+            gameQuestions: [],
+            subsidiaryIndices: [],
+            specialSchedule: [],
+            lgSecrets: cleanPayload,
             updatedAt: serverTimestamp(),
           });
         }
@@ -2306,27 +2463,33 @@ export function useFirestoreGame() {
       const secretPath = `rooms/${roomCode}/hostSecrets/state`;
       try {
         const cleanSecrets: FirestoreQsSecrets | null = secrets
-          ? {
+          ? stripUndefinedDeep({
               assignments: { ...secrets.assignments },
               foundWordsByPlayer: Object.fromEntries(
                 Object.entries(secrets.foundWordsByPlayer).map(([k, v]) => [k, [...v]])
               ),
               deck: secrets.deck.map((c) => ({ name: c.name, category: c.category })),
-            }
+            })
           : null;
         const snap = await getDoc(secretRef);
         if (snap.exists()) {
           await updateDoc(secretRef, {
+            gameQuestions: [],
+            subsidiaryIndices: [],
+            specialSchedule: [],
             qsSecrets: cleanSecrets,
+            lgSecrets: null,
+            impSecrets: null,
+            newGameSecrets: null,
             updatedAt: serverTimestamp(),
           });
         } else {
           await setDoc(secretRef, {
             roomCode,
             hostUid,
-            gameQuestions: gameQuestionsRef.current,
-            subsidiaryIndices: Array.from(subsidiaryIndicesRef.current),
-            specialSchedule: specialScheduleRef.current,
+            gameQuestions: [],
+            subsidiaryIndices: [],
+            specialSchedule: [],
             qsSecrets: cleanSecrets,
             updatedAt: serverTimestamp(),
           });
@@ -2345,7 +2508,7 @@ export function useFirestoreGame() {
       const secretPath = `rooms/${roomCode}/hostSecrets/state`;
       try {
         const cleanSecrets: FirestoreImpSecrets | null = secrets
-          ? {
+          ? stripUndefinedDeep({
               roles: { ...secrets.roles },
               words: { ...secrets.words },
               villageWord: secrets.villageWord,
@@ -2353,21 +2516,27 @@ export function useFirestoreGame() {
               usedVillageWords: [...secrets.usedVillageWords],
               votes: { ...(secrets.votes ?? {}) },
               clueTurnIdx: secrets.clueTurnIdx ?? 0,
-            }
+            })
           : null;
         const snap = await getDoc(secretRef);
         if (snap.exists()) {
           await updateDoc(secretRef, {
+            gameQuestions: [],
+            subsidiaryIndices: [],
+            specialSchedule: [],
             impSecrets: cleanSecrets,
+            lgSecrets: null,
+            qsSecrets: null,
+            newGameSecrets: null,
             updatedAt: serverTimestamp(),
           });
         } else {
           await setDoc(secretRef, {
             roomCode,
             hostUid,
-            gameQuestions: gameQuestionsRef.current,
-            subsidiaryIndices: Array.from(subsidiaryIndicesRef.current),
-            specialSchedule: specialScheduleRef.current,
+            gameQuestions: [],
+            subsidiaryIndices: [],
+            specialSchedule: [],
             impSecrets: cleanSecrets,
             updatedAt: serverTimestamp(),
           });
@@ -2385,20 +2554,27 @@ export function useFirestoreGame() {
       const secretRef = doc(db, 'rooms', roomCode, 'hostSecrets', 'state');
       const secretPath = `rooms/${roomCode}/hostSecrets/state`;
       try {
+        const cleanSecrets = stripUndefinedDeep(secrets);
         const snap = await getDoc(secretRef);
         if (snap.exists()) {
           await updateDoc(secretRef, {
-            newGameSecrets: secrets,
+            gameQuestions: [],
+            subsidiaryIndices: [],
+            specialSchedule: [],
+            newGameSecrets: cleanSecrets,
+            lgSecrets: null,
+            qsSecrets: null,
+            impSecrets: null,
             updatedAt: serverTimestamp(),
           });
         } else {
           await setDoc(secretRef, {
             roomCode,
             hostUid,
-            gameQuestions: gameQuestionsRef.current,
-            subsidiaryIndices: Array.from(subsidiaryIndicesRef.current),
-            specialSchedule: specialScheduleRef.current,
-            newGameSecrets: secrets,
+            gameQuestions: [],
+            subsidiaryIndices: [],
+            specialSchedule: [],
+            newGameSecrets: cleanSecrets,
             updatedAt: serverTimestamp(),
           });
         }
@@ -2457,6 +2633,7 @@ export function useFirestoreGame() {
     async (code: string, hostUid: string) => {
       hostPartyQueueRef.current = hostPartyQueueRef.current
         .then(async () => {
+          await ensureHostSecretsLoaded(code);
           const curRoom = roomDocRef.current;
           const secrets = lgSecretsRef.current;
           if (
@@ -2563,7 +2740,7 @@ export function useFirestoreGame() {
             playerUpdates.forEach((patch, pid) => {
               pBatch.update(doc(db, 'rooms', code, 'players', pid), packPlayerPatch(patch));
             });
-            await pBatch.commit().catch(() => {});
+            await pBatch.commit();
           }
 
           if (secretsDirty) {
@@ -2578,14 +2755,17 @@ export function useFirestoreGame() {
             'PARTY_ACTIVE',
             nextParty
           );
+          await updateRoomFields(code, { partyState: nextParty, standings });
           lastStandingsJsonRef.current = JSON.stringify(standings);
           roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
-          await updateRoomFields(code, { partyState: nextParty, standings });
           scheduleLgRitualTimerRef.current(code, hostUid, lg.ritual);
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.error('advanceLgRitualBeatHostFs error:', err);
+          setErrorMessage(formatFirestoreActionError(err));
+        });
     },
-    [syncLgSecretsDoc, updateRoomFields]
+    [ensureHostSecretsLoaded, syncLgSecretsDoc, updateRoomFields]
   );
 
   const scheduleLgRitualTimerFs = useCallback(
@@ -2618,6 +2798,7 @@ export function useFirestoreGame() {
         lgRitualTimerRef.current = null;
         hostPartyQueueRef.current = hostPartyQueueRef.current
           .then(async () => {
+            await ensureHostSecretsLoaded(code);
             const curRoom = roomDocRef.current;
             const secrets = lgSecretsRef.current;
             if (
@@ -2670,7 +2851,7 @@ export function useFirestoreGame() {
                 pBatchDirty = true;
               }
             }
-            if (pBatchDirty) await pBatch.commit().catch(() => {});
+            if (pBatchDirty) await pBatch.commit();
 
             lgSecretsRef.current = secrets;
             await syncLgSecretsDoc(code, hostUid, secrets);
@@ -2681,14 +2862,17 @@ export function useFirestoreGame() {
               'PARTY_ACTIVE',
               nextParty
             );
+            await updateRoomFields(code, { partyState: nextParty, standings });
             lastStandingsJsonRef.current = JSON.stringify(standings);
             roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
-            await updateRoomFields(code, { partyState: nextParty, standings });
           })
-          .catch(() => {});
+          .catch((err) => {
+            console.error('scheduleLgWolfyTimerFs error:', err);
+            setErrorMessage(formatFirestoreActionError(err));
+          });
       }, delay);
     },
-    [syncLgSecretsDoc, updateRoomFields]
+    [ensureHostSecretsLoaded, syncLgSecretsDoc, updateRoomFields]
   );
 
   const scheduleNewGameStageTimerRef = useRef<(code: string, hostUid: string) => void>(() => {});
@@ -2716,6 +2900,7 @@ export function useFirestoreGame() {
         ngStageTimerRef.current = null;
         hostPartyQueueRef.current = hostPartyQueueRef.current
           .then(async () => {
+            await ensureHostSecretsLoaded(code);
             const curRoom = roomDocRef.current;
             const curNg = newGameSecretsRef.current;
             if (!curRoom || curRoom.phase !== 'PARTY_ACTIVE' || !curNg) return;
@@ -2805,7 +2990,7 @@ export function useFirestoreGame() {
                 })
               );
             }
-            await pBatch.commit().catch(() => {});
+            await pBatch.commit();
             await syncNewGameSecretsDoc(code, hostUid, curNg);
 
             const standings = buildPublicStandings(
@@ -2814,15 +2999,18 @@ export function useFirestoreGame() {
               'PARTY_ACTIVE',
               nextParty
             );
+            await updateRoomFields(code, { partyState: nextParty, standings });
             lastStandingsJsonRef.current = JSON.stringify(standings);
             roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
-            await updateRoomFields(code, { partyState: nextParty, standings });
             scheduleNewGameStageTimerRef.current(code, hostUid);
           })
-          .catch(() => {});
+          .catch((err) => {
+            console.error('scheduleNewGameStageTimerFs error:', err);
+            setErrorMessage(formatFirestoreActionError(err));
+          });
       }, delay);
     },
-    [syncNewGameSecretsDoc, updateRoomFields]
+    [ensureHostSecretsLoaded, syncNewGameSecretsDoc, updateRoomFields]
   );
 
   scheduleNewGameStageTimerRef.current = scheduleNewGameStageTimerFs;
@@ -2885,12 +3073,15 @@ export function useFirestoreGame() {
               'PARTY_ACTIVE',
               nextParty
             );
+            await updateRoomFields(code, { partyState: nextParty, standings });
             lastStandingsJsonRef.current = JSON.stringify(standings);
             roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
-            await updateRoomFields(code, { partyState: nextParty, standings });
             scheduleCodenamesTurnTimerRef.current(code, nextEndsAt);
           })
-          .catch(() => {});
+          .catch((err) => {
+            console.error('scheduleCodenamesTurnTimerFs error:', err);
+            setErrorMessage(formatFirestoreActionError(err));
+          });
       }, delay);
     },
     [updateRoomFields]
@@ -3005,18 +3196,17 @@ export function useFirestoreGame() {
         updatedAt: serverTimestamp(),
       });
 
-      if (roomDocRef.current) {
-        roomDocRef.current = {
-          ...roomDocRef.current,
-          activeGame: 'codenames',
-          phase: 'PARTY_ACTIVE',
-          partyState,
-          standings,
-        };
-      }
-
       try {
         await batch.commit();
+        if (roomDocRef.current) {
+          roomDocRef.current = {
+            ...roomDocRef.current,
+            activeGame: 'codenames',
+            phase: 'PARTY_ACTIVE',
+            partyState,
+            standings,
+          };
+        }
         scheduleCodenamesTurnTimerFs(code, cnState.stageEndsAt);
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
@@ -3163,17 +3353,17 @@ export function useFirestoreGame() {
         hostNow: Date.now(),
         updatedAt: serverTimestamp(),
       });
-      if (roomDocRef.current) {
-        roomDocRef.current = {
-          ...roomDocRef.current,
-          activeGame: 'imposteur',
-          phase: 'PARTY_ACTIVE',
-          partyState,
-          standings,
-        };
-      }
       try {
         await batch.commit();
+        if (roomDocRef.current) {
+          roomDocRef.current = {
+            ...roomDocRef.current,
+            activeGame: 'imposteur',
+            phase: 'PARTY_ACTIVE',
+            partyState,
+            standings,
+          };
+        }
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
       }
@@ -3251,7 +3441,8 @@ export function useFirestoreGame() {
           setServerOffsetMs(0);
         },
         (err) => {
-          handleFirestoreError(err, OperationType.GET, roomPath);
+          console.error(`Host room listener error (${roomPath}):`, err);
+          setErrorMessage(formatFirestoreActionError(err));
         }
       )
     );
@@ -3285,13 +3476,10 @@ export function useFirestoreGame() {
                 void updateDoc(doc(db, 'rooms', activeRoomCode, 'players', p.id), {
                   teamId: chosen,
                   updatedAt: serverTimestamp(),
-                }).catch((e) =>
-                  handleFirestoreError(
-                    e,
-                    OperationType.UPDATE,
-                    `rooms/${activeRoomCode}/players/${p.id}`
-                  )
-                );
+                }).catch((e) => {
+                  console.error('auto-assign quiz team error:', e);
+                  setErrorMessage(formatFirestoreActionError(e));
+                });
               }
             }
           }
@@ -3328,13 +3516,10 @@ export function useFirestoreGame() {
                   partyTeam: p.partyTeam ?? 'red',
                   partyRole: p.partyRole ?? 'agent',
                   updatedAt: serverTimestamp(),
-                }).catch((e) =>
-                  handleFirestoreError(
-                    e,
-                    OperationType.UPDATE,
-                    `rooms/${activeRoomCode}/players/${p.id}`
-                  )
-                );
+                }).catch((e) => {
+                  console.error('auto-balance codenames error:', e);
+                  setErrorMessage(formatFirestoreActionError(e));
+                });
               }
             }
             hostPlayersRef.current = list;
@@ -3367,7 +3552,9 @@ export function useFirestoreGame() {
                     }
                     return undefined;
                   })
-                  .catch(() => {});
+                  .catch((e) => {
+                    console.error('codenamesKey spymasterUids update error:', e);
+                  });
               }
             }
           }
@@ -3397,13 +3584,10 @@ export function useFirestoreGame() {
                     joker5050Remaining: 0,
                     joker5050RequestedQuestion: null,
                     updatedAt: serverTimestamp(),
-                  }).catch((e) =>
-                    handleFirestoreError(
-                      e,
-                      OperationType.UPDATE,
-                      `rooms/${activeRoomCode}/players/${p.id}`
-                    )
-                  );
+                  }).catch((e) => {
+                    console.error('joker5050 update error:', e);
+                    setErrorMessage(formatFirestoreActionError(e));
+                  });
                 }
                 if (
                   p.jokerShieldRequestedQuestion === room.currentQuestionIndex &&
@@ -3415,13 +3599,10 @@ export function useFirestoreGame() {
                     jokerShieldRemaining: 0,
                     jokerShieldRequestedQuestion: null,
                     updatedAt: serverTimestamp(),
-                  }).catch((e) =>
-                    handleFirestoreError(
-                      e,
-                      OperationType.UPDATE,
-                      `rooms/${activeRoomCode}/players/${p.id}`
-                    )
-                  );
+                  }).catch((e) => {
+                    console.error('jokerShield update error:', e);
+                    setErrorMessage(formatFirestoreActionError(e));
+                  });
                 }
               }
             }
@@ -3538,6 +3719,7 @@ export function useFirestoreGame() {
 
             const snapshotList = list.map((p) => ({ ...p }));
             hostPartyQueueRef.current = hostPartyQueueRef.current.then(async () => {
+              await ensureHostSecretsLoaded(activeRoomCode);
               const curRoom = roomDocRef.current;
               if (!curRoom || curRoom.phase !== 'PARTY_ACTIVE' || !curRoom.partyState) {
                 return;
@@ -4952,7 +5134,7 @@ export function useFirestoreGame() {
                         })
                       );
                     }
-                    await pBatch.commit().catch(() => {});
+                    await pBatch.commit();
                     await syncNewGameSecretsDoc(activeRoomCode, firebaseUser.uid, ng);
 
                     const nextParty: PartyPublicState =
@@ -4972,17 +5154,20 @@ export function useFirestoreGame() {
                       'PARTY_ACTIVE',
                       nextParty
                     );
-                    lastStandingsJsonRef.current = JSON.stringify(standings);
-                    roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
                     await updateRoomFields(activeRoomCode, {
                       partyState: nextParty,
                       standings,
                     });
+                    lastStandingsJsonRef.current = JSON.stringify(standings);
+                    roomDocRef.current = { ...curRoom, partyState: nextParty, standings };
                     scheduleNewGameStageTimerFs(activeRoomCode, firebaseUser.uid);
                   }
                 }
               }
-            }).catch(() => {});
+            }).catch((err) => {
+              console.error('hostPartyQueueRef error:', err);
+              setErrorMessage(formatFirestoreActionError(err));
+            });
           }
 
           // 5. Update local HostView immediately + sync public standings if changed
@@ -5003,11 +5188,15 @@ export function useFirestoreGame() {
           const nextJson = JSON.stringify(publicStandings);
           if (nextJson !== lastStandingsJsonRef.current) {
             lastStandingsJsonRef.current = nextJson;
-            void updateRoomFields(activeRoomCode, { standings: publicStandings });
+            void updateRoomFields(activeRoomCode, { standings: publicStandings }).catch((err) => {
+              console.error('auto standings sync error:', err);
+              setErrorMessage(formatFirestoreActionError(err));
+            });
           }
         },
         (err) => {
-          handleFirestoreError(err, OperationType.LIST, playersPath);
+          console.error(`Host players listener error (${playersPath}):`, err);
+          setErrorMessage(formatFirestoreActionError(err));
         }
       )
     );
@@ -5046,7 +5235,7 @@ export function useFirestoreGame() {
           }
         },
         (err) => {
-          handleFirestoreError(err, OperationType.LIST, reactionsPath);
+          console.error(`Host reactions listener error (${reactionsPath}):`, err);
         }
       )
     );
@@ -5061,6 +5250,7 @@ export function useFirestoreGame() {
     role,
     activeRoomCode,
     clearHostTimer,
+    ensureHostSecretsLoaded,
     scheduleNewGameStageTimerFs,
     syncImpSecretsDoc,
     syncLgSecretsDoc,
@@ -5207,7 +5397,8 @@ export function useFirestoreGame() {
           rebuildPlayerViewState(data, myPlayerDocRef.current);
         },
         (err) => {
-          handleFirestoreError(err, OperationType.GET, roomPath);
+          console.error(`Player room listener error (${roomPath}):`, err);
+          setErrorMessage(formatFirestoreActionError(err));
         }
       )
     );
@@ -5234,7 +5425,8 @@ export function useFirestoreGame() {
           rebuildPlayerViewState(roomDocRef.current, me);
         },
         (err) => {
-          handleFirestoreError(err, OperationType.GET, playerPath);
+          console.error(`Player doc listener error (${playerPath}):`, err);
+          setErrorMessage(formatFirestoreActionError(err));
         }
       )
     );
@@ -5267,7 +5459,8 @@ export function useFirestoreGame() {
         setServerOffsetMs((data.hostNow || Date.now()) - Date.now());
       },
       (err) => {
-        handleFirestoreError(err, OperationType.GET, roomPath);
+        console.error(`TV room listener error (${roomPath}):`, err);
+        setErrorMessage(formatFirestoreActionError(err));
       }
     );
     return () => {
@@ -5669,6 +5862,7 @@ export function useFirestoreGame() {
       const user = auth.currentUser;
       if (!code || !room || !user) return;
 
+      try {
       if (role === 'host') {
         switch (msg.type) {
           case 'switch_game': {
@@ -5786,12 +5980,23 @@ export function useFirestoreGame() {
               updatedAt: serverTimestamp(),
             });
 
-            hostPlayersRef.current = balancedPlayers;
-            try {
-              await batch.commit();
-            } catch (err) {
-              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+            const sRef = doc(db, 'rooms', code, 'hostSecrets', 'state');
+            const sSnap = await getDoc(sRef);
+            if (sSnap.exists()) {
+              batch.update(sRef, {
+                gameQuestions: [],
+                subsidiaryIndices: [],
+                specialSchedule: [],
+                lgSecrets: null,
+                qsSecrets: null,
+                impSecrets: null,
+                newGameSecrets: null,
+                updatedAt: serverTimestamp(),
+              });
             }
+
+            await batch.commit();
+            hostPlayersRef.current = balancedPlayers;
             return;
           }
 
@@ -5992,7 +6197,6 @@ export function useFirestoreGame() {
                 ready: false,
                 moutonAnswer: null,
               }));
-              hostPlayersRef.current = resetPlayers;
 
               const standings = buildPublicStandings(
                 resetPlayers,
@@ -6015,11 +6219,13 @@ export function useFirestoreGame() {
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'mouton',
                 phase: 'PARTY_ACTIVE',
-                partyState,
+                partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
+              await batch.commit();
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
                 activeGame: 'mouton',
@@ -6027,11 +6233,6 @@ export function useFirestoreGame() {
                 partyState,
                 standings,
               };
-              try {
-                await batch.commit();
-              } catch (err) {
-                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
-              }
               return;
             }
 
@@ -6154,7 +6355,6 @@ export function useFirestoreGame() {
                   lgMyDayVoteTargetId: null,
                 };
               });
-              hostPlayersRef.current = resetPlayers;
 
               for (const p of resetPlayers) {
                 batch.update(doc(db, 'rooms', code, 'players', p.id), {
@@ -6185,11 +6385,13 @@ export function useFirestoreGame() {
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'loup_garou',
                 phase: 'PARTY_ACTIVE',
-                partyState,
+                partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
+              await batch.commit();
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
                 activeGame: 'loup_garou',
@@ -6197,11 +6399,6 @@ export function useFirestoreGame() {
                 partyState,
                 standings,
               };
-              try {
-                await batch.commit();
-              } catch (err) {
-                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
-              }
               return;
             }
 
@@ -6294,7 +6491,6 @@ export function useFirestoreGame() {
                   qsActionNonce: 0,
                 };
               });
-              hostPlayersRef.current = resetPlayers;
 
               for (const p of resetPlayers) {
                 batch.update(doc(db, 'rooms', code, 'players', p.id), {
@@ -6319,11 +6515,13 @@ export function useFirestoreGame() {
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'qui_suis_je',
                 phase: 'PARTY_ACTIVE',
-                partyState,
+                partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
+              await batch.commit();
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
                 activeGame: 'qui_suis_je',
@@ -6331,11 +6529,6 @@ export function useFirestoreGame() {
                 partyState,
                 standings,
               };
-              try {
-                await batch.commit();
-              } catch (err) {
-                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
-              }
               return;
             }
 
@@ -6376,7 +6569,6 @@ export function useFirestoreGame() {
                 ready: false,
                 ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
               }));
-              hostPlayersRef.current = resetPlayers;
               const standings = buildPublicStandings(
                 resetPlayers,
                 room.settings,
@@ -6390,18 +6582,20 @@ export function useFirestoreGame() {
                   score: 0,
                   ready: false,
                   partyAction: null,
-                  partySecret: { ngPrivate: p.ngPrivate },
+                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
                   updatedAt: serverTimestamp(),
                 });
               }
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'time_bomb',
                 phase: 'PARTY_ACTIVE',
-                partyState,
+                partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
+              await batch.commit();
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
                 activeGame: 'time_bomb',
@@ -6409,9 +6603,6 @@ export function useFirestoreGame() {
                 partyState,
                 standings,
               };
-              await batch.commit().catch((err) =>
-                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
-              );
               scheduleNewGameStageTimerFs(code, user.uid);
               return;
             }
@@ -6442,7 +6633,6 @@ export function useFirestoreGame() {
                 ready: false,
                 ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
               }));
-              hostPlayersRef.current = resetPlayers;
               const standings = buildPublicStandings(
                 resetPlayers,
                 room.settings,
@@ -6456,18 +6646,20 @@ export function useFirestoreGame() {
                   score: 0,
                   ready: false,
                   partyAction: null,
-                  partySecret: { ngPrivate: p.ngPrivate },
+                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
                   updatedAt: serverTimestamp(),
                 });
               }
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'gartic_phone',
                 phase: 'PARTY_ACTIVE',
-                partyState,
+                partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
+              await batch.commit();
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
                 activeGame: 'gartic_phone',
@@ -6475,9 +6667,6 @@ export function useFirestoreGame() {
                 partyState,
                 standings,
               };
-              await batch.commit().catch((err) =>
-                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
-              );
               scheduleNewGameStageTimerFs(code, user.uid);
               return;
             }
@@ -6508,7 +6697,6 @@ export function useFirestoreGame() {
                 ready: false,
                 ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
               }));
-              hostPlayersRef.current = resetPlayers;
               const standings = buildPublicStandings(
                 resetPlayers,
                 room.settings,
@@ -6522,18 +6710,20 @@ export function useFirestoreGame() {
                   score: 0,
                   ready: false,
                   partyAction: null,
-                  partySecret: { ngPrivate: p.ngPrivate },
+                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
                   updatedAt: serverTimestamp(),
                 });
               }
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'fake_artist',
                 phase: 'PARTY_ACTIVE',
-                partyState,
+                partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
+              await batch.commit();
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
                 activeGame: 'fake_artist',
@@ -6541,16 +6731,13 @@ export function useFirestoreGame() {
                 partyState,
                 standings,
               };
-              await batch.commit().catch((err) =>
-                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
-              );
               return;
             }
 
             // --- START JACKBOX ---
             if (activeGame === 'jackbox') {
-              if (players.length < 3) {
-                setErrorMessage('Il faut au moins 3 joueurs pour les duels BarakBox !');
+              if (players.length < 2) {
+                setErrorMessage('Il faut au moins 2 joueurs pour les duels BarakBox !');
                 return;
               }
               clearHostTimer();
@@ -6573,7 +6760,6 @@ export function useFirestoreGame() {
                 ready: false,
                 ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
               }));
-              hostPlayersRef.current = resetPlayers;
               const standings = buildPublicStandings(
                 resetPlayers,
                 room.settings,
@@ -6587,18 +6773,20 @@ export function useFirestoreGame() {
                   score: 0,
                   ready: false,
                   partyAction: null,
-                  partySecret: { ngPrivate: p.ngPrivate },
+                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
                   updatedAt: serverTimestamp(),
                 });
               }
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'jackbox',
                 phase: 'PARTY_ACTIVE',
-                partyState,
+                partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
+              await batch.commit();
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
                 activeGame: 'jackbox',
@@ -6606,9 +6794,6 @@ export function useFirestoreGame() {
                 partyState,
                 standings,
               };
-              await batch.commit().catch((err) =>
-                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
-              );
               scheduleNewGameStageTimerFs(code, user.uid);
               return;
             }
@@ -6625,7 +6810,7 @@ export function useFirestoreGame() {
                 room.settings.categories.length > 0
                   ? room.settings.categories
                   : CATEGORIES_META.map((c) => c.id),
-                100,
+                50,
                 room.customQuestions,
                 recentHistoryRef.current,
                 room.settings.difficulty
@@ -6635,7 +6820,7 @@ export function useFirestoreGame() {
                   ? pool
                   : selectQuestionsForGame(
                       CATEGORIES_META.map((c) => c.id),
-                      60,
+                      40,
                       room.customQuestions,
                       [],
                       'mix'
@@ -6659,7 +6844,6 @@ export function useFirestoreGame() {
                 ready: false,
                 ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
               }));
-              hostPlayersRef.current = resetPlayers;
               const standings = buildPublicStandings(
                 resetPlayers,
                 room.settings,
@@ -6673,18 +6857,20 @@ export function useFirestoreGame() {
                   score: 100,
                   ready: false,
                   partyAction: null,
-                  partySecret: { ngPrivate: p.ngPrivate },
+                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
                   updatedAt: serverTimestamp(),
                 });
               }
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'blooket',
                 phase: 'PARTY_ACTIVE',
-                partyState,
+                partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
+              await batch.commit();
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
                 activeGame: 'blooket',
@@ -6692,9 +6878,6 @@ export function useFirestoreGame() {
                 partyState,
                 standings,
               };
-              await batch.commit().catch((err) =>
-                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
-              );
               scheduleNewGameStageTimerFs(code, user.uid);
               return;
             }
@@ -6755,6 +6938,10 @@ export function useFirestoreGame() {
                   gameQuestions: sanitizedQuestions,
                   subsidiaryIndices: Array.from(subSet),
                   specialSchedule: schedule,
+                  lgSecrets: null,
+                  qsSecrets: null,
+                  impSecrets: null,
+                  newGameSecrets: null,
                   updatedAt: serverTimestamp(),
                 });
               } else {
@@ -6764,6 +6951,10 @@ export function useFirestoreGame() {
                   gameQuestions: sanitizedQuestions,
                   subsidiaryIndices: Array.from(subSet),
                   specialSchedule: schedule,
+                  lgSecrets: null,
+                  qsSecrets: null,
+                  impSecrets: null,
+                  newGameSecrets: null,
                   updatedAt: serverTimestamp(),
                 });
               }
@@ -6857,7 +7048,10 @@ export function useFirestoreGame() {
 
             clearHostTimer();
             phaseTimerRef.current = window.setTimeout(() => {
-              void revealQuestionRef.current();
+              void revealQuestionRef.current().catch((err) => {
+                console.error('revealQuestion timer error:', err);
+                setErrorMessage(formatFirestoreActionError(err));
+              });
             }, Math.max(200, nextEnd - now));
 
             await updateRoomFields(code, {
@@ -6995,11 +7189,23 @@ export function useFirestoreGame() {
               updatedAt: serverTimestamp(),
             });
 
-            try {
-              await batch.commit();
-            } catch (err) {
-              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+            const sRef = doc(db, 'rooms', code, 'hostSecrets', 'state');
+            const sSnap = await getDoc(sRef);
+            if (sSnap.exists()) {
+              batch.update(sRef, {
+                gameQuestions: [],
+                subsidiaryIndices: [],
+                specialSchedule: [],
+                lgSecrets: null,
+                qsSecrets: null,
+                impSecrets: null,
+                newGameSecrets: null,
+                updatedAt: serverTimestamp(),
+              });
             }
+
+            await batch.commit();
+            hostPlayersRef.current = resetPlayers;
             return;
           }
 
@@ -7022,8 +7228,8 @@ export function useFirestoreGame() {
               stage: 'GROUPING',
             };
             const nextParty: PartyPublicState = { game: 'mouton', mouton: nextM };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
@@ -7046,8 +7252,8 @@ export function useFirestoreGame() {
               game: 'mouton',
               mouton: { ...m, groups: nextGroups },
             };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
@@ -7079,8 +7285,8 @@ export function useFirestoreGame() {
               game: 'mouton',
               mouton: { ...m, groups: nextGroups },
             };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
@@ -7148,12 +7354,8 @@ export function useFirestoreGame() {
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
             });
+            await batch.commit();
             roomDocRef.current = { ...room, partyState: nextParty, standings };
-            try {
-              await batch.commit();
-            } catch (err) {
-              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
-            }
             return;
           }
 
@@ -7184,8 +7386,8 @@ export function useFirestoreGame() {
                   stage: 'PODIUM',
                 },
               };
-              roomDocRef.current = { ...room, partyState: nextParty };
               await updateRoomFields(code, { partyState: nextParty });
+              roomDocRef.current = { ...room, partyState: nextParty };
               return;
             }
 
@@ -7225,12 +7427,8 @@ export function useFirestoreGame() {
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
             });
+            await batch.commit();
             roomDocRef.current = { ...room, partyState: nextParty };
-            try {
-              await batch.commit();
-            } catch (err) {
-              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
-            }
             return;
           }
 
@@ -7293,12 +7491,8 @@ export function useFirestoreGame() {
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
             });
+            await batch.commit();
             roomDocRef.current = { ...room, standings };
-            try {
-              await batch.commit();
-            } catch (err) {
-              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
-            }
             return;
           }
 
@@ -7343,12 +7537,8 @@ export function useFirestoreGame() {
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
             });
+            await batch.commit();
             roomDocRef.current = { ...room, standings };
-            try {
-              await batch.commit();
-            } catch (err) {
-              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
-            }
             return;
           }
 
@@ -7394,8 +7584,8 @@ export function useFirestoreGame() {
               ].slice(0, 20),
             };
             const nextParty: PartyPublicState = { game: 'codenames', codenames: nextCn };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             scheduleCodenamesTurnTimerFs(code, nextCn.stageEndsAt);
             return;
           }
@@ -7534,8 +7724,8 @@ export function useFirestoreGame() {
             }
 
             const nextParty: PartyPublicState = { game: 'codenames', codenames: cn };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             scheduleCodenamesTurnTimerFs(code, cn.stageEndsAt);
             return;
           }
@@ -7567,15 +7757,17 @@ export function useFirestoreGame() {
                   : null,
             };
             const nextParty: PartyPublicState = { game: 'codenames', codenames: nextCn };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             scheduleCodenamesTurnTimerFs(code, nextCn.stageEndsAt);
             return;
           }
 
           // --- LOUP-GAROU HOST CONTROLS ---
           case 'lg_start_night': {
-            if (room.partyState?.game !== 'loup_garou' || !lgSecretsRef.current) return;
+            if (room.partyState?.game !== 'loup_garou') return;
+            await ensureHostSecretsLoaded(code);
+            if (!lgSecretsRef.current) return;
             const lg: LoupGarouPublicState = {
               ...room.partyState.loupGarou,
               players: room.partyState.loupGarou.players.map((p) => ({ ...p })),
@@ -7629,7 +7821,7 @@ export function useFirestoreGame() {
                 })
               );
             }
-            await pBatch.commit().catch(() => {});
+            await pBatch.commit();
 
             const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
             const standings = buildPublicStandings(
@@ -7639,8 +7831,8 @@ export function useFirestoreGame() {
               nextParty
             );
             lastStandingsJsonRef.current = JSON.stringify(standings);
-            roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
             if ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY') {
               scheduleLgWolfyTimerFs(code, user.uid, lg.stageEndsAt);
             } else {
@@ -7651,12 +7843,14 @@ export function useFirestoreGame() {
 
           case 'lg_ritual_advance': {
             if (room.partyState?.game !== 'loup_garou') return;
-            advanceLgRitualBeatHostFs(code, user.uid);
+            await advanceLgRitualBeatHostFs(code, user.uid);
             return;
           }
 
           case 'lg_force_next_night': {
-            if (room.partyState?.game !== 'loup_garou' || !lgSecretsRef.current) return;
+            if (room.partyState?.game !== 'loup_garou') return;
+            await ensureHostSecretsLoaded(code);
+            if (!lgSecretsRef.current) return;
             const lg: LoupGarouPublicState = {
               ...room.partyState.loupGarou,
               players: room.partyState.loupGarou.players.map((p) => ({ ...p })),
@@ -7700,7 +7894,7 @@ export function useFirestoreGame() {
                   pBatchDirty = true;
                 }
               }
-              if (pBatchDirty) await pBatch.commit().catch(() => {});
+              if (pBatchDirty) await pBatch.commit();
 
               lgSecretsRef.current = secrets;
               await syncLgSecretsDoc(code, user.uid, secrets);
@@ -7716,8 +7910,8 @@ export function useFirestoreGame() {
                 nextParty
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
-              roomDocRef.current = { ...room, partyState: nextParty, standings };
               await updateRoomFields(code, { partyState: nextParty, standings });
+              roomDocRef.current = { ...room, partyState: nextParty, standings };
               return;
             }
             if (
@@ -7735,7 +7929,7 @@ export function useFirestoreGame() {
             const secrets = lgSecretsRef.current;
 
             if (lg.ritual && lg.ritual.beat !== 'ROLE_ACTIVE') {
-              advanceLgRitualBeatHostFs(code, user.uid);
+              await advanceLgRitualBeatHostFs(code, user.uid);
               return;
             }
 
@@ -7874,7 +8068,7 @@ export function useFirestoreGame() {
             }
 
             if (pBatchDirty) {
-              await pBatch.commit().catch(() => {});
+              await pBatch.commit();
             }
 
             lgSecretsRef.current = secrets;
@@ -7888,14 +8082,16 @@ export function useFirestoreGame() {
               nextParty
             );
             lastStandingsJsonRef.current = JSON.stringify(standings);
-            roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
             scheduleLgRitualTimerFs(code, user.uid, lg.ritual);
             return;
           }
 
           case 'lg_advance_dawn': {
-            if (room.partyState?.game !== 'loup_garou' || !lgSecretsRef.current) return;
+            if (room.partyState?.game !== 'loup_garou') return;
+            await ensureHostSecretsLoaded(code);
+            if (!lgSecretsRef.current) return;
             const lg = room.partyState.loupGarou;
             if (lg.stage !== 'DAWN') return;
             const cfg = normalizePartyConfig(room.settings.partyConfig);
@@ -7914,7 +8110,7 @@ export function useFirestoreGame() {
                 })
               );
             }
-            await pBatch.commit().catch(() => {});
+            await pBatch.commit();
 
             const nextLg: LoupGarouPublicState = {
               ...lg,
@@ -7934,13 +8130,15 @@ export function useFirestoreGame() {
                 cfg.lgPhaseTimerSec > 0 ? Date.now() + cfg.lgPhaseTimerSec * 1000 : null,
             };
             const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: nextLg };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
           case 'lg_resolve_day_vote': {
-            if (room.partyState?.game !== 'loup_garou' || !lgSecretsRef.current) return;
+            if (room.partyState?.game !== 'loup_garou') return;
+            await ensureHostSecretsLoaded(code);
+            if (!lgSecretsRef.current) return;
             const lg: LoupGarouPublicState = {
               ...room.partyState.loupGarou,
               players: room.partyState.loupGarou.players.map((p) => ({ ...p })),
@@ -8051,13 +8249,15 @@ export function useFirestoreGame() {
               nextParty
             );
             lastStandingsJsonRef.current = JSON.stringify(standings);
-            roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
             return;
           }
 
           case 'lg_continue_after_vote': {
-            if (room.partyState?.game !== 'loup_garou' || !lgSecretsRef.current) return;
+            if (room.partyState?.game !== 'loup_garou') return;
+            await ensureHostSecretsLoaded(code);
+            if (!lgSecretsRef.current) return;
             const lg: LoupGarouPublicState = {
               ...room.partyState.loupGarou,
               players: room.partyState.loupGarou.players.map((p) => ({ ...p })),
@@ -8111,7 +8311,7 @@ export function useFirestoreGame() {
                   packPlayerPatch(patch)
                 );
               }
-              await pBatch.commit().catch(() => {});
+              await pBatch.commit();
             };
 
             const outcome = lg.dayVoteSummary?.outcome ?? 'spared';
@@ -8163,8 +8363,8 @@ export function useFirestoreGame() {
                   nextParty
                 );
                 lastStandingsJsonRef.current = JSON.stringify(standings);
-                roomDocRef.current = { ...room, partyState: nextParty, standings };
                 await updateRoomFields(code, { partyState: nextParty, standings });
+                roomDocRef.current = { ...room, partyState: nextParty, standings };
                 if ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY') {
                   scheduleLgWolfyTimerFs(code, user.uid, lg.stageEndsAt);
                 } else {
@@ -8198,8 +8398,8 @@ export function useFirestoreGame() {
               lgSecretsRef.current = secrets;
               await syncLgSecretsDoc(code, user.uid, secrets);
               const nextParty: PartyPublicState = { game: 'loup_garou', loupGarou: lg };
-              roomDocRef.current = { ...room, partyState: nextParty };
               await updateRoomFields(code, { partyState: nextParty });
+              roomDocRef.current = { ...room, partyState: nextParty };
               return;
             }
 
@@ -8215,8 +8415,8 @@ export function useFirestoreGame() {
               nextParty
             );
             lastStandingsJsonRef.current = JSON.stringify(standings);
-            roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
             if ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY') {
               scheduleLgWolfyTimerFs(code, user.uid, lg.stageEndsAt);
             } else {
@@ -8226,7 +8426,9 @@ export function useFirestoreGame() {
           }
 
           case 'lg_hunter_shoot': {
-            if (room.partyState?.game !== 'loup_garou' || !lgSecretsRef.current) return;
+            if (room.partyState?.game !== 'loup_garou') return;
+            await ensureHostSecretsLoaded(code);
+            if (!lgSecretsRef.current) return;
             const lg: LoupGarouPublicState = {
               ...room.partyState.loupGarou,
               players: room.partyState.loupGarou.players.map((p) => ({ ...p })),
@@ -8303,7 +8505,7 @@ export function useFirestoreGame() {
                   })
                 );
               }
-              await pBatch.commit().catch(() => {});
+              await pBatch.commit();
             } else if (petiteFillePatch) {
               await updateDoc(
                 doc(db, 'rooms', code, 'players', petiteFillePatch.playerId),
@@ -8311,7 +8513,7 @@ export function useFirestoreGame() {
                   lgPeekInfo: petiteFillePatch.clue,
                   updatedAt: serverTimestamp(),
                 })
-              ).catch(() => {});
+              );
             }
 
             lgSecretsRef.current = secrets;
@@ -8324,8 +8526,8 @@ export function useFirestoreGame() {
               nextParty
             );
             lastStandingsJsonRef.current = JSON.stringify(standings);
-            roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
             if ((lg.stage as LoupGarouStage) === 'NIGHT_WOLFY') {
               scheduleLgWolfyTimerFs(code, user.uid, lg.stageEndsAt);
             } else {
@@ -8336,7 +8538,9 @@ export function useFirestoreGame() {
 
           // --- QUI SUIS-JE ? HOST CONTROLS ---
           case 'qs_next_turn': {
-            if (room.partyState?.game !== 'qui_suis_je' || !qsSecretsRef.current) return;
+            if (room.partyState?.game !== 'qui_suis_je') return;
+            await ensureHostSecretsLoaded(code);
+            if (!qsSecretsRef.current) return;
             const qsSecrets = qsSecretsRef.current;
             const qs: QuiSuisJePublicState = {
               ...room.partyState.quiSuisJe,
@@ -8375,8 +8579,8 @@ export function useFirestoreGame() {
                 qs.stageEndsAt = null;
                 qs.lastEvent = `🏁 Limite de ${maxR} tours atteinte : place au podium final !`;
                 const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
-                roomDocRef.current = { ...room, partyState: nextParty };
                 await updateRoomFields(code, { partyState: nextParty });
+                roomDocRef.current = { ...room, partyState: nextParty };
                 return;
               }
             }
@@ -8388,8 +8592,8 @@ export function useFirestoreGame() {
               ? `🎙️ C’est au tour de ${nextPlayer.name} de poser une question !`
               : qs.lastEvent;
             const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
@@ -8412,13 +8616,15 @@ export function useFirestoreGame() {
               qs.lastEvent = `🎙️ La parole passe à ${nextPlayer.name} !`;
             }
             const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
           case 'qs_mark_found': {
-            if (room.partyState?.game !== 'qui_suis_je' || !qsSecretsRef.current) return;
+            if (room.partyState?.game !== 'qui_suis_je') return;
+            await ensureHostSecretsLoaded(code);
+            if (!qsSecretsRef.current) return;
             const qsSecrets = qsSecretsRef.current;
             const qs: QuiSuisJePublicState = {
               ...room.partyState.quiSuisJe,
@@ -8542,15 +8748,15 @@ export function useFirestoreGame() {
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
             });
+            await batch.commit();
             roomDocRef.current = { ...room, partyState: nextParty, standings };
-            await batch.commit().catch((err) =>
-              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
-            );
             return;
           }
 
           case 'qs_reroll_character': {
-            if (room.partyState?.game !== 'qui_suis_je' || !qsSecretsRef.current) return;
+            if (room.partyState?.game !== 'qui_suis_je') return;
+            await ensureHostSecretsLoaded(code);
+            if (!qsSecretsRef.current) return;
             const qsSecrets = qsSecretsRef.current;
             const qs: QuiSuisJePublicState = {
               ...room.partyState.quiSuisJe,
@@ -8599,15 +8805,15 @@ export function useFirestoreGame() {
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
             });
+            await batch.commit();
             roomDocRef.current = { ...room, partyState: nextParty };
-            await batch.commit().catch((err) =>
-              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`)
-            );
             return;
           }
 
           case 'qs_finish_game': {
-            if (room.partyState?.game !== 'qui_suis_je' || !qsSecretsRef.current) return;
+            if (room.partyState?.game !== 'qui_suis_je') return;
+            await ensureHostSecretsLoaded(code);
+            if (!qsSecretsRef.current) return;
             const qsSecrets = qsSecretsRef.current;
             const qs: QuiSuisJePublicState = {
               ...room.partyState.quiSuisJe,
@@ -8637,14 +8843,16 @@ export function useFirestoreGame() {
             qs.stage = 'PODIUM';
             qs.lastEvent = `🎭 Révélation générale des personnages sur le front !`;
             const nextParty: PartyPublicState = { game: 'qui_suis_je', quiSuisJe: qs };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
           // --- L'IMPOSTEUR HOST CONTROLS ---
           case 'imp_start_clues': {
-            if (room.partyState?.game !== 'imposteur' || !impSecretsRef.current) return;
+            if (room.partyState?.game !== 'imposteur') return;
+            await ensureHostSecretsLoaded(code);
+            if (!impSecretsRef.current) return;
             const imp: ImposteurPublicState = {
               ...room.partyState.imposteur,
               turnOrder: [...room.partyState.imposteur.turnOrder],
@@ -8663,13 +8871,15 @@ export function useFirestoreGame() {
             impSecretsRef.current = secrets;
             await syncImpSecretsDoc(code, user.uid, secrets);
             const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
           case 'imp_submit_clue': {
-            if (room.partyState?.game !== 'imposteur' || !impSecretsRef.current) return;
+            if (room.partyState?.game !== 'imposteur') return;
+            await ensureHostSecretsLoaded(code);
+            if (!impSecretsRef.current) return;
             const imp: ImposteurPublicState = {
               ...room.partyState.imposteur,
               turnOrder: [...room.partyState.imposteur.turnOrder],
@@ -8711,7 +8921,7 @@ export function useFirestoreGame() {
                   })
                 );
               });
-              await pBatch.commit().catch(() => {});
+              await pBatch.commit();
               imp.voteRound = 1;
               imp.voteRunoffIds = null;
               imp.voteBreakdown = null;
@@ -8730,13 +8940,15 @@ export function useFirestoreGame() {
             impSecretsRef.current = secrets;
             await syncImpSecretsDoc(code, user.uid, secrets);
             const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
           case 'imp_open_vote': {
-            if (room.partyState?.game !== 'imposteur' || !impSecretsRef.current) return;
+            if (room.partyState?.game !== 'imposteur') return;
+            await ensureHostSecretsLoaded(code);
+            if (!impSecretsRef.current) return;
             const imp: ImposteurPublicState = {
               ...room.partyState.imposteur,
               turnOrder: [...room.partyState.imposteur.turnOrder],
@@ -8758,7 +8970,7 @@ export function useFirestoreGame() {
                 })
               );
             });
-            await pBatch.commit().catch(() => {});
+            await pBatch.commit();
             imp.voteRound = 1;
             imp.voteRunoffIds = null;
             imp.voteBreakdown = null;
@@ -8773,13 +8985,15 @@ export function useFirestoreGame() {
             impSecretsRef.current = secrets;
             await syncImpSecretsDoc(code, user.uid, secrets);
             const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
           case 'imp_resolve_vote': {
-            if (room.partyState?.game !== 'imposteur' || !impSecretsRef.current) return;
+            if (room.partyState?.game !== 'imposteur') return;
+            await ensureHostSecretsLoaded(code);
+            if (!impSecretsRef.current) return;
             const imp: ImposteurPublicState = {
               ...room.partyState.imposteur,
               turnOrder: [...room.partyState.imposteur.turnOrder],
@@ -8846,13 +9060,15 @@ export function useFirestoreGame() {
             imp.stageEndsAt = null;
             imp.stage = 'VOTE_REVEAL';
             const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
           case 'imp_continue_after_vote': {
-            if (room.partyState?.game !== 'imposteur' || !impSecretsRef.current) return;
+            if (room.partyState?.game !== 'imposteur') return;
+            await ensureHostSecretsLoaded(code);
+            if (!impSecretsRef.current) return;
             const imp: ImposteurPublicState = {
               ...room.partyState.imposteur,
               turnOrder: [...room.partyState.imposteur.turnOrder],
@@ -8874,7 +9090,7 @@ export function useFirestoreGame() {
                   })
                 );
               }
-              await pBatch.commit().catch(() => {});
+              await pBatch.commit();
             };
 
             const outcome = imp.voteSummary?.outcome ?? 'spared';
@@ -8903,8 +9119,8 @@ export function useFirestoreGame() {
               impSecretsRef.current = secrets;
               await syncImpSecretsDoc(code, user.uid, secrets);
               const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
-              roomDocRef.current = { ...room, partyState: nextParty };
               await updateRoomFields(code, { partyState: nextParty });
+              roomDocRef.current = { ...room, partyState: nextParty };
               return;
             }
 
@@ -8935,8 +9151,8 @@ export function useFirestoreGame() {
                   impSecretsRef.current = secrets;
                   await syncImpSecretsDoc(code, user.uid, secrets);
                   const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
-                  roomDocRef.current = { ...room, partyState: nextParty };
                   await updateRoomFields(code, { partyState: nextParty });
+                  roomDocRef.current = { ...room, partyState: nextParty };
                   return;
                 }
 
@@ -8966,7 +9182,7 @@ export function useFirestoreGame() {
                       })
                     );
                   }
-                  await pBatch.commit().catch(() => {});
+                  await pBatch.commit();
                   impSecretsRef.current = secrets;
                   await syncImpSecretsDoc(code, user.uid, secrets);
                   const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
@@ -8977,8 +9193,8 @@ export function useFirestoreGame() {
                     nextParty
                   );
                   lastStandingsJsonRef.current = JSON.stringify(standings);
-                  roomDocRef.current = { ...room, partyState: nextParty, standings };
                   await updateRoomFields(code, { partyState: nextParty, standings });
+                  roomDocRef.current = { ...room, partyState: nextParty, standings };
                   return;
                 }
               }
@@ -9004,13 +9220,15 @@ export function useFirestoreGame() {
             impSecretsRef.current = secrets;
             await syncImpSecretsDoc(code, user.uid, secrets);
             const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
-            roomDocRef.current = { ...room, partyState: nextParty };
             await updateRoomFields(code, { partyState: nextParty });
+            roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
 
           case 'imp_mr_white_guess': {
-            if (room.partyState?.game !== 'imposteur' || !impSecretsRef.current) return;
+            if (room.partyState?.game !== 'imposteur') return;
+            await ensureHostSecretsLoaded(code);
+            if (!impSecretsRef.current) return;
             const imp: ImposteurPublicState = {
               ...room.partyState.imposteur,
               turnOrder: [...room.partyState.imposteur.turnOrder],
@@ -9042,7 +9260,7 @@ export function useFirestoreGame() {
                   updatedAt: serverTimestamp(),
                 });
               }
-              await pBatch.commit().catch(() => {});
+              await pBatch.commit();
             } else {
               imp.mrWhiteGuessResult = `❌ Raté ! « ${guessClean} » n’était pas le mot du village.`;
               imp.pendingMrWhiteId = null;
@@ -9068,7 +9286,7 @@ export function useFirestoreGame() {
                     updatedAt: serverTimestamp(),
                   });
                 }
-                await pBatch.commit().catch(() => {});
+                await pBatch.commit();
               } else {
                 secrets.votes = {};
                 imp.clueRoundNumber += 1;
@@ -9098,13 +9316,15 @@ export function useFirestoreGame() {
               nextParty
             );
             lastStandingsJsonRef.current = JSON.stringify(standings);
-            roomDocRef.current = { ...room, partyState: nextParty, standings };
             await updateRoomFields(code, { partyState: nextParty, standings });
+            roomDocRef.current = { ...room, partyState: nextParty, standings };
             return;
           }
 
           case 'imp_next_match_round': {
-            if (room.partyState?.game !== 'imposteur' || !impSecretsRef.current) return;
+            if (room.partyState?.game !== 'imposteur') return;
+            await ensureHostSecretsLoaded(code);
+            if (!impSecretsRef.current) return;
             const imp = room.partyState.imposteur;
             if (imp.stage !== 'PODIUM' || imp.matchRound >= imp.roundsToWin) return;
             await initImposteurRoundFs(
@@ -9132,8 +9352,10 @@ export function useFirestoreGame() {
           case 'jb_start_voting':
           case 'jb_next_step':
           case 'bk_finish_game': {
+            if (room.phase !== 'PARTY_ACTIVE') return;
+            await ensureHostSecretsLoaded(code);
             const ng = newGameSecretsRef.current;
-            if (!ng || room.phase !== 'PARTY_ACTIVE') return;
+            if (!ng) return;
             const cfg = normalizePartyConfig(room.settings.partyConfig);
             let changed = false;
             let nextParty: PartyPublicState | null = null;
@@ -9184,22 +9406,23 @@ export function useFirestoreGame() {
                 doc(db, 'rooms', code, 'players', p.id),
                 packPlayerPatch({
                   score: p.score,
-                  ngPrivate: projectNewGamePrivateForPlayer(ng, p.id),
+                  ngPrivate: stripUndefinedDeep(projectNewGamePrivateForPlayer(ng, p.id)),
                   updatedAt: serverTimestamp(),
                 })
               );
             }
-            await pBatch.commit().catch(() => {});
+            await pBatch.commit();
             await syncNewGameSecretsDoc(code, user.uid, ng);
+            const sanitizedParty = stripUndefinedDeep(nextParty);
             const standings = buildPublicStandings(
               hostPlayersRef.current,
               room.settings,
               'PARTY_ACTIVE',
-              nextParty
+              sanitizedParty
             );
             lastStandingsJsonRef.current = JSON.stringify(standings);
-            roomDocRef.current = { ...room, partyState: nextParty, standings };
-            await updateRoomFields(code, { partyState: nextParty, standings });
+            await updateRoomFields(code, { partyState: sanitizedParty, standings });
+            roomDocRef.current = { ...room, partyState: sanitizedParty, standings };
             scheduleNewGameStageTimerFs(code, user.uid);
             return;
           }
@@ -9853,12 +10076,17 @@ export function useFirestoreGame() {
           }
         }
       }
+      } catch (err) {
+        console.error('sendMessage error:', err);
+        setErrorMessage(formatFirestoreActionError(err));
+      }
     },
     [
       activeRoomCode,
       advanceLgRitualBeatHostFs,
       advancePhase,
       clearHostTimer,
+      ensureHostSecretsLoaded,
       initImposteurRoundFs,
       role,
       scheduleCodenamesTurnTimerFs,

@@ -23,7 +23,9 @@ export const db: Firestore = (() => {
   try {
     return initializeFirestore(
       app,
-      typeof window !== 'undefined' ? { experimentalForceLongPolling: true } : {},
+      typeof window !== 'undefined'
+        ? { experimentalForceLongPolling: true, ignoreUndefinedProperties: true }
+        : { ignoreUndefinedProperties: true },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {

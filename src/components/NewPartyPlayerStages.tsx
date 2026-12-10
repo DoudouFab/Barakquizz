@@ -83,6 +83,9 @@ function TimeBombPlayerStage({
     setSelectedTargetId(null);
   }, [tb.stage, tb.roundNumber, tb.activeCutterId]);
 
+  const onSendRef = useRef(onSend);
+  onSendRef.current = onSend;
+
   // Auto-hide hand cards after 6 seconds ("mode carte juste à poser puis elle se recache")
   useEffect(() => {
     if (!peekHand || tb.stage !== 'DEAL_PEEK') return;
@@ -93,14 +96,14 @@ function TimeBombPlayerStage({
     const hideId = window.setTimeout(() => {
       setPeekHand(false);
       if (!myPlayer?.handAcked) {
-        onSend({ type: 'tb_ack_hand' });
+        onSendRef.current({ type: 'tb_ack_hand' });
       }
     }, 6000);
     return () => {
       window.clearInterval(tickId);
       window.clearTimeout(hideId);
     };
-  }, [peekHand, tb.stage, myPlayer?.handAcked, onSend]);
+  }, [peekHand, tb.stage, myPlayer?.handAcked]);
 
   const activeCutter = tb.players.find((p) => p.id === tb.activeCutterId) ?? null;
   const isMyTurnToCut = tb.stage === 'CUTTING' && tb.activeCutterId === playerId;
@@ -178,7 +181,8 @@ function TimeBombPlayerStage({
             Regarde ton camp secret en haut
           </h2>
           <p className="text-xs text-slate-300">
-            Puis l’écran central distribuera les 5 cartes de la manche 1.
+            Puis l’écran central distribuera les {tb.cardsPerPlayer} cartes de la manche{' '}
+            {tb.roundNumber}.
           </p>
           <button
             type="button"
@@ -702,8 +706,8 @@ function GarticPhonePlayerStage({
 
           <canvas
             ref={initCanvasBg}
-            width={360}
-            height={240}
+            width={320}
+            height={214}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -763,8 +767,13 @@ function GarticPhonePlayerStage({
           <button
             type="button"
             onClick={() => {
-              const url = canvasRef.current?.toDataURL('image/jpeg', 0.65);
-              if (url) onSend({ type: 'gp_submit_draw', dataUrl: url });
+              const canvas = canvasRef.current;
+              if (!canvas) return;
+              let url = canvas.toDataURL('image/jpeg', 0.45);
+              if (url.length > 42000) {
+                url = canvas.toDataURL('image/jpeg', 0.3);
+              }
+              onSend({ type: 'gp_submit_draw', dataUrl: url });
             }}
             className="w-full min-h-[48px] rounded-xl bg-pink-500 hover:bg-pink-400 text-white font-display font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
           >
