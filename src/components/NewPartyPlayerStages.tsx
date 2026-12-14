@@ -129,9 +129,6 @@ function TimeBombPlayerStage({
       <div className={`rounded-2xl border p-4 space-y-3 ${theme.surfaceClass}`}>
         <button
           type="button"
-          onPointerDown={() => setRevealRole(true)}
-          onPointerUp={() => setRevealRole(false)}
-          onPointerLeave={() => setRevealRole(false)}
           onClick={() => setRevealRole((v) => !v)}
           className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-slate-950 border border-red-500/35 hover:border-red-400 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
@@ -141,7 +138,7 @@ function TimeBombPlayerStage({
               <p className="text-xs font-bold text-white">
                 {revealRole
                   ? `${roleMeta.emoji} ${roleMeta.name}`
-                  : 'Mon camp secret (maintenir ou toucher)'}
+                  : 'Mon camp secret (toucher pour afficher)'}
               </p>
               <p className="text-[11px] text-slate-400">
                 {revealRole ? 'Touche pour masquer' : 'Voile anti-curieux toujours accessible'}
@@ -876,9 +873,6 @@ function FakeArtistPlayerStage({
       <div className={`rounded-2xl border p-4 space-y-3 ${theme.surfaceClass}`}>
         <button
           type="button"
-          onPointerDown={() => setRevealWord(true)}
-          onPointerUp={() => setRevealWord(false)}
-          onPointerLeave={() => setRevealWord(false)}
           onClick={() => setRevealWord((v) => !v)}
           className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-slate-950 border border-orange-500/35 hover:border-orange-400 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
@@ -890,10 +884,10 @@ function FakeArtistPlayerStage({
                   ? priv?.faMyIsFake
                     ? '🎭 Tu es le FAUX ARTISTE !'
                     : `🎨 Mot secret : ${priv?.faMyWord ?? '—'}`
-                  : 'Mon mot secret (maintenir ou toucher)'}
+                  : 'Mon mot secret (toucher pour afficher)'}
               </p>
               <p className="text-[11px] text-slate-400">
-                Catégorie : {fa.category}
+                {revealWord ? 'Touche pour masquer' : `Catégorie : ${fa.category}`}
               </p>
             </div>
           </div>

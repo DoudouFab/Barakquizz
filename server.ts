@@ -4570,7 +4570,12 @@ async function bootstrap() {
           const pubP = imp.players.find((p) => p.id === meta.playerId);
           if (!pubP) return;
           pubP.roleAcked = true;
-          if (imp.players.every((p) => !p.alive || p.roleAcked)) {
+          const alivePlayers = imp.players.filter((p) => p.alive);
+          const aliveConnected = alivePlayers.filter(
+            (p) => room.players.get(p.id)?.connected
+          );
+          const ackTargets = aliveConnected.length > 0 ? aliveConnected : alivePlayers;
+          if (ackTargets.length > 0 && ackTargets.every((p) => p.roleAcked)) {
             const firstAlive = imp.turnOrder.find((id) =>
               imp.players.some((p) => p.id === id && p.alive)
             );
@@ -4972,12 +4977,18 @@ async function bootstrap() {
           const room = rooms.get(meta.roomCode);
           if (!room || room.newGameSecrets?.game !== 'time_bomb') return;
           const cfg = normalizePartyConfig(room.settings.partyConfig);
+          const connectedIds = new Set(
+            Array.from(room.players.values())
+              .filter((p) => p.connected)
+              .map((p) => p.id)
+          );
           const res = applyTimeBombAction(
             room.newGameSecrets.data,
             meta.playerId,
             meta.role === 'host',
             msg,
-            cfg
+            cfg,
+            connectedIds
           );
           if (res.changed) {
             if (res.winnerScores) {
@@ -5002,12 +5013,18 @@ async function bootstrap() {
           const room = rooms.get(meta.roomCode);
           if (!room || room.newGameSecrets?.game !== 'gartic_phone') return;
           const cfg = normalizePartyConfig(room.settings.partyConfig);
+          const connectedIds = new Set(
+            Array.from(room.players.values())
+              .filter((p) => p.connected)
+              .map((p) => p.id)
+          );
           const changed = applyGarticPhoneAction(
             room.newGameSecrets.data,
             meta.playerId,
             meta.role === 'host',
             cfg,
-            msg
+            msg,
+            connectedIds
           );
           if (changed) {
             room.partyState = {
@@ -5030,12 +5047,18 @@ async function bootstrap() {
           const room = rooms.get(meta.roomCode);
           if (!room || room.newGameSecrets?.game !== 'fake_artist') return;
           const cfg = normalizePartyConfig(room.settings.partyConfig);
+          const connectedIds = new Set(
+            Array.from(room.players.values())
+              .filter((p) => p.connected)
+              .map((p) => p.id)
+          );
           const res = applyFakeArtistAction(
             room.newGameSecrets.data,
             meta.playerId,
             meta.role === 'host',
             cfg,
-            msg
+            msg,
+            connectedIds
           );
           if (res.changed) {
             if (res.winnerScores) {
@@ -5062,12 +5085,18 @@ async function bootstrap() {
           const room = rooms.get(meta.roomCode);
           if (!room || room.newGameSecrets?.game !== 'jackbox') return;
           const cfg = normalizePartyConfig(room.settings.partyConfig);
+          const connectedIds = new Set(
+            Array.from(room.players.values())
+              .filter((p) => p.connected)
+              .map((p) => p.id)
+          );
           const res = applyJackboxAction(
             room.newGameSecrets.data,
             meta.playerId,
             meta.role === 'host',
             cfg,
-            msg
+            msg,
+            connectedIds
           );
           if (res.changed) {
             if (res.finalScores) {

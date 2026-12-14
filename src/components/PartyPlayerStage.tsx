@@ -699,9 +699,6 @@ function LoupGarouPlayerStage({
       <div className="bg-slate-900 border border-indigo-500/35 rounded-2xl p-4 space-y-3">
         <button
           type="button"
-          onPointerDown={() => setRevealRole(true)}
-          onPointerUp={() => setRevealRole(false)}
-          onPointerLeave={() => setRevealRole(false)}
           onClick={() => setRevealRole((v) => !v)}
           className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 hover:border-indigo-400/60 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
@@ -711,7 +708,7 @@ function LoupGarouPlayerStage({
               <p className="text-xs font-bold text-white">
                 {revealRole && roleMeta
                   ? `${roleMeta.emoji} ${roleMeta.name}`
-                  : 'Mon rôle secret (maintenir ou toucher)'}
+                  : 'Mon rôle secret (toucher pour afficher)'}
               </p>
               <p className="text-[11px] text-slate-400">
                 {revealRole ? 'Touche pour masquer' : 'Voile activé anti-curieux'}
@@ -2332,9 +2329,6 @@ function ImposteurPlayerStage({
       <div className="bg-slate-900 border border-cyan-500/35 rounded-2xl p-4 space-y-3">
         <button
           type="button"
-          onPointerDown={() => setRevealWord(true)}
-          onPointerUp={() => setRevealWord(false)}
-          onPointerLeave={() => setRevealWord(false)}
           onClick={() => setRevealWord((v) => !v)}
           className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 hover:border-cyan-400/60 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
@@ -2346,7 +2340,7 @@ function ImposteurPlayerStage({
                   ? myWord
                     ? `Mot secret : « ${myWord} »`
                     : '❓ Aucun mot (Mr. White !)'
-                  : 'Mon mot secret (maintenir ou toucher)'}
+                  : 'Mon mot secret (toucher pour afficher)'}
               </p>
               <p className="text-[11px] text-slate-400">
                 {revealWord ? 'Touche pour masquer' : 'Voile anti-curieux activé'}

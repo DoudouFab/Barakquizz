@@ -190,12 +190,16 @@ export function LandingScreen({
   const triggerPartyBlast = () => {
     soundEngine.unlock();
     soundEngine.playWinner();
-    confetti({
-      particleCount: 90,
-      spread: 80,
-      origin: { y: 0.65 },
-      colors: activeTheme.confettiColors,
-    });
+    try {
+      confetti({
+        particleCount: 90,
+        spread: 80,
+        origin: { y: 0.65 },
+        colors: activeTheme.confettiColors,
+      });
+    } catch {
+      // Ignore canvas/confetti failures
+    }
   };
 
   const totalQuestionsCount = catalog?.totalCount ?? null;

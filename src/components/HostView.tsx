@@ -253,12 +253,16 @@ export function HostView({
         soundEngine.playCorrect();
       } else if (roomState.phase === 'PODIUM') {
         soundEngine.playWinner();
-        confetti({
-          particleCount: 140,
-          spread: 95,
-          origin: { y: 0.6 },
-          colors: getGameTheme(roomState.activeGame).confettiColors,
-        });
+        try {
+          confetti({
+            particleCount: 140,
+            spread: 95,
+            origin: { y: 0.6 },
+            colors: getGameTheme(roomState.activeGame).confettiColors,
+          });
+        } catch {
+          // Ignore canvas/confetti failures on restricted browsers
+        }
         if (roomState.players.length >= 2) {
           loserSoundTimerRef.current = window.setTimeout(() => {
             soundEngine.playLoser();
@@ -1294,7 +1298,7 @@ export function HostView({
                           </div>
                         </div>
                         <div className="font-mono text-3xl font-extrabold tabular-nums">
-                          {entry.totalScore.toLocaleString('fr-FR')} pts
+                          {(entry.totalScore ?? 0).toLocaleString('fr-FR')} pts
                         </div>
                       </div>
                       {entry.members.length > 0 && (
@@ -1310,7 +1314,7 @@ export function HostView({
                             >
                               <PlayerAvatar avatar={m.avatar} alt={m.name} size="xs" />
                               <span>
-                                {m.name} ({m.score.toLocaleString('fr-FR')})
+                                {m.name} ({(m.score ?? 0).toLocaleString('fr-FR')})
                               </span>
                             </span>
                           ))}
@@ -1345,7 +1349,7 @@ export function HostView({
                           : 'Vice-Roi de la Friterie'}
                     </p>
                     <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
-                      {roomState.players[1].score.toLocaleString('fr-FR')} pts
+                      {(roomState.players[1].score ?? 0).toLocaleString('fr-FR')} pts
                     </p>
                   </div>
                 )}
@@ -1386,7 +1390,7 @@ export function HostView({
                       </p>
                     )}
                     <p className="font-mono text-3xl font-extrabold tabular-nums mt-3">
-                      {roomState.players[0].score.toLocaleString('fr-FR')} pts
+                      {(roomState.players[0].score ?? 0).toLocaleString('fr-FR')} pts
                     </p>
                   </div>
                 )}
@@ -1414,7 +1418,7 @@ export function HostView({
                           : 'Podium de la Cara Pils'}
                     </p>
                     <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
-                      {roomState.players[2].score.toLocaleString('fr-FR')} pts
+                      {(roomState.players[2].score ?? 0).toLocaleString('fr-FR')} pts
                     </p>
                   </div>
                 )}
@@ -1445,7 +1449,7 @@ export function HostView({
                         )}
                       </div>
                       <span className="font-mono text-base font-bold text-slate-300 tabular-nums">
-                        {p.score.toLocaleString('fr-FR')} pts
+                        {(p.score ?? 0).toLocaleString('fr-FR')} pts
                       </span>
                     </div>
                   ))}

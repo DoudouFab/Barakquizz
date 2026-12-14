@@ -310,16 +310,26 @@ export function applyTimeBombAction(
   actorId: string | null,
   isHost: boolean,
   msg: ClientMessage,
-  cfg?: Partial<PartyConfig>
+  cfg?: Partial<PartyConfig>,
+  connectedPlayerIds?: Set<string>
 ): { changed: boolean; winnerScores?: Record<string, number> } {
   const st = secrets.publicState;
   const turnSec = cfg?.tbTimerSec ?? secrets.turnTimerSec ?? 0;
+  const isActive = (pid: string) =>
+    !connectedPlayerIds || connectedPlayerIds.size === 0 || connectedPlayerIds.has(pid);
 
   if (msg.type === 'tb_ack_role' && actorId && st.stage === 'ROLE_REVEAL') {
     secrets.roleAcked[actorId] = true;
     const pp = st.players.find((p) => p.id === actorId);
     if (pp) pp.roleAcked = true;
-    // Note: Keep DEAL triggered from central screen or when all ack? Let host distribute from central screen as requested ("puis ont distribue les carte depuis l'ecrans central")!
+    const connectedTargets = st.players.filter((p) => isActive(p.id));
+    const targets = connectedTargets.length > 0 ? connectedTargets : st.players;
+    if (targets.length > 0 && targets.every((p) => p.roleAcked)) {
+      dealHandsIntoSecrets(secrets, 5);
+      st.stage = 'DEAL_PEEK';
+      st.lastCutEvent =
+        'Manche 1/4 : tous les joueurs ont vu leur rôle ! Regarde discrètement tes 5 cartes avant qu’elles ne se recachent.';
+    }
     return { changed: true };
   }
 
@@ -358,7 +368,9 @@ export function applyTimeBombAction(
       const pp = st.players.find((p) => p.id === actorId);
       if (pp) pp.handAcked = true;
     }
-    if (st.players.every((p) => p.handAcked)) {
+    const connectedTargets = st.players.filter((p) => isActive(p.id));
+    const targets = connectedTargets.length > 0 ? connectedTargets : st.players;
+    if (targets.length > 0 && targets.every((p) => p.handAcked)) {
       st.stage = 'CUTTING';
       st.stageEndsAt = turnSec > 0 ? Date.now() + turnSec * 1000 : null;
       const cutter = st.players.find((p) => p.id === st.activeCutterId);
@@ -599,9 +611,15 @@ export function applyGarticPhoneAction(
   actorId: string | null,
   isHost: boolean,
   cfg: PartyConfig,
-  msg: ClientMessage
+  msg: ClientMessage,
+  connectedPlayerIds?: Set<string>
 ): boolean {
   const st = secrets.publicState;
+  const connectedOrder =
+    connectedPlayerIds && connectedPlayerIds.size > 0
+      ? secrets.playerOrder.filter((id) => connectedPlayerIds.has(id))
+      : [];
+  const requiredOrder = connectedOrder.length > 0 ? connectedOrder : secrets.playerOrder;
 
   if (
     msg.type === 'gp_submit_write' &&
@@ -614,7 +632,7 @@ export function applyGarticPhoneAction(
     if (!st.submittedPlayerIds.includes(actorId)) {
       st.submittedPlayerIds.push(actorId);
     }
-    if (st.submittedPlayerIds.length >= secrets.playerOrder.length) {
+    if (requiredOrder.every((id) => st.submittedPlayerIds.includes(id))) {
       finalizeGarticStep(secrets, cfg);
     }
     return true;
@@ -631,7 +649,7 @@ export function applyGarticPhoneAction(
     if (!st.submittedPlayerIds.includes(actorId)) {
       st.submittedPlayerIds.push(actorId);
     }
-    if (st.submittedPlayerIds.length >= secrets.playerOrder.length) {
+    if (requiredOrder.every((id) => st.submittedPlayerIds.includes(id))) {
       finalizeGarticStep(secrets, cfg);
     }
     return true;
@@ -648,7 +666,7 @@ export function applyGarticPhoneAction(
     if (!st.submittedPlayerIds.includes(actorId)) {
       st.submittedPlayerIds.push(actorId);
     }
-    if (st.submittedPlayerIds.length >= secrets.playerOrder.length) {
+    if (requiredOrder.every((id) => st.submittedPlayerIds.includes(id))) {
       finalizeGarticStep(secrets, cfg);
     }
     return true;
@@ -830,14 +848,19 @@ export function applyFakeArtistAction(
   actorId: string | null,
   isHost: boolean,
   cfg: PartyConfig,
-  msg: ClientMessage
+  msg: ClientMessage,
+  connectedPlayerIds?: Set<string>
 ): { changed: boolean; winnerScores?: Record<string, number> } {
   const st = secrets.publicState;
+  const isActive = (pid: string) =>
+    !connectedPlayerIds || connectedPlayerIds.size === 0 || connectedPlayerIds.has(pid);
 
   if (msg.type === 'fa_ack_role' && actorId && st.stage === 'ROLE_REVEAL') {
     const pp = st.players.find((p) => p.id === actorId);
     if (pp) pp.roleAcked = true;
-    if (st.players.every((p) => p.roleAcked)) {
+    const connectedTargets = st.players.filter((p) => isActive(p.id));
+    const targets = connectedTargets.length > 0 ? connectedTargets : st.players;
+    if (targets.length > 0 && targets.every((p) => p.roleAcked)) {
       st.stage = 'DRAWING';
       secrets.turnIdx = 0;
       st.activeDrawerId = st.turnOrder[0] ?? null;
@@ -899,7 +922,9 @@ export function applyFakeArtistAction(
     secrets.votes[actorId] = msg.targetId;
     const pp = st.players.find((p) => p.id === actorId);
     if (pp) pp.hasVoted = true;
-    if (st.players.every((p) => p.hasVoted)) {
+    const connectedTargets = st.players.filter((p) => isActive(p.id));
+    const targets = connectedTargets.length > 0 ? connectedTargets : st.players;
+    if (targets.length > 0 && targets.every((p) => p.hasVoted)) {
       return resolveFakeArtistVote(secrets);
     }
     return { changed: true };
@@ -1173,9 +1198,12 @@ export function applyJackboxAction(
   actorId: string | null,
   isHost: boolean,
   cfg: PartyConfig,
-  msg: ClientMessage
+  msg: ClientMessage,
+  connectedPlayerIds?: Set<string>
 ): { changed: boolean; finalScores?: Record<string, number> } {
   const st = secrets.publicState;
+  const isActive = (pid: string) =>
+    !connectedPlayerIds || connectedPlayerIds.size === 0 || connectedPlayerIds.has(pid);
 
   if (msg.type === 'jb_submit_answers' && actorId && st.stage === 'WRITING') {
     const map: Record<string, string> = {};
@@ -1187,7 +1215,9 @@ export function applyJackboxAction(
     if (!st.submittedPlayerIds.includes(actorId)) {
       st.submittedPlayerIds.push(actorId);
     }
-    if (st.submittedPlayerIds.length >= st.players.length) {
+    const connectedPlayers = st.players.filter((p) => isActive(p.id));
+    const targets = connectedPlayers.length > 0 ? connectedPlayers : st.players;
+    if (targets.length > 0 && targets.every((p) => st.submittedPlayerIds.includes(p.id))) {
       lockJackboxWriting(secrets, cfg);
     }
     return { changed: true };
@@ -1213,7 +1243,12 @@ export function applyJackboxAction(
     const eligibleVoters = st.players.filter(
       (p) => st.players.length <= 2 || !matchup.answers.some((a) => a.playerId === p.id)
     );
-    if (st.votedPlayerIds.length >= eligibleVoters.length) {
+    const activeEligible = eligibleVoters.filter((p) => isActive(p.id));
+    const voterTargets = activeEligible.length > 0 ? activeEligible : eligibleVoters;
+    if (
+      voterTargets.length > 0 &&
+      voterTargets.every((p) => st.votedPlayerIds.includes(p.id))
+    ) {
       resolveJackboxMatchup(secrets);
     }
     return { changed: true };

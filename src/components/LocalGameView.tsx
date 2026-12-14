@@ -320,7 +320,11 @@ export function LocalGameView({
   const nextQuestion = () => {
     if (qIndex + 1 >= questions.length) {
       soundEngine.playWinner();
-      confetti({ particleCount: 110, spread: 85, origin: { y: 0.6 } });
+      try {
+        confetti({ particleCount: 110, spread: 85, origin: { y: 0.6 } });
+      } catch {
+        // Ignore canvas/confetti failures
+      }
       setReviewPlayerId((prev) =>
         players.some((p) => p.id === prev) ? prev : players[0]?.id ?? 'p1'
       );

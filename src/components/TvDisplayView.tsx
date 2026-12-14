@@ -126,12 +126,16 @@ export function TvDisplayView({
         soundEngine.playCorrect();
       } else if (roomState.phase === 'PODIUM') {
         soundEngine.playWinner();
-        confetti({
-          particleCount: 140,
-          spread: 95,
-          origin: { y: 0.6 },
-          colors: getGameTheme(roomState.activeGame).confettiColors,
-        });
+        try {
+          confetti({
+            particleCount: 140,
+            spread: 95,
+            origin: { y: 0.6 },
+            colors: getGameTheme(roomState.activeGame).confettiColors,
+          });
+        } catch {
+          // Ignore canvas/confetti failures
+        }
         if (roomState.players.length >= 2) {
           loserSoundTimerRef.current = window.setTimeout(() => {
             soundEngine.playLoser();
@@ -845,7 +849,7 @@ export function TvDisplayView({
                         </div>
                       </div>
                       <div className="font-mono text-3xl font-extrabold tabular-nums">
-                        {entry.totalScore.toLocaleString('fr-FR')} pts
+                        {(entry.totalScore ?? 0).toLocaleString('fr-FR')} pts
                       </div>
                     </div>
                   </div>
@@ -868,7 +872,7 @@ export function TvDisplayView({
                     {roomState.players[1].name}
                   </p>
                   <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
-                    {roomState.players[1].score.toLocaleString('fr-FR')} pts
+                    {(roomState.players[1].score ?? 0).toLocaleString('fr-FR')} pts
                   </p>
                 </div>
               )}
@@ -900,7 +904,7 @@ export function TvDisplayView({
                     {roomState.players[0].name}
                   </p>
                   <p className="font-mono text-3xl font-extrabold tabular-nums mt-3">
-                    {roomState.players[0].score.toLocaleString('fr-FR')} pts
+                    {(roomState.players[0].score ?? 0).toLocaleString('fr-FR')} pts
                   </p>
                 </div>
               )}
@@ -919,7 +923,7 @@ export function TvDisplayView({
                     {roomState.players[2].name}
                   </p>
                   <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
-                    {roomState.players[2].score.toLocaleString('fr-FR')} pts
+                    {(roomState.players[2].score ?? 0).toLocaleString('fr-FR')} pts
                   </p>
                 </div>
               )}
