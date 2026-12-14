@@ -1135,7 +1135,7 @@ export function PlayerView({
                         {entry.team.emoji} {entry.team.name}
                       </span>
                       <span className="font-mono tabular-nums">
-                        {entry.totalScore.toLocaleString('fr-FR')} pts
+                        {(entry.totalScore ?? 0).toLocaleString('fr-FR')} pts
                       </span>
                     </div>
                   ))}
@@ -1160,7 +1160,7 @@ export function PlayerView({
                       <span className="truncate">{p.name}</span>
                     </span>
                     <span className="font-mono tabular-nums shrink-0">
-                      {p.score.toLocaleString('fr-FR')}
+                      {(p.score ?? 0).toLocaleString('fr-FR')}
                     </span>
                   </div>
                 ))}

@@ -90,7 +90,7 @@ function computeTeamStandings(roomState: RoomPublicState) {
   return activeTeams
     .map((team) => {
       const members = roomState.players.filter((p) => p.teamId === team.id);
-      const totalScore = members.reduce((sum, p) => sum + p.score, 0);
+      const totalScore = members.reduce((sum, p) => sum + (p.score ?? 0), 0);
       return {
         team,
         members,
@@ -528,10 +528,14 @@ export function HostView({
                 if (document.fullscreenElement) {
                   document.exitFullscreen?.().catch(() => {});
                 }
-                onLeave();
+                if (onBrowseHome) {
+                  onBrowseHome();
+                } else {
+                  onLeave();
+                }
               }}
-              title="Retour à l’accueil"
-              aria-label="Retour à l’accueil"
+              title="Retour au menu principal (table toujours connectée)"
+              aria-label="Retour au menu principal"
               className="flex items-center gap-2 sm:gap-2.5 min-w-0 cursor-pointer group"
             >
               <img
@@ -619,11 +623,11 @@ export function HostView({
                 }
                 onSend({ type: 'restart_game' });
               }}
-              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
-              title="Revenir au salon de la table"
+              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="Revenir au salon de la table sans déconnecter les joueurs"
             >
-              <X className="w-4 h-4" />
-              <span className="hidden sm:inline">Salon</span>
+              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+              <span>Salon</span>
             </button>
           </div>
         </header>
@@ -1237,7 +1241,7 @@ export function HostView({
                       </div>
                     </div>
                     <div className="font-mono text-2xl font-extrabold text-white tabular-nums shrink-0">
-                      {p.score.toLocaleString('fr-FR')}
+                      {(p.score ?? 0).toLocaleString('fr-FR')}
                     </div>
                   </div>
                 ))}
@@ -1457,14 +1461,44 @@ export function HostView({
               )}
 
               <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onSend({ type: 'restart_game' })}
-                  className="min-h-[52px] px-7 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-extrabold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <RotateCcw className="w-5 h-5" />
-                  <span>Rejouer (nouvelles questions aléatoires)</span>
-                </button>
+                {roomState.settings.readyMode === 'off' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onSend({ type: 'start_game' })}
+                      className="min-h-[52px] px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-base sm:text-lg font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <RotateCcw className="w-5 h-5" />
+                      <span>Relancer la même partie</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (document.fullscreenElement) {
+                          document.exitFullscreen?.().catch(() => {});
+                        }
+                        onSend({ type: 'restart_game' });
+                      }}
+                      className="min-h-[52px] px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-display text-base sm:text-lg font-bold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Retour au salon (paramètres &amp; jeux)</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (document.fullscreenElement) {
+                        document.exitFullscreen?.().catch(() => {});
+                      }
+                      onSend({ type: 'restart_game' });
+                    }}
+                    className="min-h-[52px] px-7 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <RotateCcw className="w-5 h-5" />
+                    <span>Retour au salon (rejouer / paramètres &amp; jeux)</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => soundEngine.playWinner()}
@@ -1530,9 +1564,9 @@ export function HostView({
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
-              onClick={onLeave}
-              title="Retour à l’accueil"
-              aria-label="Retour à l’accueil"
+              onClick={onBrowseHome ?? onLeave}
+              title="Retour au menu principal (table toujours connectée)"
+              aria-label="Retour au menu principal"
               className="flex items-center gap-2 sm:gap-3 min-w-0 cursor-pointer group"
             >
               <img

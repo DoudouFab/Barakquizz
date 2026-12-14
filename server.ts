@@ -2239,17 +2239,19 @@ async function bootstrap() {
           if (meta.role !== 'host' || !meta.roomCode) return;
           const room = rooms.get(meta.roomCode);
           if (!room) return;
-          if (room.phase !== 'LOBBY' && room.phase !== 'PODIUM' && room.phase !== 'PARTY_ACTIVE') {
-            return;
-          }
           clearRoomTimer(room);
           room.activeGame = msg.game;
           room.phase = 'LOBBY';
           room.partyState = null;
           room.currentQuestionIndex = -1;
           room.gameQuestions = [];
+          room.specialSchedule = [];
+          room.subsidiaryIndices = new Set();
           room.revealStats = null;
+          room.questionStartedAt = null;
+          room.questionExtraMs = 0;
           room.phaseEndsAt = null;
+          room.autoAdvancePaused = false;
           room.lgSecrets = null;
           room.qsSecrets = null;
           room.impSecrets = null;
@@ -2258,6 +2260,22 @@ async function bootstrap() {
           room.moutonBlackSheepId = null;
           for (const p of room.players.values()) {
             p.score = 0;
+            p.streak = 0;
+            p.lastPointsEarned = 0;
+            p.lastAnswerCorrect = null;
+            p.lastAnswerIndex = null;
+            p.answeredCurrent = false;
+            p.betDouble = false;
+            p.betLocked = false;
+            p.eliminated = false;
+            p.eliminatedAtQuestion = null;
+            p.passedSubsidiary = false;
+            p.joker5050Remaining = 0;
+            p.jokerShieldRemaining = 0;
+            p.activeShieldCurrent = false;
+            p.eliminatedOptionsCurrent = [];
+            p.answerTimestamp = null;
+            p.answerHistory = [];
             p.ready = false;
             p.lgAlive = true;
           }

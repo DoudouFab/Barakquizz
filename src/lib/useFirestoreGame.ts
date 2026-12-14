@@ -1325,15 +1325,22 @@ function buildPublicStandings(
     phase !== 'PODIUM' &&
     phase !== 'PARTY_ACTIVE';
 
-  const list: Player[] = players.slice(0, BLUEPRINT_LIMITS.MAX_STANDINGS).map((p) => ({
+  const list: Player[] = players.slice(0, BLUEPRINT_LIMITS.MAX_STANDINGS).map((p) => {
+    const safeScore = typeof p.score === 'number' && Number.isFinite(p.score) ? p.score : 0;
+    const safeStreak = typeof p.streak === 'number' && Number.isFinite(p.streak) ? p.streak : 0;
+    const safeLastPts =
+      typeof p.lastPointsEarned === 'number' && Number.isFinite(p.lastPointsEarned)
+        ? p.lastPointsEarned
+        : 0;
+    return {
     id: p.id,
     name: p.name,
     avatar: p.avatar,
     teamId: settings.teamMode ? p.teamId : null,
     ready: p.ready,
-    score: hideOtherScores ? 0 : p.score,
-    streak: hideOtherScores ? 0 : p.streak,
-    lastPointsEarned: hideOtherScores ? 0 : p.lastPointsEarned,
+    score: hideOtherScores ? 0 : safeScore,
+    streak: hideOtherScores ? 0 : safeStreak,
+    lastPointsEarned: hideOtherScores ? 0 : safeLastPts,
     lastAnswerCorrect: hideOtherScores ? null : p.lastAnswerCorrect,
     lastAnswerIndex:
       phase === 'QUESTION_REVEAL' || phase === 'LEADERBOARD' || phase === 'PODIUM'
@@ -1356,7 +1363,8 @@ function buildPublicStandings(
       partyState?.game === 'loup_garou'
         ? (partyState.loupGarou.players.find((x) => x.id === p.id)?.alive ?? true)
         : true,
-  }));
+  };
+  });
 
   if (hideOtherScores) return list;
 
@@ -7178,6 +7186,7 @@ export function useFirestoreGame() {
             }
 
             setErrorMessage(null);
+            questionExtraMsRef.current = 0;
             const picked = selectQuestionsForGame(
               room.settings.categories,
               room.settings.questionCount,
