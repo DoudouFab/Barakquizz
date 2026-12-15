@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
+  Bookmark,
   Check,
   ChevronRight,
   Crown,
+  Download,
+  Eye,
   Flame,
   HelpCircle,
   Lock,
@@ -14,9 +17,13 @@ import {
   Plus,
   RotateCcw,
   Shuffle,
+  SlidersHorizontal,
   Table2,
   Trash2,
+  Trophy,
   Tv,
+  Upload,
+  UserCheck,
   Users,
   Volume2,
   VolumeX,
@@ -39,7 +46,18 @@ import {
   normalizePartyConfig,
   QS_CATEGORY_GROUPS,
 } from '../../shared/partyData';
+import {
+  parseImportedCustomQuestions,
+  serializeCustomQuestionsForExport,
+  sortPlayersBySessionScore,
+} from '../../shared/sessionScoring';
 import { getGameTheme } from '../lib/gameThemes';
+import {
+  addHostPreset,
+  deleteHostPreset,
+  loadHostPresets,
+  type SavedHostPreset,
+} from '../lib/hostStorage';
 import { soundEngine } from '../lib/sound';
 import {
   CATEGORIES_META,
@@ -108,6 +126,7 @@ import { ANSWER_THEMES, OptionShape } from './AnswerPads';
 import { CastTvModal } from './CastTvModal';
 import { CodeBarakGuideModal, type CbGuideTab } from './CodeBarakGuideModal';
 import { GameTabsBar } from './GameTabsBar';
+import { HostControlDrawer } from './HostControlDrawer';
 import { LoupGarouGuideModal, type LgGuideTab } from './LoupGarouGuideModal';
 import { ModeRulesModal } from './ModeRulesModal';
 import { PartyHostStage } from './PartyHostStage';
@@ -159,6 +178,13 @@ export function HostView({
   const [cbGuideOpen, setCbGuideOpen] = useState(false);
   const [cbGuideTab, setCbGuideTab] = useState<CbGuideTab>('walkthrough');
   const [tbTableModalOpen, setTbTableModalOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [presets, setPresets] = useState<SavedHostPreset[]>(() => loadHostPresets());
+  const [presetNameInput, setPresetNameInput] = useState('');
+  const [showImportBox, setShowImportBox] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [confirmResetLobby, setConfirmResetLobby] = useState(false);
 
   const openLgGuide = (tab: LgGuideTab = 'walkthrough', role: LoupGarouRoleId = 'loup') => {
     setLgGuideTab(tab);
@@ -483,8 +509,63 @@ export function HostView({
     setShowCustomForm(false);
   };
 
-  const connectedPlayers = roomState.players.filter((p) => p.connected);
-  const activeSurvivors = roomState.players.filter((p) => !p.eliminated);
+  const handleSavePreset = () => {
+    const trimmed = presetNameInput.trim() || `Preset ${presets.length + 1}`;
+    const updated = addHostPreset(trimmed, activeGame, roomState.settings);
+    setPresets(updated);
+    setPresetNameInput('');
+  };
+
+  const handleApplyPreset = (preset: SavedHostPreset) => {
+    onSend({ type: 'update_settings', settings: preset.settings });
+  };
+
+  const handleDeletePreset = (id: string) => {
+    setPresets(deleteHostPreset(id));
+  };
+
+  const handleImportQuestions = (raw: string) => {
+    const { questions: parsed, errors } = parseImportedCustomQuestions(raw);
+    if (parsed.length === 0) {
+      setImportFeedback(
+        errors[0] ||
+          'Aucune question valide détectée (format JSON ou "Question | A | B | C | D | 1").'
+      );
+      return;
+    }
+    const remainingCapacity = Math.max(0, 25 - roomState.customQuestions.length);
+    const slice = parsed.slice(0, remainingCapacity);
+    for (const q of slice) {
+      onSend({ type: 'add_custom_question', question: q });
+    }
+    setImportFeedback(
+      slice.length > 0
+        ? `${slice.length} question${slice.length > 1 ? 's' : ''} ajoutée${slice.length > 1 ? 's' : ''} à la table.`
+        : 'Limite maximale de 25 questions privées atteinte.'
+    );
+    if (slice.length > 0) {
+      setImportText('');
+    }
+  };
+
+  const handleExportQuestions = () => {
+    if (roomState.customQuestions.length === 0) return;
+    const json = serializeCustomQuestionsForExport(roomState.customQuestions);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `barakquiz-questions-${roomState.roomCode}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const activePlayers = roomState.players.filter((p) => !p.spectator);
+  const spectatorPlayersCount = roomState.players.length - activePlayers.length;
+  const connectedPlayers = activePlayers.filter((p) => p.connected);
+  const activeSurvivors = activePlayers.filter((p) => !p.eliminated);
   const connectedActivePlayers = connectedPlayers.filter((p) => !p.eliminated);
   const answeredCount = connectedActivePlayers.filter((p) => p.answeredCurrent).length;
   const readyPlayersCount = connectedPlayers.filter((p) => p.ready).length;
@@ -493,6 +574,10 @@ export function HostView({
   const allReady =
     roomState.settings.readyMode === 'off' ||
     (connectedPlayers.length > 0 && readyPlayersCount === connectedPlayers.length);
+  const sessionRankedPlayers = sortPlayersBySessionScore(roomState.players);
+  const hasSessionScores =
+    (roomState.sessionGamesPlayed ?? 0) > 0 ||
+    roomState.players.some((p) => (p.sessionScore ?? 0) > 0);
   const activeCatMeta = CATEGORIES_META.find(
     (c) => c.id === roomState.currentQuestion?.category
   );
@@ -613,6 +698,16 @@ export function HostView({
               title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
             >
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-xs font-bold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="Ouvrir le volet de régie (passer étape, spectateurs, bruitages, soirée)"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-amber-300" />
+              <span className="hidden sm:inline">Régie</span>
             </button>
 
             <button
@@ -1355,6 +1450,11 @@ export function HostView({
                     <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
                       {(roomState.players[1].score ?? 0).toLocaleString('fr-FR')} pts
                     </p>
+                    {hasSessionScores && (
+                      <p className="text-[11px] font-mono text-amber-300 mt-1 tabular-nums">
+                        Soirée : {(roomState.players[1].sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -1396,6 +1496,15 @@ export function HostView({
                     <p className="font-mono text-3xl font-extrabold tabular-nums mt-3">
                       {(roomState.players[0].score ?? 0).toLocaleString('fr-FR')} pts
                     </p>
+                    {hasSessionScores && (
+                      <p
+                        className={`text-xs font-mono font-bold mt-1 tabular-nums ${
+                          roomState.settings.teamMode ? 'text-amber-300' : 'text-slate-900/80'
+                        }`}
+                      >
+                        Soirée : {(roomState.players[0].sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -1424,6 +1533,11 @@ export function HostView({
                     <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
                       {(roomState.players[2].score ?? 0).toLocaleString('fr-FR')} pts
                     </p>
+                    {hasSessionScores && (
+                      <p className="text-[11px] font-mono text-amber-300 mt-1 tabular-nums">
+                        Soirée : {(roomState.players[2].sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -1545,6 +1659,15 @@ export function HostView({
           roomCode={roomState.roomCode}
           cloudMode={cloudMode}
         />
+
+        <HostControlDrawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          roomState={roomState}
+          onSend={onSend}
+          muted={muted}
+          onToggleMute={onToggleMute}
+        />
       </div>
     );
   }
@@ -1639,6 +1762,16 @@ export function HostView({
 
             <button
               type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-xs sm:text-sm font-bold text-amber-200 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Ouvrir le volet de régie (spectateurs, bruitages, soirée)"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-amber-300" />
+              <span className="hidden sm:inline">Régie</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onLeave}
               className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -1693,8 +1826,9 @@ export function HostView({
                     </button>
                   )}
                   <span className="font-mono text-sm font-bold text-slate-300 tabular-nums">
-                    {roomState.players.length}{' '}
-                    {roomState.players.length <= 1 ? 'inscrit' : 'inscrits'}
+                    {activePlayers.length}{' '}
+                    {activePlayers.length <= 1 ? 'joueur' : 'joueurs'}
+                    {spectatorPlayersCount > 0 ? ` · ${spectatorPlayersCount} spect.` : ''}
                     {roomState.settings.readyMode !== 'off' && connectedPlayers.length > 0
                       ? ` · ${readyPlayersCount}/${connectedPlayers.length} prêts`
                       : ''}
@@ -1719,22 +1853,30 @@ export function HostView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {roomState.players.map((p) => {
                     const team = getTeamMeta(p);
+                    const isSpec = Boolean(p.spectator);
                     return (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-950/70 border border-slate-800"
+                        className={`flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-xl border ${
+                          isSpec
+                            ? 'bg-slate-950/40 border-sky-500/35'
+                            : 'bg-slate-950/70 border-slate-800'
+                        }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <PlayerAvatar avatar={p.avatar} alt={p.name} size="md" />
                           <div className="min-w-0">
                             <p className="font-semibold text-white truncate">{p.name}</p>
                             <div className="flex flex-wrap items-center gap-2 text-xs">
-                              {team && (
+                              {isSpec && (
+                                <span className="text-sky-300 font-semibold">Spectateur</span>
+                              )}
+                              {team && !isSpec && (
                                 <span style={{ color: team.accentColor }} className="font-medium">
                                   {team.emoji} {team.name}
                                 </span>
                               )}
-                              {roomState.settings.readyMode !== 'off' && p.connected && (
+                              {!isSpec && roomState.settings.readyMode !== 'off' && p.connected && (
                                 <span
                                   className={
                                     p.ready ? 'text-emerald-400 font-semibold' : 'text-slate-500'
@@ -1749,21 +1891,122 @@ export function HostView({
                             </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onSend({ type: 'kick_player', playerId: p.id })}
-                          className="min-w-[36px] min-h-[36px] rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
-                          aria-label={`Retirer ${p.name}`}
-                          title={`Retirer ${p.name}`}
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSend({
+                                type: 'set_player_spectator',
+                                playerId: p.id,
+                                spectator: !isSpec,
+                              })
+                            }
+                            aria-pressed={isSpec}
+                            title={
+                              isSpec
+                                ? 'Réintégrer comme joueur actif'
+                                : 'Passer en mode spectateur (absent)'
+                            }
+                            className={`min-w-[34px] min-h-[34px] px-2 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                              isSpec
+                                ? 'bg-sky-500/20 text-sky-200 hover:bg-sky-500/30'
+                                : 'text-slate-400 hover:text-sky-300 hover:bg-slate-800'
+                            }`}
+                          >
+                            {isSpec ? (
+                              <UserCheck className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onSend({ type: 'kick_player', playerId: p.id })}
+                            className="min-w-[34px] min-h-[34px] rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                            aria-label={`Retirer ${p.name}`}
+                            title={`Retirer ${p.name}`}
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
               )}
             </div>
+
+            {hasSessionScores && (
+              <div className={`border ${activeTheme.surfaceClass} rounded-2xl p-5 space-y-3.5`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
+                      <Trophy className="w-4 h-4 text-amber-400" />
+                      <span>Classement de la soirée</span>
+                    </h2>
+                    <p className="text-xs text-slate-400 tabular-nums">
+                      {roomState.sessionGamesPlayed ?? 0}{' '}
+                      {(roomState.sessionGamesPlayed ?? 0) <= 1 ? 'partie jouée' : 'parties jouées'} sur cette table
+                    </p>
+                  </div>
+
+                  {!confirmResetLobby ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetLobby(true)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-500/50 text-xs font-bold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset soirée</span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSend({ type: 'reset_session_scores' });
+                          setConfirmResetLobby(false);
+                        }}
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                      >
+                        Confirmer 0
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResetLobby(false)}
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {sessionRankedPlayers.slice(0, 6).map((p, idx) => (
+                    <div
+                      key={p.id}
+                      className={`flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl border ${
+                        idx === 0 && (p.sessionScore ?? 0) > 0
+                          ? 'bg-amber-400/15 border-amber-400/45 text-white'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono text-xs font-extrabold text-amber-400 w-5 tabular-nums">
+                          {idx + 1}.
+                        </span>
+                        <PlayerAvatar avatar={p.avatar} alt={p.name} size="xs" />
+                        <span className="text-sm font-semibold truncate">{p.name}</span>
+                      </div>
+                      <span className="font-mono text-sm font-extrabold text-amber-300 tabular-nums shrink-0">
+                        {(p.sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right: Game Tabs Switcher + Game Config + Launch Fullscreen */}
@@ -4144,6 +4387,60 @@ export function HostView({
                 </div>
               </div>
 
+              {/* Saved Host Presets */}
+              <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-amber-300 inline-flex items-center gap-1.5">
+                    <Bookmark className="w-3.5 h-3.5" />
+                    <span>Présets favoris de l’hôte</span>
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={presetNameInput}
+                    onChange={(e) => setPresetNameInput(e.target.value)}
+                    placeholder="Nom du preset (ex. Apéro 20Q)"
+                    maxLength={40}
+                    className="flex-1 min-w-[160px] h-9 px-3 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSavePreset}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    Sauvegarder réglages
+                  </button>
+                </div>
+                {presets.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {presets.map((preset) => (
+                      <div
+                        key={preset.id}
+                        className="inline-flex items-center rounded-lg bg-slate-900 border border-slate-700 overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleApplyPreset(preset)}
+                          className="px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:text-amber-300 hover:bg-slate-800 cursor-pointer"
+                          title="Appliquer ce preset à la table"
+                        >
+                          {preset.name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePreset(preset.id)}
+                          aria-label={`Supprimer ${preset.name}`}
+                          className="px-2 py-1.5 text-slate-500 hover:text-rose-400 hover:bg-slate-800 border-l border-slate-800 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Quick Mix Presets */}
               <div>
                 <span className="block text-xs font-medium text-slate-400 mb-2">
@@ -4965,24 +5262,94 @@ export function HostView({
 
               {/* Custom inside-joke questions */}
               <div className="pt-2 border-t border-slate-800">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div>
                     <p className="text-sm font-semibold text-white">
                       Questions privées de la table ({roomState.customQuestionsCount})
                     </p>
                     <p className="text-xs text-slate-400">
-                      Ajoutez des dossiers ou vannes sur vos potes
+                      Ajoutez, importez ou exportez vos dossiers sur vos potes
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowCustomForm((v) => !v)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>{showCustomForm ? 'Fermer' : 'Ajouter'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {roomState.customQuestions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleExportQuestions}
+                        className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        title="Exporter les questions privées en JSON"
+                      >
+                        <Download className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Exporter</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowImportBox((v) => !v);
+                        setImportFeedback(null);
+                      }}
+                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-sky-300 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{showImportBox ? 'Fermer import' : 'Importer'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomForm((v) => !v)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>{showCustomForm ? 'Fermer' : 'Ajouter'}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {showImportBox && (
+                  <div className="mt-3 bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] text-slate-400">
+                        Collez du JSON ou une ligne par question :{' '}
+                        <code className="text-slate-200">Question | A | B | C | D | 1</code>
+                      </p>
+                      <label className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-sky-300 inline-flex items-center gap-1.5 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>Fichier .json / .txt</span>
+                        <input
+                          type="file"
+                          accept=".json,.txt,application/json,text/plain"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            file.text().then((content) => {
+                              handleImportQuestions(content);
+                            }).catch(() => {});
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={importText}
+                      onChange={(e) => setImportText(e.target.value)}
+                      placeholder="Qui a renversé la Cara ? | Lucas | Thomas | Julie | Personne | 2"
+                      className="w-full p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none font-mono"
+                    />
+                    {importFeedback && (
+                      <p className="text-xs font-semibold text-amber-300">{importFeedback}</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleImportQuestions(importText)}
+                      disabled={!importText.trim()}
+                      className="w-full min-h-[38px] rounded-lg bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold cursor-pointer"
+                    >
+                      Importer ces questions
+                    </button>
+                  </div>
+                )}
 
                 {roomState.customQuestions.length > 0 && (
                   <div className="mt-3 space-y-2">
@@ -5096,7 +5463,7 @@ export function HostView({
               <button
                 type="button"
                 disabled={
-                  roomState.players.length === 0 ||
+                  activePlayers.length === 0 ||
                   !allReady ||
                   (catalog !== null && availablePoolCount === 0)
                 }
@@ -5105,8 +5472,8 @@ export function HostView({
               >
                 <Maximize2 className="w-5 h-5" />
                 <span>
-                  {roomState.players.length === 0
-                    ? 'Attends au moins 1 joueur'
+                  {activePlayers.length === 0
+                    ? 'Attends au moins 1 joueur actif'
                     : !allReady
                       ? `En attente des joueurs prêts (${readyPlayersCount}/${connectedPlayers.length})`
                       : 'Lancer la partie en plein écran'}
@@ -5241,6 +5608,15 @@ export function HostView({
           </div>
         </div>
       )}
+
+      <HostControlDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        roomState={roomState}
+        onSend={onSend}
+        muted={muted}
+        onToggleMute={onToggleMute}
+      />
     </div>
   );
 }

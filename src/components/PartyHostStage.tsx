@@ -194,25 +194,27 @@ function MoutonHostArena({
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-2">
-              {roomState.players.map((p) => {
-                const done = m.submittedPlayerIds.includes(p.id);
-                return (
-                  <div
-                    key={p.id}
-                    className={`px-3 py-2.5 rounded-2xl border flex items-center gap-2.5 transition-colors ${
-                      done
-                        ? 'bg-emerald-950/60 border-emerald-500/60 text-white'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <PlayerAvatar avatar={p.avatar} alt={p.name} size="sm" />
-                    <span className="text-xs font-bold truncate flex-1 text-left">
-                      {p.name}
-                    </span>
-                    {done && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
-                  </div>
-                );
-              })}
+              {roomState.players
+                .filter((p) => !p.spectator)
+                .map((p) => {
+                  const done = m.submittedPlayerIds.includes(p.id);
+                  return (
+                    <div
+                      key={p.id}
+                      className={`px-3 py-2.5 rounded-2xl border flex items-center gap-2.5 transition-colors ${
+                        done
+                          ? 'bg-emerald-950/60 border-emerald-500/60 text-white'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <PlayerAvatar avatar={p.avatar} alt={p.name} size="sm" />
+                      <span className="text-xs font-bold truncate flex-1 text-left">
+                        {p.name}
+                      </span>
+                      {done && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                    </div>
+                  );
+                })}
             </div>
 
             {!readOnlyTv && (
@@ -226,7 +228,7 @@ function MoutonHostArena({
                   <GitMerge className="w-5 h-5" />
                   <span>
                     Passer au regroupement ({m.submittedPlayerIds.length}/
-                    {roomState.players.length})
+                    {roomState.players.filter((p) => !p.spectator).length})
                   </span>
                 </button>
               </div>

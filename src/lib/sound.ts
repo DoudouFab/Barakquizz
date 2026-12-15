@@ -287,7 +287,63 @@ class SoundEngine {
     });
     this.playTone(987.77, 0.56, 'sine', 0.28, 0.44);
   }
+
+  /** Roulement de tambour avant un verdict ou gage */
+  public playDrumroll() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const hits = 14;
+    for (let i = 0; i < hits; i++) {
+      const t = i * 0.068;
+      const vol = 0.08 + (i / hits) * 0.14;
+      this.playTone(135 + (i % 2) * 18, 0.055, 'triangle', vol, t, 95);
+    }
+    // Cymbal crash accent at the end
+    this.playTone(523.25, 0.35, 'triangle', 0.22, hits * 0.068);
+    this.playTone(783.99, 0.35, 'sine', 0.16, hits * 0.068);
+  }
+
+  /** Applaudissements / bravo chaleureux de table */
+  public playApplause() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const sampleCount = Math.floor(ctx.sampleRate * 1.15);
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      const env = Math.sin((i / sampleCount) * Math.PI);
+      const burst = Math.sin(i * 0.0025) > -0.3 ? 1 : 0.45;
+      data[i] = (Math.random() * 2 - 1) * env * burst * 0.45;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1600, ctx.currentTime);
+    filter.Q.setValueAtTime(0.8, ctx.currentTime);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.45, ctx.currentTime);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.getOutputNode(ctx));
+    src.start(ctx.currentTime);
+  }
+
+  /** Klaxon apéro festif ("Pouet-pouet-poueeeet !") */
+  public playAirhorn() {
+    const bursts = [
+      { delay: 0, dur: 0.12 },
+      { delay: 0.15, dur: 0.12 },
+      { delay: 0.3, dur: 0.42 },
+    ];
+    bursts.forEach(({ delay, dur }) => {
+      this.playTone(392, dur, 'sawtooth', 0.16, delay, undefined, 2200);
+      this.playTone(493.88, dur, 'sawtooth', 0.13, delay, undefined, 2200);
+      this.playTone(587.33, dur, 'square', 0.08, delay, undefined, 2400);
+    });
+  }
 }
 
 export const soundEngine = new SoundEngine();
+
 

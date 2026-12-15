@@ -128,6 +128,10 @@
           "type": "array",
           "description": "Bounded list of player public standings (max 24)"
         },
+        "sessionGamesPlayed": {
+          "type": "integer",
+          "description": "Cumulative count of completed games during the current evening session"
+        },
         "hostNow": {
           "type": "number",
           "description": "Host epoch ms clock snapshot for timer synchronization"
@@ -309,6 +313,14 @@
         },
         "score": {
           "type": "integer"
+        },
+        "sessionScore": {
+          "type": "integer",
+          "description": "Cumulative evening score across games"
+        },
+        "spectator": {
+          "type": "boolean",
+          "description": "Whether the player is currently observing without blocking active rounds"
         },
         "streak": {
           "type": "integer"

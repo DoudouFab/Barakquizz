@@ -55,8 +55,8 @@ export function PlayerAvatar({
 }
 
 /**
- * Crops center square and resizes any picked photo/selfie to 128x128 JPEG
- * so it stays tiny (<15 KB) over WebSockets.
+ * Crops center square and resizes any picked photo/selfie to 96x96 JPEG
+ * so it stays ultra-light (<6-10 KB) over WebSockets & Firestore standings.
  */
 export function compressSelfieImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -66,20 +66,27 @@ export function compressSelfieImage(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Format d’image non reconnu.'));
       img.onload = () => {
-        const size = 128;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
+        const renderAt = (size: number, quality: number) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return null;
+          const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+          const sx = Math.max(0, ((img.naturalWidth || img.width) - minSide) / 2);
+          const sy = Math.max(0, ((img.naturalHeight || img.height) - minSide) / 2);
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          return canvas.toDataURL('image/jpeg', quality);
+        };
+
+        let dataUrl = renderAt(96, 0.65);
+        if (!dataUrl) {
           reject(new Error('Canvas indisponible.'));
           return;
         }
-        const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
-        const sx = Math.max(0, ((img.naturalWidth || img.width) - minSide) / 2);
-        const sy = Math.max(0, ((img.naturalHeight || img.height) - minSide) / 2);
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        if (dataUrl.length > 12000) {
+          dataUrl = renderAt(80, 0.55) ?? dataUrl;
+        }
         resolve(dataUrl);
       };
       img.src = String(reader.result || '');

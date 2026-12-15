@@ -374,6 +374,7 @@ export function TvDisplayView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {roomState.players.map((p) => {
                     const team = getTeamMeta(p);
+                    const isSpec = Boolean(p.spectator);
                     return (
                       <div
                         key={p.id}
@@ -383,12 +384,15 @@ export function TvDisplayView({
                         <div className="min-w-0 flex-1">
                           <p className="font-bold text-white text-base truncate">{p.name}</p>
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            {team && (
+                            {isSpec && (
+                              <span className="text-sky-300 font-bold">Spectateur</span>
+                            )}
+                            {team && !isSpec && (
                               <span style={{ color: team.accentColor }} className="font-medium">
                                 {team.emoji} {team.name}
                               </span>
                             )}
-                            {roomState.settings.readyMode !== 'off' && p.connected && (
+                            {!isSpec && roomState.settings.readyMode !== 'off' && p.connected && (
                               <span className={p.ready ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
                                 {p.ready ? 'Prêt' : 'En attente'}
                               </span>
@@ -874,6 +878,11 @@ export function TvDisplayView({
                   <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
                     {(roomState.players[1].score ?? 0).toLocaleString('fr-FR')} pts
                   </p>
+                  {(roomState.sessionGamesPlayed ?? 0) > 0 && (
+                    <p className="text-[11px] font-mono text-amber-300 mt-1 tabular-nums">
+                      Soirée : {(roomState.players[1].sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -906,6 +915,15 @@ export function TvDisplayView({
                   <p className="font-mono text-3xl font-extrabold tabular-nums mt-3">
                     {(roomState.players[0].score ?? 0).toLocaleString('fr-FR')} pts
                   </p>
+                  {(roomState.sessionGamesPlayed ?? 0) > 0 && (
+                    <p
+                      className={`text-xs font-mono font-bold mt-1 tabular-nums ${
+                        roomState.settings.teamMode ? 'text-amber-300' : 'text-slate-900/80'
+                      }`}
+                    >
+                      Soirée : {(roomState.players[0].sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -925,6 +943,11 @@ export function TvDisplayView({
                   <p className="font-mono text-2xl font-extrabold text-slate-200 tabular-nums mt-3">
                     {(roomState.players[2].score ?? 0).toLocaleString('fr-FR')} pts
                   </p>
+                  {(roomState.sessionGamesPlayed ?? 0) > 0 && (
+                    <p className="text-[11px] font-mono text-amber-300 mt-1 tabular-nums">
+                      Soirée : {(roomState.players[2].sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                    </p>
+                  )}
                 </div>
               )}
             </div>

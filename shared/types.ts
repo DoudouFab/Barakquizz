@@ -283,6 +283,8 @@ export interface Player {
   activeShieldCurrent: boolean;
   eliminatedOptionsCurrent: number[];
   connected: boolean;
+  sessionScore?: number;
+  spectator?: boolean;
   answerHistory?: PlayerAnswerRecord[];
   // Optional party-game metadata stored cleanly on player objects
   partyTeam?: 'red' | 'blue' | null;
@@ -883,6 +885,7 @@ export interface RoomPublicState {
   podiumQuestions?: PodiumQuestionRecap[] | null;
   partyState?: PartyPublicState | null;
   partyPrivate?: PartyPrivateView | null;
+  sessionGamesPlayed?: number;
   serverNow: number;
 }
 
@@ -1099,6 +1102,9 @@ export type ClientMessage =
   | { type: 'toggle_auto_pause' }
   | { type: 'restart_game' }
   | { type: 'kick_player'; playerId: string }
+  | { type: 'set_player_spectator'; playerId: string; spectator: boolean }
+  | { type: 'reset_session_scores' }
+  | { type: 'force_skip_waiting' }
   | { type: 'send_reaction'; text: string }
   // --- Mouton Mouton ---
   | { type: 'mouton_submit'; answer: string }

@@ -166,6 +166,7 @@ service cloud.firestore {
           'podiumQuestions',
           'partyState',
           'standings',
+          'sessionGamesPlayed',
           'hostNow',
           'createdAt',
           'updatedAt'
@@ -232,6 +233,7 @@ service cloud.firestore {
         && data.standings is list
         && data.standings.size() <= 24
         && (data.standings.size() == 0 || data.standings[0] is map)
+        && (!('sessionGamesPlayed' in data) || (data.sessionGamesPlayed is int && data.sessionGamesPlayed >= 0 && data.sessionGamesPlayed <= 10000))
         && data.hostNow is number
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -310,6 +312,8 @@ service cloud.firestore {
           'teamId',
           'ready',
           'score',
+          'sessionScore',
+          'spectator',
           'streak',
           'lastPointsEarned',
           'lastAnswerCorrect',
@@ -350,6 +354,8 @@ service cloud.firestore {
         && (data.get('teamId', null) == null || data.teamId in ['diables', 'frites', 'trappistes', 'barakis'])
         && data.ready is bool
         && data.score is int
+        && (data.get('sessionScore', 0) is int && data.get('sessionScore', 0) >= 0)
+        && data.get('spectator', false) is bool
         && data.streak is int
         && data.lastPointsEarned is int
         && (data.get('lastAnswerCorrect', null) == null || data.lastAnswerCorrect is bool)
@@ -506,12 +512,14 @@ service cloud.firestore {
             'customQuestionsCount',
             'customQuestions',
             'standings',
+            'sessionGamesPlayed',
             'hostNow',
             'updatedAt'
           ])
-          // Action 2: Host refreshes standings & clock sync
+          // Action 2: Host refreshes standings, session tally & clock sync
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'standings',
+            'sessionGamesPlayed',
             'hostNow',
             'updatedAt'
           ])
@@ -533,6 +541,7 @@ service cloud.firestore {
             'revealStats',
             'podiumQuestions',
             'standings',
+            'sessionGamesPlayed',
             'hostNow',
             'updatedAt'
           ])
@@ -634,21 +643,25 @@ service cloud.firestore {
           return room.closed == false
             && data.roomHostUid == room.hostUid
             && data.score == 0
+            && data.get('sessionScore', 0) == 0
+            && data.get('spectator', false) == (room.phase != 'LOBBY')
             && data.streak == 0
             && data.lastPointsEarned == 0
-            && data.eliminated == (room.phase != 'LOBBY' && room.settings.suddenDeathEnabled);
+            && data.eliminated == (room.phase != 'LOBBY');
         }
 
         function isPlayerUpdateForRoom(data, prev, room) {
           return room.closed == false
             && (
-              // Tier 1: Room Host manages scores, eliminations, jokers, party secrets & round resets
+              // Tier 1: Room Host manages scores, spectator status, eliminations, jokers, party secrets & round resets
               (
                 room.hostUid == request.auth.uid
                 && data.diff(prev).affectedKeys().hasOnly([
                   'teamId',
                   'ready',
                   'score',
+                  'sessionScore',
+                  'spectator',
                   'streak',
                   'lastPointsEarned',
                   'lastAnswerCorrect',

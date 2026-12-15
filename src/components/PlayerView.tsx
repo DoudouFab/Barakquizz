@@ -3,6 +3,7 @@ import {
   Check,
   Clock,
   Crown,
+  Eye,
   Flame,
   HelpCircle,
   Lock,
@@ -67,12 +68,18 @@ export function PlayerView({
   const podiumSoundPlayedRef = useRef<boolean>(false);
 
   const me = roomState.players.find((p) => p.id === playerId);
-  const myRank = roomState.players.findIndex((p) => p.id === playerId) + 1;
+  const isSpectator = Boolean(me?.spectator);
+  const isActiveSpectator = isSpectator && roomState.phase !== 'LOBBY';
+  const activeRankedPlayers = roomState.players.filter((p) => !p.spectator);
+  const myRank = isSpectator
+    ? 0
+    : activeRankedPlayers.findIndex((p) => p.id === playerId) + 1;
   const isSecretScores = !roomState.settings.showIntermediateLeaderboard;
   const myTeam = me?.teamId
     ? TEAMS_META.find((t) => t.id === me.teamId) ?? null
     : null;
-  const connectedPlayers = roomState.players.filter((p) => p.connected);
+  const activeLobbyPlayers = roomState.players.filter((p) => !p.spectator);
+  const connectedPlayers = activeLobbyPlayers.filter((p) => p.connected);
   const readyCount = connectedPlayers.filter((p) => p.ready).length;
   const activeTeams = TEAMS_META.slice(0, roomState.settings.teamCount ?? 2);
   const teamStandings = activeTeams
@@ -90,9 +97,11 @@ export function PlayerView({
     }
   }, [roomState.phase, roomState.currentQuestionIndex]);
 
-  const totalPlayers = roomState.players.length;
-  const isWinner = myRank === 1 && totalPlayers >= 1;
-  const isLoser = totalPlayers >= 2 && myRank === totalPlayers;
+  const totalPlayers = activeRankedPlayers.length;
+  const isWinner = !isSpectator && myRank === 1 && totalPlayers >= 1;
+  const isLoser = !isSpectator && totalPlayers >= 2 && myRank === totalPlayers;
+  const hasSessionScore =
+    (roomState.sessionGamesPlayed ?? 0) > 0 || (me?.sessionScore ?? 0) > 0;
 
   // Sound feedback on personal reveal
   useEffect(() => {
@@ -101,13 +110,14 @@ export function PlayerView({
       lastRevealQuestionRef.current !== roomState.currentQuestionIndex
     ) {
       lastRevealQuestionRef.current = roomState.currentQuestionIndex;
+      if (isSpectator) return;
       if (me?.lastAnswerCorrect === true) {
         soundEngine.playCorrect();
       } else if (me?.lastAnswerCorrect === false) {
         soundEngine.playWrong();
       }
     }
-  }, [roomState.phase, roomState.currentQuestionIndex, me?.lastAnswerCorrect]);
+  }, [roomState.phase, roomState.currentQuestionIndex, me?.lastAnswerCorrect, isSpectator]);
 
   // Automatic Winner / Loser sound when the final PODIUM scoreboard appears
   useEffect(() => {
@@ -115,7 +125,7 @@ export function PlayerView({
       podiumSoundPlayedRef.current = false;
       return;
     }
-    if (podiumSoundPlayedRef.current || myRank <= 0) return;
+    if (isSpectator || podiumSoundPlayedRef.current || myRank <= 0) return;
     podiumSoundPlayedRef.current = true;
 
     if (isWinner) {
@@ -123,7 +133,7 @@ export function PlayerView({
     } else if (isLoser) {
       soundEngine.playLoser();
     }
-  }, [roomState.phase, myRank, isWinner, isLoser]);
+  }, [roomState.phase, myRank, isWinner, isLoser, isSpectator]);
 
   // Countdown bar on player phone
   useEffect(() => {
@@ -192,7 +202,9 @@ export function PlayerView({
 
   const isGameScreen = roomState.phase !== 'LOBBY';
   const isActiveQuestionView =
-    roomState.phase === 'QUESTION_ACTIVE' && Boolean(roomState.currentQuestion);
+    !isActiveSpectator &&
+    roomState.phase === 'QUESTION_ACTIVE' &&
+    Boolean(roomState.currentQuestion);
 
   const currentPrompt = roomState.currentQuestion?.prompt ?? '';
   const currentOptions = roomState.currentQuestion?.options ?? [];
@@ -276,10 +288,16 @@ export function PlayerView({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {activeGame === 'quiz' && (
-            <span className={`font-mono text-xs sm:text-sm font-extrabold ${activeTheme.accentTextClass} tabular-nums whitespace-nowrap mr-0.5`}>
-              {(me?.score ?? 0).toLocaleString('fr-FR')} pts
+          {isSpectator ? (
+            <span className="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/40 text-[10px] sm:text-xs font-bold text-sky-200 whitespace-nowrap mr-0.5">
+              Spectateur
             </span>
+          ) : (
+            activeGame === 'quiz' && (
+              <span className={`font-mono text-xs sm:text-sm font-extrabold ${activeTheme.accentTextClass} tabular-nums whitespace-nowrap mr-0.5`}>
+                {(me?.score ?? 0).toLocaleString('fr-FR')} pts
+              </span>
+            )
           )}
           {onBrowseHome && (
             <button
@@ -353,8 +371,64 @@ export function PlayerView({
           </div>
         )}
 
+        {/* SPECTATOR MODE (mid-game joiners or host-paused players) */}
+        {isActiveSpectator && (
+          <div className="flex-1 flex flex-col justify-between gap-5">
+            <div className={`border rounded-2xl p-6 text-center space-y-4 ${activeTheme.surfaceClass} border-sky-500/45`}>
+              <div className="w-12 h-12 rounded-2xl bg-sky-500/20 border border-sky-400/40 text-sky-300 mx-auto flex items-center justify-center">
+                <Eye className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-xs font-mono font-bold uppercase tracking-wider text-sky-300">
+                  Mode Spectateur · {activeGameMeta.shortTitle}
+                </p>
+                <h1 className="font-display text-2xl font-extrabold text-white">
+                  Tu observes la manche en cours
+                </h1>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Tu ne bloques pas les tours ni les votes. Tu entreras automatiquement en jeu dès
+                  la prochaine partie ou quand l’animateur te réactivera depuis sa régie.
+                </p>
+                {hasSessionScore && (
+                  <p className="inline-block mt-1 px-3 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 font-mono text-xs font-bold text-amber-300 tabular-nums">
+                    Score soirée : {(me?.sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                  </p>
+                )}
+              </div>
+
+              {activeRankedPlayers.length > 0 &&
+                (roomState.phase === 'PODIUM' ||
+                  roomState.phase === 'PARTY_ACTIVE' ||
+                  !isSecretScores) && (
+                  <div className="pt-3 border-t border-slate-800 space-y-2 text-left">
+                    <p className="text-xs font-semibold text-slate-400">
+                      Joueurs en lice ({activeRankedPlayers.length})
+                    </p>
+                    {activeRankedPlayers.slice(0, 6).map((p, idx) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/60 border border-slate-800 text-xs sm:text-sm"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono text-slate-400 tabular-nums">{idx + 1}.</span>
+                          <PlayerAvatar avatar={p.avatar} alt={p.name} size="xs" />
+                          <span className="text-slate-200 font-medium truncate">{p.name}</span>
+                        </div>
+                        <span className="font-mono font-bold text-amber-300 tabular-nums shrink-0">
+                          {(p.score ?? 0).toLocaleString('fr-FR')} pts
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </div>
+
+            <ReactionBar onSend={(text) => onSend({ type: 'send_reaction', text })} />
+          </div>
+        )}
+
         {/* PARTY GAMES ACTIVE SCREEN */}
-        {roomState.phase === 'PARTY_ACTIVE' && roomState.partyState && (
+        {!isActiveSpectator && roomState.phase === 'PARTY_ACTIVE' && roomState.partyState && (
           <PartyPlayerStage
             roomState={roomState}
             playerId={playerId}
@@ -386,17 +460,27 @@ export function PlayerView({
                   Tout se gère depuis l’écran central. Garde ton téléphone en main dès que la partie démarre.
                 </p>
                 <p className={`mt-2.5 text-xs font-medium ${activeTheme.accentTextClass} tabular-nums`}>
-                  {roomState.players.length}{' '}
-                  {roomState.players.length <= 1 ? 'joueur connecté' : 'joueurs autour de la table'}
+                  {activeLobbyPlayers.length}{' '}
+                  {activeLobbyPlayers.length <= 1 ? 'joueur actif' : 'joueurs actifs'}
                   {activeGame === 'quiz' &&
                   roomState.settings.readyMode !== 'off' &&
                   connectedPlayers.length > 0
                     ? ` · ${readyCount}/${connectedPlayers.length} prêts`
                     : ''}
                 </p>
+                {hasSessionScore && (
+                  <p className="mt-1.5 text-xs font-mono font-bold text-amber-300 tabular-nums">
+                    Score soirée : {(me?.sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                  </p>
+                )}
+                {isSpectator && (
+                  <p className="mt-2 px-3 py-2 rounded-xl bg-sky-500/15 border border-sky-400/40 text-xs font-semibold text-sky-200">
+                    Tu es actuellement marqué en mode spectateur par l’animateur.
+                  </p>
+                )}
               </div>
 
-              {activeGame === 'codenames' && (
+              {activeGame === 'codenames' && !isSpectator && (
                 <div className="pt-2 border-t border-slate-800 text-xs text-slate-300">
                   {me?.partyTeam ? (
                     <p>
@@ -417,7 +501,7 @@ export function PlayerView({
                 </div>
               )}
 
-              {activeGame === 'quiz' && roomState.settings.teamMode && (
+              {activeGame === 'quiz' && roomState.settings.teamMode && !isSpectator && (
                 <div className="pt-3 border-t border-slate-800 text-left">
                   <p className="text-xs font-medium text-slate-400 mb-2">
                     Choisis ton équipe
@@ -425,7 +509,7 @@ export function PlayerView({
                   <div className="grid grid-cols-2 gap-2">
                     {activeTeams.map((team) => {
                       const selected = me?.teamId === team.id;
-                      const count = roomState.players.filter(
+                      const count = activeLobbyPlayers.filter(
                         (p) => p.teamId === team.id
                       ).length;
                       return (
@@ -454,7 +538,7 @@ export function PlayerView({
                 </div>
               )}
 
-              {activeGame === 'quiz' && roomState.settings.readyMode !== 'off' && (
+              {activeGame === 'quiz' && roomState.settings.readyMode !== 'off' && !isSpectator && (
                 <div className="pt-2">
                   <button
                     type="button"
@@ -538,7 +622,7 @@ export function PlayerView({
         )}
 
         {/* QUESTION INTRO */}
-        {roomState.phase === 'QUESTION_INTRO' && (
+        {!isActiveSpectator && roomState.phase === 'QUESTION_INTRO' && (
           <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center py-2 gap-3 sm:gap-4">
             <p className="font-mono text-sm sm:text-base font-bold text-amber-400 tabular-nums">
               Question {roomState.currentQuestionIndex + 1} / {roomState.totalQuestions}
@@ -654,7 +738,9 @@ export function PlayerView({
         )}
 
         {/* QUESTION ACTIVE — Ultra-large readable typography guaranteed to fit on ONE smartphone screen */}
-        {roomState.phase === 'QUESTION_ACTIVE' && roomState.currentQuestion && (
+        {!isActiveSpectator &&
+          roomState.phase === 'QUESTION_ACTIVE' &&
+          roomState.currentQuestion && (
           <div className="flex-1 min-h-0 flex flex-col justify-between gap-1.5 sm:gap-2.5 overflow-hidden">
             {/* Compact Top Timer & Progress */}
             <div className="shrink-0">
@@ -926,7 +1012,8 @@ export function PlayerView({
         )}
 
         {/* QUESTION REVEAL: Each player sees ONLY their own points + the answer */}
-        {roomState.phase === 'QUESTION_REVEAL' &&
+        {!isActiveSpectator &&
+          roomState.phase === 'QUESTION_REVEAL' &&
           roomState.currentQuestion &&
           roomState.revealStats && (
             <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 sm:gap-4">
@@ -1056,7 +1143,8 @@ export function PlayerView({
           )}
 
         {/* LEADERBOARD (only if intermediate leaderboard is enabled) & PODIUM */}
-        {(roomState.phase === 'LEADERBOARD' || roomState.phase === 'PODIUM') && (
+        {!isActiveSpectator &&
+          (roomState.phase === 'LEADERBOARD' || roomState.phase === 'PODIUM') && (
           <div className="flex-1 flex flex-col justify-between gap-5">
             <div
               className={`rounded-2xl p-6 text-center border ${
@@ -1113,6 +1201,11 @@ export function PlayerView({
               <p className="font-mono text-2xl font-bold text-amber-400 tabular-nums mt-1">
                 {(me?.score ?? 0).toLocaleString('fr-FR')} pts
               </p>
+              {hasSessionScore && (
+                <p className="text-xs font-mono font-bold text-slate-300 mt-1 tabular-nums">
+                  Total soirée : {(me?.sessionScore ?? 0).toLocaleString('fr-FR')} pts
+                </p>
+              )}
 
               {roomState.settings.teamMode && (
                 <div className="mt-4 space-y-2 text-left">
