@@ -343,7 +343,7 @@ export default function App() {
             void fs.createRoom(game);
             return;
           }
-          if (!ws.connected && ws.serverUnreachable) {
+          if (!ws.connected && ws.serverUnreachable && preferredTransport === null) {
             setPreferredTransport('cloud');
             void fs.createRoom(game);
             return;
@@ -365,7 +365,7 @@ export default function App() {
           setBrowsingHome(false);
           if (isCloud) {
             void fs.watchTv(code);
-          } else if (!ws.connected && ws.serverUnreachable) {
+          } else if (!ws.connected && ws.serverUnreachable && preferredTransport === null) {
             setPreferredTransport('cloud');
             void fs.watchTv(code);
           } else {

@@ -2487,11 +2487,12 @@ export function useFirestoreGame() {
       const candidates: Array<{
         standings: Player[];
         podiumQuestions: PodiumQuestionRecap[] | null;
+        omitPodiumQuestions?: boolean;
       }> = [
         { standings: fullStandings, podiumQuestions: fullPodiumQuestions },
         { standings: fullStandings, podiumQuestions: compactPodiumQuestions },
-        { standings: fullStandings, podiumQuestions: null },
-        { standings: compactStandings, podiumQuestions: null },
+        { standings: fullStandings, podiumQuestions: null, omitPodiumQuestions: true },
+        { standings: compactStandings, podiumQuestions: null, omitPodiumQuestions: true },
       ];
 
       const estimateBytes = (val: unknown): number => {
@@ -2523,19 +2524,25 @@ export function useFirestoreGame() {
         const cand = candidates[i];
         try {
           lastStandingsJsonRef.current = JSON.stringify(cand.standings);
-          await updateDoc(
-            doc(db, 'rooms', room.roomCode),
-            stripUndefinedDeep({
-              phase: 'PODIUM',
-              totalQuestions: Math.max(0, Math.min(100, Math.round(totalCount || 0))),
-              phaseEndsAt: null,
-              autoAdvancePaused: false,
-              podiumQuestions: cand.podiumQuestions,
-              standings: cand.standings,
-              hostNow: Date.now(),
-              updatedAt: serverTimestamp(),
-            })
-          );
+          const payload: Record<string, unknown> = cand.omitPodiumQuestions
+            ? {
+                phase: 'PODIUM',
+                phaseEndsAt: null,
+                standings: cand.standings,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              }
+            : {
+                phase: 'PODIUM',
+                totalQuestions: Math.max(0, Math.min(100, Math.round(totalCount || 0))),
+                phaseEndsAt: null,
+                autoAdvancePaused: false,
+                podiumQuestions: cand.podiumQuestions,
+                standings: cand.standings,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              };
+          await updateDoc(doc(db, 'rooms', room.roomCode), stripUndefinedDeep(payload));
           if (roomDocRef.current) {
             roomDocRef.current = {
               ...roomDocRef.current,
@@ -2556,7 +2563,18 @@ export function useFirestoreGame() {
             msg.includes('document too large') ||
             msg.includes('resource-exhausted') ||
             msg.includes('invalid-argument');
-          if (!isSizeOrArgError || i === candidates.length - 1) {
+          const isPermErrorOnPodiumQuestions =
+            (msg.includes('permission') || msg.includes('insufficient permissions')) &&
+            !cand.omitPodiumQuestions;
+          if (isPermErrorOnPodiumQuestions) {
+            // Jump directly to first candidate that omits podiumQuestions
+            const fallbackIdx = candidates.findIndex((c, idx) => idx > i && c.omitPodiumQuestions);
+            if (fallbackIdx !== -1) {
+              i = fallbackIdx - 1;
+              continue;
+            }
+          }
+          if ((!isSizeOrArgError && !isPermErrorOnPodiumQuestions) || i === candidates.length - 1) {
             handleFirestoreError(err, OperationType.UPDATE, `rooms/${room.roomCode}`);
           }
         }

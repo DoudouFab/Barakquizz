@@ -331,12 +331,19 @@ export function useGameSocket() {
         setCreatingRoom(true);
         return;
       }
+      if (serverUnreachable) {
+        setCreatingRoom(false);
+        setErrorMessage(
+          'Aucun serveur Node local détecté sur cette adresse (normal sur GitHub Pages). Utilise Cloud Firestore pour jouer à plusieurs téléphones, ou lance le mode Solo / Passe-passe.'
+        );
+        return;
+      }
       // Queue room creation while socket connects (or trigger immediate reconnect)
       pendingCreateGameRef.current = game;
       setCreatingRoom(true);
       connect();
     },
-    [connect, sendMessage]
+    [connect, sendMessage, serverUnreachable]
   );
 
   const joinRoom = useCallback(

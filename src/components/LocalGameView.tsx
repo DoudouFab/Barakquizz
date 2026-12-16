@@ -645,13 +645,15 @@ export function LocalGameView({
 
               <button
                 type="button"
-                disabled={loadingBank}
+                disabled={loadingBank || categories.length === 0}
                 onClick={startLocalGame}
-                className="w-full min-h-[52px] rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-display text-base sm:text-lg font-extrabold cursor-pointer"
+                className="w-full min-h-[52px] rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 disabled:opacity-80 text-slate-950 font-display text-base sm:text-lg font-extrabold cursor-pointer"
               >
                 {loadingBank
                   ? 'Chargement des 60 000+ questions...'
-                  : 'C’est parti ! Lancer la partie'}
+                  : categories.length === 0
+                    ? 'Choisis au moins une catégorie'
+                    : 'C’est parti ! Lancer la partie'}
               </button>
             </div>
           </div>

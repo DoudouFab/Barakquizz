@@ -383,15 +383,15 @@ export function LandingScreen({
                         ? 'Cloud Firestore en ligne'
                         : 'Initialisation Firestore...'
                       : wsConnected || connected
-                        ? 'Serveur en ligne'
+                        ? 'Serveur local en ligne'
                         : serverUnreachable
-                          ? 'Cloud Firestore prêt'
+                          ? 'Serveur local indisponible'
                           : 'Connexion en cours...'}
                   </span>
                 </div>
               </div>
 
-              {transportMode === 'cloud' && (
+              {transportMode === 'cloud' ? (
                 <div className="mb-4 px-3.5 py-3 rounded-xl bg-slate-950/90 border border-emerald-500/35 text-xs space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-emerald-300 font-semibold min-w-0">
@@ -439,6 +439,45 @@ export function LandingScreen({
                     </div>
                   )}
                 </div>
+              ) : (
+                <div className="mb-4 px-3.5 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-xs space-y-2.5">
+                  {serverUnreachable && !wsConnected ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-amber-200">
+                      <span>
+                        Serveur Node local non détecté ici (sur GitHub Pages ou sans serveur Node, utilise Cloud Firestore pour jouer à plusieurs téléphones).
+                      </span>
+                      {onChangeTransport && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClearError();
+                            onChangeTransport('cloud');
+                          }}
+                          className="min-h-[32px] px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold whitespace-nowrap cursor-pointer"
+                        >
+                          Revenir sur Cloud Firestore
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-emerald-300 font-semibold">
+                      Serveur local connecté — idéal en Wi-Fi sur un même serveur Node.
+                    </div>
+                  )}
+                  {onPlayLocal && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-slate-400">
+                      <span>Un seul téléphone ou hors-ligne ?</span>
+                      <button
+                        type="button"
+                        onClick={onPlayLocal}
+                        className="text-amber-300 hover:text-amber-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>Jouer au Quiz Solo / Passe-passe sans réseau</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
 
               {errorMessage && (
@@ -465,7 +504,7 @@ export function LandingScreen({
                             </span>
                           </button>
                         )}
-                        {onChangeTransport && (
+                        {onChangeTransport && (!serverUnreachable || wsConnected) && (
                           <button
                             type="button"
                             onClick={() => {
@@ -489,6 +528,32 @@ export function LandingScreen({
                         )}
                       </div>
                     )}
+                  {transportMode === 'ws' && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {onChangeTransport && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClearError();
+                            onChangeTransport('cloud');
+                          }}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Passer sur Cloud Firestore</span>
+                        </button>
+                      )}
+                      {onPlayLocal && (
+                        <button
+                          type="button"
+                          onClick={onPlayLocal}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Mode Solo / Passe-passe</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
