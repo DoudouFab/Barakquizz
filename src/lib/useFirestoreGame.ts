@@ -1810,7 +1810,9 @@ export function useFirestoreGame() {
         curRoom.phase,
         curRoom.partyState ?? null
       );
+      const prevStandingsJson = lastStandingsJsonRef.current;
       try {
+        lastStandingsJsonRef.current = JSON.stringify(nextStandings);
         const batch = writeBatch(db);
         for (const p of updatedPlayers) {
           if ((bonuses[p.id] ?? 0) > 0) {
@@ -1829,7 +1831,6 @@ export function useFirestoreGame() {
         await batch.commit();
         if (gen === hostSessionGenerationRef.current) {
           hostPlayersRef.current = updatedPlayers;
-          lastStandingsJsonRef.current = JSON.stringify(nextStandings);
           if (roomDocRef.current && roomDocRef.current.roomCode === roomCode) {
             roomDocRef.current = {
               ...roomDocRef.current,
@@ -1841,6 +1842,7 @@ export function useFirestoreGame() {
       } catch (err) {
         if (gen === hostSessionGenerationRef.current) {
           sessionBonusAwardedRef.current = false;
+          lastStandingsJsonRef.current = prevStandingsJson;
         }
         handleFirestoreError(err, OperationType.WRITE, `rooms/${roomCode}`);
       }
@@ -2525,17 +2527,9 @@ export function useFirestoreGame() {
             doc(db, 'rooms', room.roomCode),
             stripUndefinedDeep({
               phase: 'PODIUM',
-              currentQuestionIndex: Math.max(-1, Math.min(100, Math.round(room.currentQuestionIndex ?? 0))),
               totalQuestions: Math.max(0, Math.min(100, Math.round(totalCount || 0))),
-              specialRound: room.specialRound ?? 'normal',
-              isDoublePoints: Boolean(room.isDoublePoints),
-              isSubsidiary: Boolean(room.isSubsidiary),
-              currentQuestion: room.currentQuestion ?? null,
-              questionStartedAt: room.questionStartedAt ?? null,
-              questionDurationMs: Math.max(0, Math.min(600000, Math.round(room.questionDurationMs || 0))),
               phaseEndsAt: null,
               autoAdvancePaused: false,
-              revealStats: room.revealStats ?? null,
               podiumQuestions: cand.podiumQuestions,
               standings: cand.standings,
               hostNow: Date.now(),
@@ -5592,7 +5586,11 @@ export function useFirestoreGame() {
           );
           setRoomState(toRoomPublicState(room, hostViewPlayers));
 
-          if (!processingRevealRef.current && !processingAdvanceRef.current) {
+          if (
+            !snapshot.metadata.hasPendingWrites &&
+            !processingRevealRef.current &&
+            !processingAdvanceRef.current
+          ) {
             const publicStandings = buildPublicStandings(
               list,
               room.settings,
@@ -6682,6 +6680,7 @@ export function useFirestoreGame() {
               batch.update(doc(db, 'rooms', code), {
                 activeGame: 'mouton',
                 phase: 'PARTY_ACTIVE',
+                podiumQuestions: null,
                 partyState: stripUndefinedDeep(partyState),
                 standings,
                 hostNow: Date.now(),
