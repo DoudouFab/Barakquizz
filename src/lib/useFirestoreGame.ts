@@ -1777,6 +1777,7 @@ export function useFirestoreGame() {
     async (roomCode: string, curRoom: FirestoreRoomDoc, playersList: FirestorePlayerRecord[]) => {
       if (sessionBonusAwardedRef.current) return;
       if (!isRoomAtFinalPodium(curRoom.phase, curRoom.partyState ?? null)) return;
+      const gen = hostSessionGenerationRef.current;
       sessionBonusAwardedRef.current = true;
       const bonuses = computeSessionPodiumBonuses({
         activeGame: curRoom.activeGame ?? 'quiz',
@@ -1798,26 +1799,17 @@ export function useFirestoreGame() {
             ? newGameSecretsRef.current.data.roles
             : null,
       });
-      const nextGamesPlayed = (curRoom.sessionGamesPlayed ?? 0) + 1;
+      const nextGamesPlayed = Math.max(0, Math.round((curRoom.sessionGamesPlayed ?? 0) + 1));
       const updatedPlayers = playersList.map((p) => ({
         ...p,
-        sessionScore: (p.sessionScore ?? 0) + (bonuses[p.id] ?? 0),
+        sessionScore: Math.max(0, Math.round((p.sessionScore ?? 0) + (bonuses[p.id] ?? 0))),
       }));
-      hostPlayersRef.current = updatedPlayers;
       const nextStandings = buildPublicStandings(
         updatedPlayers,
         curRoom.settings,
         curRoom.phase,
         curRoom.partyState ?? null
       );
-      lastStandingsJsonRef.current = JSON.stringify(nextStandings);
-      if (roomDocRef.current && roomDocRef.current.roomCode === roomCode) {
-        roomDocRef.current = {
-          ...roomDocRef.current,
-          sessionGamesPlayed: nextGamesPlayed,
-          standings: nextStandings,
-        };
-      }
       try {
         const batch = writeBatch(db);
         for (const p of updatedPlayers) {
@@ -1835,8 +1827,22 @@ export function useFirestoreGame() {
           updatedAt: serverTimestamp(),
         });
         await batch.commit();
+        if (gen === hostSessionGenerationRef.current) {
+          hostPlayersRef.current = updatedPlayers;
+          lastStandingsJsonRef.current = JSON.stringify(nextStandings);
+          if (roomDocRef.current && roomDocRef.current.roomCode === roomCode) {
+            roomDocRef.current = {
+              ...roomDocRef.current,
+              sessionGamesPlayed: nextGamesPlayed,
+              standings: nextStandings,
+            };
+          }
+        }
       } catch (err) {
-        console.error('maybeAwardSessionScoresFs error:', err);
+        if (gen === hostSessionGenerationRef.current) {
+          sessionBonusAwardedRef.current = false;
+        }
+        handleFirestoreError(err, OperationType.WRITE, `rooms/${roomCode}`);
       }
     },
     []
@@ -2519,17 +2525,17 @@ export function useFirestoreGame() {
             doc(db, 'rooms', room.roomCode),
             stripUndefinedDeep({
               phase: 'PODIUM',
-              currentQuestionIndex: room.currentQuestionIndex,
-              totalQuestions: totalCount,
+              currentQuestionIndex: Math.max(-1, Math.min(100, Math.round(room.currentQuestionIndex ?? 0))),
+              totalQuestions: Math.max(0, Math.min(100, Math.round(totalCount || 0))),
               specialRound: room.specialRound ?? 'normal',
-              isDoublePoints: room.isDoublePoints,
-              isSubsidiary: room.isSubsidiary,
-              currentQuestion: room.currentQuestion,
-              questionStartedAt: room.questionStartedAt,
-              questionDurationMs: room.questionDurationMs,
+              isDoublePoints: Boolean(room.isDoublePoints),
+              isSubsidiary: Boolean(room.isSubsidiary),
+              currentQuestion: room.currentQuestion ?? null,
+              questionStartedAt: room.questionStartedAt ?? null,
+              questionDurationMs: Math.max(0, Math.min(600000, Math.round(room.questionDurationMs || 0))),
               phaseEndsAt: null,
               autoAdvancePaused: false,
-              revealStats: room.revealStats,
+              revealStats: room.revealStats ?? null,
               podiumQuestions: cand.podiumQuestions,
               standings: cand.standings,
               hostNow: Date.now(),
@@ -3762,6 +3768,7 @@ export function useFirestoreGame() {
           setRoomState(toRoomPublicState(data, playersView));
           setServerOffsetMs(0);
           if (
+            !snap.metadata.hasPendingWrites &&
             !sessionBonusAwardedRef.current &&
             isRoomAtFinalPodium(data.phase, data.partyState ?? null) &&
             hostPlayersRef.current.length > 0
@@ -3770,7 +3777,10 @@ export function useFirestoreGame() {
               activeRoomCode,
               data,
               hostPlayersRef.current
-            );
+            ).catch((err) => {
+              console.error('maybeAwardSessionScoresFs error:', err);
+              setErrorMessage(formatFirestoreActionError(err));
+            });
           }
         },
         (err) => {
@@ -6414,7 +6424,11 @@ export function useFirestoreGame() {
                 });
               }
 
-              await batch.commit();
+              try {
+                await batch.commit();
+              } catch (err) {
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+              }
               hostPlayersRef.current = balancedPlayers;
               roomDocRef.current = {
                 ...curRoom,
@@ -6478,12 +6492,12 @@ export function useFirestoreGame() {
               teamCount: nextTeamCount,
               questionCount: Math.max(
                 5,
-                Math.min(100, msg.settings.questionCount ?? room.settings.questionCount)
+                Math.min(100, Math.round(msg.settings.questionCount ?? room.settings.questionCount))
               ),
               timePerQuestion: nextTime,
               revealDurationSec: Math.max(
                 3,
-                Math.min(15, msg.settings.revealDurationSec ?? room.settings.revealDurationSec)
+                Math.min(15, Math.round(msg.settings.revealDurationSec ?? room.settings.revealDurationSec))
               ),
               partyConfig: nextPartyConfig,
             };
@@ -6599,7 +6613,7 @@ export function useFirestoreGame() {
               setErrorMessage(null);
               const totalRounds = Math.max(
                 3,
-                Math.min(20, msg.options?.rounds ?? cfg.moutonRounds)
+                Math.min(20, Math.round(msg.options?.rounds ?? cfg.moutonRounds))
               );
               const poolItems = getMoutonPromptsByTheme(
                 cfg.moutonThemes && cfg.moutonThemes.length > 0
@@ -6621,7 +6635,7 @@ export function useFirestoreGame() {
               moutonAnswersRef.current = new Map();
               moutonBlackSheepIdRef.current = null;
 
-              const firstPrompt = MOUTON_PROMPTS[order[0] ?? 0];
+              const firstPrompt = MOUTON_PROMPTS[order[0] ?? 0] ?? MOUTON_PROMPTS[0];
               const moutonState: MoutonPublicState = {
                 stage: 'WRITING',
                 roundIndex: 0,
@@ -6634,8 +6648,8 @@ export function useFirestoreGame() {
                 roundWinnersIds: [],
                 winnerIds: [],
                 stageEndsAt:
-                  cfg.moutonTimerSec > 0 ? Date.now() + cfg.moutonTimerSec * 1000 : null,
-                targetScore: cfg.moutonTargetScore,
+                  cfg.moutonTimerSec > 0 ? Date.now() + Math.round(cfg.moutonTimerSec) * 1000 : null,
+                targetScore: Math.round(cfg.moutonTargetScore),
               };
               const partyState: PartyPublicState = { game: 'mouton', mouton: moutonState };
 
@@ -6673,7 +6687,11 @@ export function useFirestoreGame() {
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
-              await batch.commit();
+              try {
+                await batch.commit();
+              } catch (err) {
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+              }
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
@@ -7672,7 +7690,11 @@ export function useFirestoreGame() {
                 });
               }
 
-              await batch.commit();
+              try {
+                await batch.commit();
+              } catch (err) {
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+              }
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...curRoom,
@@ -7863,7 +7885,6 @@ export function useFirestoreGame() {
               });
               return { ...p, score: nextScore };
             });
-            hostPlayersRef.current = updatedPlayers;
 
             const nextParty: PartyPublicState = {
               game: 'mouton',
@@ -7891,7 +7912,12 @@ export function useFirestoreGame() {
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
             });
-            await batch.commit();
+            try {
+              await batch.commit();
+            } catch (err) {
+              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+            }
+            hostPlayersRef.current = updatedPlayers;
             roomDocRef.current = { ...room, partyState: nextParty, standings };
             return;
           }
@@ -7942,7 +7968,6 @@ export function useFirestoreGame() {
               });
               return { ...p, moutonAnswer: null };
             });
-            hostPlayersRef.current = resetPlayers;
 
             const nextParty: PartyPublicState = {
               game: 'mouton',
@@ -7964,7 +7989,12 @@ export function useFirestoreGame() {
               hostNow: Date.now(),
               updatedAt: serverTimestamp(),
             });
-            await batch.commit();
+            try {
+              await batch.commit();
+            } catch (err) {
+              handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+            }
+            hostPlayersRef.current = resetPlayers;
             roomDocRef.current = { ...room, partyState: nextParty };
             return;
           }
@@ -10104,7 +10134,11 @@ export function useFirestoreGame() {
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
-              await batch.commit();
+              try {
+                await batch.commit();
+              } catch (err) {
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+              }
               roomDocRef.current = {
                 ...curRoom,
                 partyState: nextParty,
@@ -10122,7 +10156,6 @@ export function useFirestoreGame() {
                 ...p,
                 sessionScore: 0,
               }));
-              hostPlayersRef.current = resetPlayers;
               const standings = buildPublicStandings(
                 resetPlayers,
                 curRoom.settings,
@@ -10143,7 +10176,12 @@ export function useFirestoreGame() {
                 hostNow: Date.now(),
                 updatedAt: serverTimestamp(),
               });
-              await batch.commit();
+              try {
+                await batch.commit();
+              } catch (err) {
+                handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+              }
+              hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...curRoom,
                 sessionGamesPlayed: 0,

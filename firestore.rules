@@ -225,7 +225,7 @@ service cloud.firestore {
             data.partyState.game != 'codenames'
             || !('codenames' in data.partyState)
             || !(data.partyState.codenames is map)
-            || data.partyState.codenames.stage == 'PODIUM'
+            || ('stage' in data.partyState.codenames && data.partyState.codenames.stage == 'PODIUM')
             || !('fullColorsOnPodium' in data.partyState.codenames)
             || data.partyState.codenames.fullColorsOnPodium == null
           )
@@ -732,7 +732,7 @@ service cloud.firestore {
                   )
                   // Tier 2D: Player picks team/spymaster role in Code Name lobby or setup
                   || (
-                    room.activeGame == 'codenames'
+                    room.get('activeGame', 'quiz') == 'codenames'
                     && (room.phase == 'LOBBY' || room.phase == 'PARTY_ACTIVE')
                     && data.diff(prev).affectedKeys().hasOnly([
                       'partyTeam',
