@@ -1,0 +1,821 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 6 && code.matches('^[0-9]{4,6}$');
+    }
+
+    function roomExists(roomCode) {
+      return exists(/databases/$(database)/documents/rooms/$(roomCode));
+    }
+
+    function roomDoc(roomCode) {
+      return get(/databases/$(database)/documents/rooms/$(roomCode));
+    }
+
+    function isRoomHost(roomCode) {
+      return isSignedIn() && roomExists(roomCode) && roomDoc(roomCode).data.hostUid == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidRoomSettings(s) {
+      return s is map
+        && s.keys().hasAll([
+          'categories',
+          'difficulty',
+          'questionCount',
+          'timePerQuestion',
+          'scoringMode',
+          'readyMode',
+          'betModeEnabled',
+          'suddenDeathEnabled',
+          'subsidiaryEnabled',
+          'jokersEnabled',
+          'streakBonusEnabled',
+          'partyGagesEnabled',
+          'teamMode',
+          'teamCount',
+          'showQuestionsOnPhones',
+          'doublePointsLastRound',
+          'autoAdvance',
+          'revealDurationSec',
+          'showIntermediateLeaderboard'
+        ])
+        && s.keys().hasOnly([
+          'categories',
+          'difficulty',
+          'questionCount',
+          'timePerQuestion',
+          'scoringMode',
+          'readyMode',
+          'betModeEnabled',
+          'suddenDeathEnabled',
+          'subsidiaryEnabled',
+          'jokersEnabled',
+          'streakBonusEnabled',
+          'partyGagesEnabled',
+          'teamMode',
+          'teamCount',
+          'showQuestionsOnPhones',
+          'doublePointsLastRound',
+          'autoAdvance',
+          'revealDurationSec',
+          'showIntermediateLeaderboard',
+          'partyConfig'
+        ])
+        && s.categories is list
+        && s.categories.size() >= 0
+        && s.categories.size() <= 24
+        && (s.categories.size() == 0 || s.categories[0] is string)
+        && s.difficulty is string
+        && s.difficulty.size() <= 20
+        && s.difficulty in ['mix', 'facile', 'moyen', 'difficile']
+        && s.questionCount is int
+        && s.questionCount >= 5
+        && s.questionCount <= 100
+        && s.timePerQuestion is int
+        && (s.timePerQuestion == 0 || (s.timePerQuestion >= 8 && s.timePerQuestion <= 120))
+        && s.scoringMode is string
+        && s.scoringMode.size() <= 20
+        && s.scoringMode in ['apero_speed', 'classic']
+        && s.readyMode is string
+        && s.readyMode.size() <= 20
+        && s.readyMode in ['off', 'before_game', 'every_question']
+        && s.betModeEnabled is bool
+        && s.suddenDeathEnabled is bool
+        && s.subsidiaryEnabled is bool
+        && s.jokersEnabled is bool
+        && s.streakBonusEnabled is bool
+        && s.partyGagesEnabled is bool
+        && s.teamMode is bool
+        && s.teamCount is int
+        && s.teamCount in [2, 3, 4]
+        && s.showQuestionsOnPhones is bool
+        && s.doublePointsLastRound is bool
+        && s.autoAdvance is bool
+        && s.revealDurationSec is int
+        && s.revealDurationSec >= 3
+        && s.revealDurationSec <= 15
+        && s.showIntermediateLeaderboard is bool
+        && (!('partyConfig' in s) || s.partyConfig == null || s.partyConfig is map);
+    }
+
+    function isValidRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode',
+          'hostUid',
+          'phase',
+          'closed',
+          'settings',
+          'customQuestionsCount',
+          'customQuestions',
+          'currentQuestionIndex',
+          'totalQuestions',
+          'specialRound',
+          'isDoublePoints',
+          'isSubsidiary',
+          'questionDurationMs',
+          'autoAdvancePaused',
+          'standings',
+          'hostNow',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode',
+          'hostUid',
+          'activeGame',
+          'phase',
+          'closed',
+          'settings',
+          'customQuestionsCount',
+          'customQuestions',
+          'currentQuestionIndex',
+          'totalQuestions',
+          'specialRound',
+          'isDoublePoints',
+          'isSubsidiary',
+          'currentQuestion',
+          'questionStartedAt',
+          'questionDurationMs',
+          'phaseEndsAt',
+          'autoAdvancePaused',
+          'revealStats',
+          'podiumQuestions',
+          'partyState',
+          'standings',
+          'sessionGamesPlayed',
+          'hostNow',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomCode == roomCode
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.hostUid)
+        && (!('activeGame' in data) || (data.activeGame is string && data.activeGame.size() <= 20 && data.activeGame in ['quiz', 'mouton', 'codenames', 'loup_garou', 'qui_suis_je', 'imposteur', 'time_bomb', 'gartic_phone', 'fake_artist', 'jackbox', 'blooket']))
+        && data.phase is string
+        && data.phase.size() <= 24
+        && data.phase in [
+          'LOBBY',
+          'QUESTION_INTRO',
+          'QUESTION_ACTIVE',
+          'QUESTION_REVEAL',
+          'LEADERBOARD',
+          'PODIUM',
+          'PARTY_ACTIVE'
+        ]
+        && data.closed is bool
+        && isValidRoomSettings(data.settings)
+        && data.customQuestionsCount is int
+        && data.customQuestionsCount >= 0
+        && data.customQuestionsCount <= 25
+        && data.customQuestions is list
+        && data.customQuestions.size() <= 25
+        && data.customQuestionsCount == data.customQuestions.size()
+        && (data.customQuestions.size() == 0 || data.customQuestions[0] is map)
+        && data.currentQuestionIndex is int
+        && data.currentQuestionIndex >= -1
+        && data.currentQuestionIndex <= 100
+        && data.totalQuestions is int
+        && data.totalQuestions >= 0
+        && data.totalQuestions <= 100
+        && data.specialRound is string
+        && data.specialRound.size() <= 20
+        && data.specialRound in ['normal', 'bet', 'subsidiary', 'sudden_death', 'double']
+        && data.isDoublePoints is bool
+        && data.isSubsidiary is bool
+        && (!('currentQuestion' in data) || data.currentQuestion == null || (data.currentQuestion is map && !('correctIndex' in data.currentQuestion)))
+        && (!('questionStartedAt' in data) || data.questionStartedAt == null || data.questionStartedAt is number)
+        && data.questionDurationMs is int
+        && data.questionDurationMs >= 0
+        && data.questionDurationMs <= 600000
+        && (!('phaseEndsAt' in data) || data.phaseEndsAt == null || data.phaseEndsAt is number)
+        && data.autoAdvancePaused is bool
+        && (!('revealStats' in data) || data.revealStats == null || data.revealStats is map)
+        && (!('podiumQuestions' in data) || data.podiumQuestions == null || (data.phase == 'PODIUM' && data.podiumQuestions is list && data.podiumQuestions.size() <= 100 && (data.podiumQuestions.size() == 0 || data.podiumQuestions[0] is map)))
+        && (!('partyState' in data) || data.partyState == null || (
+          data.partyState is map
+          && data.partyState.keys().hasAll(['game'])
+          && data.partyState.game is string
+          && data.partyState.game.size() <= 20
+          && data.partyState.game in ['mouton', 'codenames', 'loup_garou', 'qui_suis_je', 'imposteur', 'time_bomb', 'gartic_phone', 'fake_artist', 'jackbox', 'blooket']
+          && (
+            data.partyState.game != 'codenames'
+            || !('codenames' in data.partyState)
+            || !(data.partyState.codenames is map)
+            || ('stage' in data.partyState.codenames && data.partyState.codenames.stage == 'PODIUM')
+            || !('fullColorsOnPodium' in data.partyState.codenames)
+            || data.partyState.codenames.fullColorsOnPodium == null
+          )
+        ))
+        && data.standings is list
+        && data.standings.size() <= 24
+        && (data.standings.size() == 0 || data.standings[0] is map)
+        && (!('sessionGamesPlayed' in data) || (data.sessionGamesPlayed is int && data.sessionGamesPlayed >= 0 && data.sessionGamesPlayed <= 10000))
+        && data.hostNow is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHostSecret(data, roomCode) {
+      return data.keys().hasAll(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'hostUid', 'gameQuestions', 'subsidiaryIndices', 'specialSchedule', 'lgSecrets', 'qsSecrets', 'impSecrets', 'newGameSecrets', 'updatedAt'])
+        && data.roomCode == roomCode
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.hostUid)
+        && data.gameQuestions is list
+        && data.gameQuestions.size() <= 100
+        && (data.gameQuestions.size() == 0 || data.gameQuestions[0] is map)
+        && data.subsidiaryIndices is list
+        && data.subsidiaryIndices.size() <= 50
+        && (data.subsidiaryIndices.size() == 0 || data.subsidiaryIndices[0] is int)
+        && data.specialSchedule is list
+        && data.specialSchedule.size() <= 100
+        && (data.specialSchedule.size() == 0 || data.specialSchedule[0] is string)
+        && (!('lgSecrets' in data) || data.lgSecrets == null || data.lgSecrets is map)
+        && (!('qsSecrets' in data) || data.qsSecrets == null || data.qsSecrets is map)
+        && (!('impSecrets' in data) || data.impSecrets == null || data.impSecrets is map)
+        && (!('newGameSecrets' in data) || data.newGameSecrets == null || data.newGameSecrets is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCodenamesKey(data, roomCode) {
+      return data.keys().hasAll(['roomCode', 'hostUid', 'boardId', 'colors', 'spymasterUids', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'hostUid', 'boardId', 'colors', 'spymasterUids', 'updatedAt'])
+        && data.roomCode == roomCode
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.hostUid)
+        && data.boardId is string
+        && data.boardId.size() >= 1
+        && data.boardId.size() <= 64
+        && data.colors is list
+        && data.colors.size() == 25
+        && data.colors[0] is string
+        && data.spymasterUids is list
+        && data.spymasterUids.size() <= 24
+        && (data.spymasterUids.size() == 0 || data.spymasterUids[0] is string)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomPlayer(data, roomCode, playerId) {
+      return data.keys().hasAll([
+          'uid',
+          'roomCode',
+          'roomHostUid',
+          'name',
+          'avatar',
+          'ready',
+          'score',
+          'streak',
+          'lastPointsEarned',
+          'answeredCurrent',
+          'betDouble',
+          'betLocked',
+          'eliminated',
+          'passedSubsidiary',
+          'joker5050Remaining',
+          'jokerShieldRemaining',
+          'activeShieldCurrent',
+          'eliminatedOptionsCurrent',
+          'connected',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'roomCode',
+          'roomHostUid',
+          'name',
+          'avatar',
+          'teamId',
+          'ready',
+          'score',
+          'sessionScore',
+          'spectator',
+          'streak',
+          'lastPointsEarned',
+          'lastAnswerCorrect',
+          'lastAnswerIndex',
+          'answeredCurrent',
+          'answerAtMs',
+          'betDouble',
+          'betLocked',
+          'eliminated',
+          'eliminatedAtQuestion',
+          'passedSubsidiary',
+          'joker5050Remaining',
+          'jokerShieldRemaining',
+          'activeShieldCurrent',
+          'eliminatedOptionsCurrent',
+          'joker5050RequestedQuestion',
+          'jokerShieldRequestedQuestion',
+          'answerHistory',
+          'partyTeam',
+          'partyRole',
+          'partyAction',
+          'partySecret',
+          'connected',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid == playerId
+        && isValidId(data.uid)
+        && data.roomCode == roomCode
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.roomHostUid)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 18
+        && data.avatar is string
+        && data.avatar.size() >= 1
+        && data.avatar.size() <= 45000
+        && (data.get('teamId', null) == null || data.teamId in ['diables', 'frites', 'trappistes', 'barakis'])
+        && data.ready is bool
+        && data.score is int
+        && (data.get('sessionScore', 0) is int && data.get('sessionScore', 0) >= 0)
+        && data.get('spectator', false) is bool
+        && data.streak is int
+        && data.lastPointsEarned is int
+        && (data.get('lastAnswerCorrect', null) == null || data.lastAnswerCorrect is bool)
+        && (data.get('lastAnswerIndex', null) == null || (data.lastAnswerIndex is int && data.lastAnswerIndex >= 0 && data.lastAnswerIndex <= 3))
+        && data.answeredCurrent is bool
+        && (data.get('answerAtMs', null) == null || data.answerAtMs is number)
+        && data.betDouble is bool
+        && data.betLocked is bool
+        && data.eliminated is bool
+        && (data.get('eliminatedAtQuestion', null) == null || (data.eliminatedAtQuestion is int && data.eliminatedAtQuestion >= 0 && data.eliminatedAtQuestion <= 100))
+        && data.passedSubsidiary is bool
+        && data.joker5050Remaining is int
+        && data.joker5050Remaining >= 0
+        && data.joker5050Remaining <= 1
+        && data.jokerShieldRemaining is int
+        && data.jokerShieldRemaining >= 0
+        && data.jokerShieldRemaining <= 1
+        && data.activeShieldCurrent is bool
+        && data.eliminatedOptionsCurrent is list
+        && data.eliminatedOptionsCurrent.size() <= 2
+        && (data.eliminatedOptionsCurrent.size() == 0 || data.eliminatedOptionsCurrent[0] is int)
+        && (data.get('joker5050RequestedQuestion', null) == null || (data.joker5050RequestedQuestion is int && data.joker5050RequestedQuestion >= 0 && data.joker5050RequestedQuestion <= 100))
+        && (data.get('jokerShieldRequestedQuestion', null) == null || (data.jokerShieldRequestedQuestion is int && data.jokerShieldRequestedQuestion >= 0 && data.jokerShieldRequestedQuestion <= 100))
+        && (data.get('answerHistory', null) == null || (data.answerHistory is list && data.answerHistory.size() <= 100 && (data.answerHistory.size() == 0 || data.answerHistory[0] is map)))
+        && (data.get('partyTeam', null) == null || data.partyTeam in ['red', 'blue'])
+        && (data.get('partyRole', null) == null || data.partyRole in ['spymaster', 'agent'])
+        && (data.get('partyAction', null) == null || (
+          data.partyAction is map
+          && data.partyAction.keys().size() <= 30
+          && data.partyAction.keys().hasOnly([
+            'moutonAnswer',
+            'cnClueWord',
+            'cnClueCount',
+            'cnGuessIndex',
+            'cnActionNonce',
+            'cnActionType',
+            'lgRoleAcked',
+            'lgNightTargetId',
+            'lgNightTarget2Id',
+            'lgWitchAction',
+            'lgActionNonce',
+            'lgWolfDraftTargetId',
+            'lgWolfSignal',
+            'lgWolfDraftNote',
+            'lgWolfProposeNonce',
+            'lgMyDayVoteTargetId',
+            'qsActionType',
+            'qsActionNonce',
+            'impRoleAcked',
+            'impClueText',
+            'impVoteTargetId',
+            'impMyVoteTargetId',
+            'impMrWhiteGuess',
+            'impActionType',
+            'impActionNonce',
+            'ngType',
+            'ngPayload',
+            'ngNonce'
+          ])
+        ))
+        && (data.get('partySecret', null) == null || (
+          data.partySecret is map
+          && data.partySecret.keys().size() <= 18
+          && data.partySecret.keys().hasOnly([
+            'lgSecretRole',
+            'lgWolfAllies',
+            'lgPeekInfo',
+            'lgLoverName',
+            'lgWitchVictimName',
+            'lgWitchVictimIsSelf',
+            'lgWolfProposals',
+            'lgWolfConsensus',
+            'qsVisibleOthers',
+            'qsFoundWords',
+            'impSecretWord',
+            'impSecretRoleHint',
+            'ngPrivate'
+          ])
+        ))
+        && data.connected is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomReaction(data, roomCode) {
+      return data.keys().hasAll([
+          'uid',
+          'roomCode',
+          'roomHostUid',
+          'playerName',
+          'playerAvatar',
+          'text',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'roomCode',
+          'roomHostUid',
+          'playerName',
+          'playerAvatar',
+          'text',
+          'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.roomCode == roomCode
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.roomHostUid)
+        && data.playerName is string
+        && data.playerName.size() >= 1
+        && data.playerName.size() <= 18
+        && data.playerAvatar is string
+        && data.playerAvatar.size() >= 1
+        && data.playerAvatar.size() <= 45000
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    // --- Connection Check Document ---
+    match /test/{docId} {
+      allow get: if isSignedIn() && docId == 'connection';
+    }
+
+    // --- Quiz Rooms ---
+    match /rooms/{roomCode} {
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if isSignedIn() && existing().hostUid == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().hostUid == request.auth.uid
+        && incoming().phase == 'LOBBY'
+        && incoming().closed == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && existing().closed == false
+        && existing().hostUid == request.auth.uid
+        && incoming().hostUid == existing().hostUid
+        && incoming().roomCode == existing().roomCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Host updates lobby settings, activeGame, custom questions, or standings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'activeGame',
+            'partyState',
+            'settings',
+            'customQuestionsCount',
+            'customQuestions',
+            'standings',
+            'sessionGamesPlayed',
+            'hostNow',
+            'updatedAt'
+          ])
+          // Action 2: Host refreshes standings, session tally & clock sync
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'standings',
+            'sessionGamesPlayed',
+            'hostNow',
+            'updatedAt'
+          ])
+          // Action 3: Host advances game state machine (Quiz or Party Games)
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'activeGame',
+            'partyState',
+            'phase',
+            'currentQuestionIndex',
+            'totalQuestions',
+            'specialRound',
+            'isDoublePoints',
+            'isSubsidiary',
+            'currentQuestion',
+            'questionStartedAt',
+            'questionDurationMs',
+            'phaseEndsAt',
+            'autoAdvancePaused',
+            'revealStats',
+            'podiumQuestions',
+            'standings',
+            'sessionGamesPlayed',
+            'hostNow',
+            'updatedAt'
+          ])
+          // Action 4: Host closes room (terminal lock)
+          || (
+            incoming().closed == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['closed', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && existing().hostUid == request.auth.uid;
+
+      // Host-only secret answer keys, question deck, and Loup-Garou secret state
+      match /hostSecrets/{secretId} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(secretId)
+          && isRoomHost(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(secretId)
+          && secretId == 'state'
+          && isValidHostSecret(incoming(), roomCode)
+          && isRoomHost(roomCode)
+          && incoming().hostUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(secretId)
+          && secretId == 'state'
+          && isValidHostSecret(incoming(), roomCode)
+          && isRoomHost(roomCode)
+          && incoming().hostUid == existing().hostUid
+          && incoming().roomCode == existing().roomCode
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'gameQuestions',
+            'subsidiaryIndices',
+            'specialSchedule',
+            'lgSecrets',
+            'qsSecrets',
+            'impSecrets',
+            'newGameSecrets',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(secretId)
+          && isRoomHost(roomCode);
+      }
+
+      // Code Name secret 5x5 color keycard (Host & Spymasters only)
+      match /codenamesKey/{docId} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(docId)
+          && docId == 'state'
+          && (isRoomHost(roomCode) || request.auth.uid in existing().spymasterUids);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(docId)
+          && docId == 'state'
+          && isValidCodenamesKey(incoming(), roomCode)
+          && isRoomHost(roomCode)
+          && incoming().hostUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(docId)
+          && docId == 'state'
+          && isValidCodenamesKey(incoming(), roomCode)
+          && isRoomHost(roomCode)
+          && incoming().hostUid == existing().hostUid
+          && incoming().roomCode == existing().roomCode
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'boardId',
+            'colors',
+            'spymasterUids',
+            'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(docId)
+          && isRoomHost(roomCode);
+      }
+
+      // Players subcollection (keyed by player UID)
+      match /players/{playerId} {
+        function isPlayerCreateForRoom(data, room) {
+          return room.closed == false
+            && data.roomHostUid == room.hostUid
+            && data.score == 0
+            && data.get('sessionScore', 0) == 0
+            && data.get('spectator', false) == (room.phase != 'LOBBY')
+            && data.streak == 0
+            && data.lastPointsEarned == 0
+            && data.eliminated == (room.phase != 'LOBBY');
+        }
+
+        function isPlayerUpdateForRoom(data, prev, room) {
+          return room.closed == false
+            && (
+              // Tier 1: Room Host manages scores, spectator status, eliminations, jokers, party secrets & round resets
+              (
+                room.hostUid == request.auth.uid
+                && data.diff(prev).affectedKeys().hasOnly([
+                  'teamId',
+                  'ready',
+                  'score',
+                  'sessionScore',
+                  'spectator',
+                  'streak',
+                  'lastPointsEarned',
+                  'lastAnswerCorrect',
+                  'lastAnswerIndex',
+                  'answeredCurrent',
+                  'answerAtMs',
+                  'betDouble',
+                  'betLocked',
+                  'eliminated',
+                  'eliminatedAtQuestion',
+                  'passedSubsidiary',
+                  'joker5050Remaining',
+                  'jokerShieldRemaining',
+                  'activeShieldCurrent',
+                  'eliminatedOptionsCurrent',
+                  'joker5050RequestedQuestion',
+                  'jokerShieldRequestedQuestion',
+                  'answerHistory',
+                  'partyTeam',
+                  'partyRole',
+                  'partyAction',
+                  'partySecret',
+                  'connected',
+                  'updatedAt'
+                ])
+              )
+              || (
+                playerId == request.auth.uid
+                && (
+                  // Tier 2A: Player updates profile, team, ready status, or connection flag
+                  data.diff(prev).affectedKeys().hasOnly([
+                    'name',
+                    'avatar',
+                    'teamId',
+                    'ready',
+                    'connected',
+                    'updatedAt'
+                  ])
+                  // Tier 2B: Player locks bet during QUESTION_INTRO
+                  || (
+                    room.phase == 'QUESTION_INTRO'
+                    && prev.eliminated == false
+                    && data.diff(prev).affectedKeys().hasOnly([
+                      'betDouble',
+                      'betLocked',
+                      'updatedAt'
+                    ])
+                  )
+                  // Tier 2C: Player submits answer, passes subsidiary, or requests joker during QUESTION_ACTIVE
+                  || (
+                    room.phase == 'QUESTION_ACTIVE'
+                    && prev.eliminated == false
+                    && prev.answeredCurrent == false
+                    && (
+                      data.diff(prev).affectedKeys().hasOnly([
+                        'answeredCurrent',
+                        'lastAnswerIndex',
+                        'answerAtMs',
+                        'passedSubsidiary',
+                        'updatedAt'
+                      ])
+                      || data.diff(prev).affectedKeys().hasOnly([
+                        'joker5050RequestedQuestion',
+                        'jokerShieldRequestedQuestion',
+                        'updatedAt'
+                      ])
+                    )
+                  )
+                  // Tier 2D: Player picks team/spymaster role in Code Name lobby or setup
+                  || (
+                    room.get('activeGame', 'quiz') == 'codenames'
+                    && (room.phase == 'LOBBY' || room.phase == 'PARTY_ACTIVE')
+                    && data.diff(prev).affectedKeys().hasOnly([
+                      'partyTeam',
+                      'partyRole',
+                      'updatedAt'
+                    ])
+                  )
+                  // Tier 2E: Player dispatches party game actions (Mouton, Codenames, Loup-Garou, Qui Suis-Je, Imposteur)
+                  || (
+                    room.phase == 'PARTY_ACTIVE'
+                    && data.diff(prev).affectedKeys().hasOnly([
+                      'partyAction',
+                      'updatedAt'
+                    ])
+                  )
+                )
+              )
+            );
+        }
+
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && roomExists(roomCode)
+          && (playerId == request.auth.uid || isRoomHost(roomCode));
+
+        allow list: if isSignedIn()
+          && (existing().roomHostUid == request.auth.uid || existing().uid == request.auth.uid);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && playerId == request.auth.uid
+          && isValidRoomPlayer(incoming(), roomCode, playerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && roomExists(roomCode)
+          && isPlayerCreateForRoom(incoming(), roomDoc(roomCode).data);
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && isValidRoomPlayer(incoming(), roomCode, playerId)
+          && incoming().uid == existing().uid
+          && incoming().roomCode == existing().roomCode
+          && incoming().roomHostUid == existing().roomHostUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && roomExists(roomCode)
+          && isPlayerUpdateForRoom(incoming(), existing(), roomDoc(roomCode).data);
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && roomExists(roomCode)
+          && (playerId == request.auth.uid || isRoomHost(roomCode));
+      }
+
+      // Live party reactions subcollection
+      match /reactions/{reactionId} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(reactionId)
+          && isRoomHost(roomCode);
+
+        allow list: if isSignedIn()
+          && (existing().roomHostUid == request.auth.uid || existing().uid == request.auth.uid);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(reactionId)
+          && isValidRoomReaction(incoming(), roomCode)
+          && roomExists(roomCode)
+          && roomDoc(roomCode).data.closed == false
+          && incoming().uid == request.auth.uid
+          && incoming().roomHostUid == roomDoc(roomCode).data.hostUid
+          && incoming().createdAt == request.time;
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(reactionId)
+          && isRoomHost(roomCode);
+      }
+    }
+  }
+}
