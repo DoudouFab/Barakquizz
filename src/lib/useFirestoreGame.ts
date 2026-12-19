@@ -3940,41 +3940,37 @@ export function useFirestoreGame() {
       );
       lastStandingsJsonRef.current = JSON.stringify(standings);
 
-      const batch = writeBatch(db);
-      for (const p of updatedPlayers) {
-        batch.update(doc(db, 'rooms', code, 'players', p.id), {
-          score: p.score,
-          ready: false,
-          spectator: Boolean(p.spectator),
-          partyAction: null,
-          partySecret: {
-            impSecretWord: p.impSecretWord ?? null,
-            impSecretRoleHint: p.impSecretRoleHint ?? null,
+      await commitPartyStartWithSequentialFallback({
+        code,
+        playerOps: updatedPlayers.map((p) => ({
+          id: p.id,
+          patch: {
+            score: p.score,
+            ready: false,
+            spectator: Boolean(p.spectator),
+            partyAction: null,
+            partySecret: {
+              impSecretWord: p.impSecretWord ?? null,
+              impSecretRoleHint: p.impSecretRoleHint ?? null,
+            },
           },
-          updatedAt: serverTimestamp(),
-        });
-      }
-      batch.update(doc(db, 'rooms', code), {
-        activeGame: 'imposteur',
-        phase: 'PARTY_ACTIVE',
-        partyState,
-        standings,
-        hostNow: Date.now(),
-        updatedAt: serverTimestamp(),
+        })),
+        roomPatch: {
+          activeGame: 'imposteur',
+          phase: 'PARTY_ACTIVE',
+          podiumQuestions: null,
+          partyState: stripUndefinedDeep(partyState),
+          standings,
+        },
       });
-      try {
-        await batch.commit();
-        if (roomDocRef.current) {
-          roomDocRef.current = {
-            ...roomDocRef.current,
-            activeGame: 'imposteur',
-            phase: 'PARTY_ACTIVE',
-            partyState,
-            standings,
-          };
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `rooms/${code}`);
+      if (roomDocRef.current) {
+        roomDocRef.current = {
+          ...roomDocRef.current,
+          activeGame: 'imposteur',
+          phase: 'PARTY_ACTIVE',
+          partyState,
+          standings,
+        };
       }
     },
     [clearHostTimer, syncImpSecretsDoc]
@@ -7071,7 +7067,6 @@ export function useFirestoreGame() {
 
               await syncLgSecretsDoc(code, user.uid, secrets);
 
-              const batch = writeBatch(db);
               const resetPlayers = players.map((p) => {
                 const secretRole = p.spectator ? null : roles[p.id];
                 const wolfAllies =
@@ -7104,26 +7099,6 @@ export function useFirestoreGame() {
                 };
               });
 
-              for (const p of resetPlayers) {
-                batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  score: 0,
-                  ready: false,
-                  spectator: Boolean(p.spectator),
-                  partyAction: null,
-                  partySecret: {
-                    lgSecretRole: p.lgSecretRole,
-                    lgWolfAllies: p.lgWolfAllies,
-                    lgPeekInfo: null,
-                    lgLoverName: null,
-                    lgWitchVictimName: null,
-                    lgWitchVictimIsSelf: false,
-                    lgWolfProposals: [],
-                    lgWolfConsensus: null,
-                  },
-                  updatedAt: serverTimestamp(),
-                });
-              }
-
               const standings = buildPublicStandings(
                 resetPlayers,
                 room.settings,
@@ -7131,15 +7106,35 @@ export function useFirestoreGame() {
                 partyState
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
-              batch.update(doc(db, 'rooms', code), {
-                activeGame: 'loup_garou',
-                phase: 'PARTY_ACTIVE',
-                partyState: stripUndefinedDeep(partyState),
-                standings,
-                hostNow: Date.now(),
-                updatedAt: serverTimestamp(),
+              await commitPartyStartWithSequentialFallback({
+                code,
+                playerOps: resetPlayers.map((p) => ({
+                  id: p.id,
+                  patch: {
+                    score: 0,
+                    ready: false,
+                    spectator: Boolean(p.spectator),
+                    partyAction: null,
+                    partySecret: {
+                      lgSecretRole: p.lgSecretRole,
+                      lgWolfAllies: p.lgWolfAllies,
+                      lgPeekInfo: null,
+                      lgLoverName: null,
+                      lgWitchVictimName: null,
+                      lgWitchVictimIsSelf: false,
+                      lgWolfProposals: [],
+                      lgWolfConsensus: null,
+                    },
+                  },
+                })),
+                roomPatch: {
+                  activeGame: 'loup_garou',
+                  phase: 'PARTY_ACTIVE',
+                  podiumQuestions: null,
+                  partyState: stripUndefinedDeep(partyState),
+                  standings,
+                },
               });
-              await batch.commit();
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
@@ -7328,26 +7323,26 @@ export function useFirestoreGame() {
                 partyState
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
-              const batch = writeBatch(db);
-              for (const p of resetPlayers) {
-                batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  score: 0,
-                  ready: false,
-                  spectator: Boolean(p.spectator),
-                  partyAction: null,
-                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
-                  updatedAt: serverTimestamp(),
-                });
-              }
-              batch.update(doc(db, 'rooms', code), {
-                activeGame: 'time_bomb',
-                phase: 'PARTY_ACTIVE',
-                partyState: stripUndefinedDeep(partyState),
-                standings,
-                hostNow: Date.now(),
-                updatedAt: serverTimestamp(),
+              await commitPartyStartWithSequentialFallback({
+                code,
+                playerOps: resetPlayers.map((p) => ({
+                  id: p.id,
+                  patch: {
+                    score: 0,
+                    ready: false,
+                    spectator: Boolean(p.spectator),
+                    partyAction: null,
+                    partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
+                  },
+                })),
+                roomPatch: {
+                  activeGame: 'time_bomb',
+                  phase: 'PARTY_ACTIVE',
+                  podiumQuestions: null,
+                  partyState: stripUndefinedDeep(partyState),
+                  standings,
+                },
               });
-              await batch.commit();
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
@@ -7393,26 +7388,26 @@ export function useFirestoreGame() {
                 partyState
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
-              const batch = writeBatch(db);
-              for (const p of resetPlayers) {
-                batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  score: 0,
-                  ready: false,
-                  spectator: Boolean(p.spectator),
-                  partyAction: null,
-                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
-                  updatedAt: serverTimestamp(),
-                });
-              }
-              batch.update(doc(db, 'rooms', code), {
-                activeGame: 'gartic_phone',
-                phase: 'PARTY_ACTIVE',
-                partyState: stripUndefinedDeep(partyState),
-                standings,
-                hostNow: Date.now(),
-                updatedAt: serverTimestamp(),
+              await commitPartyStartWithSequentialFallback({
+                code,
+                playerOps: resetPlayers.map((p) => ({
+                  id: p.id,
+                  patch: {
+                    score: 0,
+                    ready: false,
+                    spectator: Boolean(p.spectator),
+                    partyAction: null,
+                    partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
+                  },
+                })),
+                roomPatch: {
+                  activeGame: 'gartic_phone',
+                  phase: 'PARTY_ACTIVE',
+                  podiumQuestions: null,
+                  partyState: stripUndefinedDeep(partyState),
+                  standings,
+                },
               });
-              await batch.commit();
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
@@ -7458,26 +7453,26 @@ export function useFirestoreGame() {
                 partyState
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
-              const batch = writeBatch(db);
-              for (const p of resetPlayers) {
-                batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  score: 0,
-                  ready: false,
-                  spectator: Boolean(p.spectator),
-                  partyAction: null,
-                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
-                  updatedAt: serverTimestamp(),
-                });
-              }
-              batch.update(doc(db, 'rooms', code), {
-                activeGame: 'fake_artist',
-                phase: 'PARTY_ACTIVE',
-                partyState: stripUndefinedDeep(partyState),
-                standings,
-                hostNow: Date.now(),
-                updatedAt: serverTimestamp(),
+              await commitPartyStartWithSequentialFallback({
+                code,
+                playerOps: resetPlayers.map((p) => ({
+                  id: p.id,
+                  patch: {
+                    score: 0,
+                    ready: false,
+                    spectator: Boolean(p.spectator),
+                    partyAction: null,
+                    partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
+                  },
+                })),
+                roomPatch: {
+                  activeGame: 'fake_artist',
+                  phase: 'PARTY_ACTIVE',
+                  podiumQuestions: null,
+                  partyState: stripUndefinedDeep(partyState),
+                  standings,
+                },
               });
-              await batch.commit();
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
@@ -7522,26 +7517,26 @@ export function useFirestoreGame() {
                 partyState
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
-              const batch = writeBatch(db);
-              for (const p of resetPlayers) {
-                batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  score: 0,
-                  ready: false,
-                  spectator: Boolean(p.spectator),
-                  partyAction: null,
-                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
-                  updatedAt: serverTimestamp(),
-                });
-              }
-              batch.update(doc(db, 'rooms', code), {
-                activeGame: 'jackbox',
-                phase: 'PARTY_ACTIVE',
-                partyState: stripUndefinedDeep(partyState),
-                standings,
-                hostNow: Date.now(),
-                updatedAt: serverTimestamp(),
+              await commitPartyStartWithSequentialFallback({
+                code,
+                playerOps: resetPlayers.map((p) => ({
+                  id: p.id,
+                  patch: {
+                    score: 0,
+                    ready: false,
+                    spectator: Boolean(p.spectator),
+                    partyAction: null,
+                    partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
+                  },
+                })),
+                roomPatch: {
+                  activeGame: 'jackbox',
+                  phase: 'PARTY_ACTIVE',
+                  podiumQuestions: null,
+                  partyState: stripUndefinedDeep(partyState),
+                  standings,
+                },
               });
-              await batch.commit();
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
