@@ -1654,171 +1654,114 @@ async function commitPartyStartWithSequentialFallback(params: {
         ? String((rErr as { code?: unknown }).code)
         : 'unknown';
     const rawMsg = rErr instanceof Error ? rErr.message : String(rErr);
-    const hints: string[] = [
-      `code=${rawCode}`,
-      `keys=[${Object.keys(roomPatch).join(',')}]`,
-    ];
     const roomRef = doc(db, 'rooms', code);
-    let liveData: Record<string, unknown> | null = null;
-    try {
-      const snap = await getDocFromServer(roomRef);
-      if (snap.exists()) {
-        liveData = snap.data() as Record<string, unknown>;
-      } else {
-        hints.push('docLiveAbsent');
-      }
-    } catch {
-      hints.push('lectureLiveImpossible');
-    }
 
-    if (liveData) {
-      const REQUIRED_ROOM_KEYS = [
-        'roomCode', 'hostUid', 'phase', 'closed', 'settings',
-        'customQuestionsCount', 'customQuestions', 'currentQuestionIndex',
-        'totalQuestions', 'specialRound', 'isDoublePoints', 'isSubsidiary',
-        'questionDurationMs', 'autoAdvancePaused', 'standings', 'hostNow',
-        'createdAt', 'updatedAt',
-      ];
-      const ALLOWED_ROOM_KEYS = new Set([
-        ...REQUIRED_ROOM_KEYS,
-        'activeGame', 'currentQuestion', 'questionStartedAt', 'phaseEndsAt',
-        'revealStats', 'podiumQuestions', 'partyState', 'sessionGamesPlayed',
-      ]);
-      const ACTION3_KEYS = new Set([
-        'activeGame', 'partyState', 'phase', 'currentQuestionIndex',
-        'totalQuestions', 'specialRound', 'isDoublePoints', 'isSubsidiary',
-        'currentQuestion', 'questionStartedAt', 'questionDurationMs',
-        'phaseEndsAt', 'autoAdvancePaused', 'revealStats', 'podiumQuestions',
-        'standings', 'sessionGamesPlayed', 'hostNow', 'updatedAt',
-      ]);
-      const REQUIRED_SETTINGS_KEYS = [
-        'categories', 'difficulty', 'questionCount', 'timePerQuestion',
-        'scoringMode', 'readyMode', 'betModeEnabled', 'suddenDeathEnabled',
-        'subsidiaryEnabled', 'jokersEnabled', 'streakBonusEnabled',
-        'partyGagesEnabled', 'teamMode', 'teamCount', 'showQuestionsOnPhones',
-        'doublePointsLastRound', 'autoAdvance', 'revealDurationSec',
-        'showIntermediateLeaderboard',
-      ];
-      const ALLOWED_SETTINGS_KEYS = new Set([...REQUIRED_SETTINGS_KEYS, 'partyConfig']);
+    // Workaround for Firestore rules edge where changing `phase` + `partyState` together is denied
+    // while each field update succeeds individually.
+    if ('phase' in roomPatch && 'partyState' in roomPatch) {
+      const nonPhasePatch: Record<string, unknown> = { ...roomPatch };
+      delete nonPhasePatch.phase;
+      const nonPhaseNoPodium: Record<string, unknown> = { ...nonPhasePatch };
+      delete nonPhaseNoPodium.podiumQuestions;
 
-      const merged: Record<string, unknown> = {
-        ...liveData,
-        ...roomPatch,
-        hostNow: Date.now(),
-      };
-      const ruleFails: string[] = [];
-      const mergedKeys = Object.keys(merged);
-      const missingKeys = REQUIRED_ROOM_KEYS.filter((k) => !(k in merged));
-      const extraKeys = mergedKeys.filter((k) => !ALLOWED_ROOM_KEYS.has(k));
-      if (missingKeys.length) ruleFails.push(`missing=${missingKeys.join('|')}`);
-      if (extraKeys.length) ruleFails.push(`extra=${extraKeys.join('|')}`);
-      const notInAction3 = [...Object.keys(roomPatch), 'hostNow', 'updatedAt'].filter(
-        (k) => !ACTION3_KEYS.has(k)
-      );
-      if (notInAction3.length) ruleFails.push(`nonA3=${notInAction3.join('|')}`);
-      if (merged.roomCode !== code) ruleFails.push(`roomCode=${String(merged.roomCode)}`);
-      if (liveData.closed !== false) ruleFails.push(`closed=${String(liveData.closed)}`);
-      if (liveData.hostUid !== auth.currentUser?.uid) {
-        ruleFails.push(`hostMismatch(${String(liveData.hostUid)}!=${String(auth.currentUser?.uid)})`);
-      }
-      if (!Number.isInteger(merged.currentQuestionIndex)) ruleFails.push(`qIdx=${String(merged.currentQuestionIndex)}`);
-      if (!Number.isInteger(merged.totalQuestions)) ruleFails.push(`totQ=${String(merged.totalQuestions)}`);
-      if (!Number.isInteger(merged.questionDurationMs)) ruleFails.push(`durMs=${String(merged.questionDurationMs)}`);
-      if (!Number.isInteger(merged.customQuestionsCount)) ruleFails.push(`cqCnt=${String(merged.customQuestionsCount)}`);
-      const cqArr = Array.isArray(merged.customQuestions) ? merged.customQuestions : null;
-      if (!cqArr || cqArr.length !== merged.customQuestionsCount || cqArr.length > 25) {
-        ruleFails.push(`cqLen=${cqArr ? cqArr.length : typeof merged.customQuestions}/${String(merged.customQuestionsCount)}`);
-      }
-      if (cqArr && cqArr.length > 0 && (typeof cqArr[0] !== 'object' || cqArr[0] === null || Array.isArray(cqArr[0]))) {
-        ruleFails.push('cq0NotMap');
-      }
-      if (merged.currentQuestion != null) {
-        if (typeof merged.currentQuestion !== 'object' || Array.isArray(merged.currentQuestion)) {
-          ruleFails.push('curQNotMap');
-        } else if ('correctIndex' in (merged.currentQuestion as Record<string, unknown>)) {
-          ruleFails.push('curQHasCorrectIdx');
-        }
-      }
-      if (merged.revealStats != null && (typeof merged.revealStats !== 'object' || Array.isArray(merged.revealStats))) {
-        ruleFails.push('revStatsNotMap');
-      }
-      if (merged.podiumQuestions != null && merged.phase !== 'PODIUM') {
-        ruleFails.push(`podiumQWithPhase=${String(merged.phase)}`);
-      }
-      if ('sessionGamesPlayed' in merged && (!Number.isInteger(merged.sessionGamesPlayed) || (merged.sessionGamesPlayed as number) < 0)) {
-        ruleFails.push(`sgp=${String(merged.sessionGamesPlayed)}`);
-      }
-      if (typeof merged.createdAt !== 'object' || merged.createdAt === null) {
-        ruleFails.push(`createdAt=${typeof merged.createdAt}`);
-      }
-      const stArr = Array.isArray(merged.standings) ? merged.standings : null;
-      if (!stArr || stArr.length > 24) ruleFails.push(`stLen=${stArr ? stArr.length : typeof merged.standings}`);
-      const s = merged.settings && typeof merged.settings === 'object' && !Array.isArray(merged.settings)
-        ? (merged.settings as Record<string, unknown>)
-        : null;
-      if (!s) {
-        ruleFails.push(`settings=${typeof merged.settings}`);
-      } else {
-        const ms = REQUIRED_SETTINGS_KEYS.filter((k) => !(k in s));
-        const es = Object.keys(s).filter((k) => !ALLOWED_SETTINGS_KEYS.has(k));
-        if (ms.length) ruleFails.push(`sMissing=${ms.join('|')}`);
-        if (es.length) ruleFails.push(`sExtra=${es.join('|')}`);
-        if (!Array.isArray(s.categories) || s.categories.length > 24) ruleFails.push(`sCats`);
-        if (!Number.isInteger(s.questionCount) || (s.questionCount as number) < 5 || (s.questionCount as number) > 100) {
-          ruleFails.push(`sQCount=${String(s.questionCount)}`);
-        }
-        if (!Number.isInteger(s.timePerQuestion) || (s.timePerQuestion !== 0 && ((s.timePerQuestion as number) < 8 || (s.timePerQuestion as number) > 120))) {
-          ruleFails.push(`sTPQ=${String(s.timePerQuestion)}`);
-        }
-        if (!Number.isInteger(s.teamCount) || ![2, 3, 4].includes(s.teamCount as number)) {
-          ruleFails.push(`sTeams=${String(s.teamCount)}`);
-        }
-        if (!Number.isInteger(s.revealDurationSec) || (s.revealDurationSec as number) < 3 || (s.revealDurationSec as number) > 15) {
-          ruleFails.push(`sRev=${String(s.revealDurationSec)}`);
-        }
-        if ('partyConfig' in s && s.partyConfig != null && (typeof s.partyConfig !== 'object' || Array.isArray(s.partyConfig))) {
-          ruleFails.push(`sPartyCfg=${typeof s.partyConfig}`);
-        }
-      }
-      hints.push(ruleFails.length ? `rulesFail=[${ruleFails.join(', ')}]` : 'rulesJS=OK');
-
-      // Safe revertible single-key probes to isolate the exact Firestore-denied field
-      const probeResults: string[] = [];
-      const runProbe = async (label: string, patchObj: Record<string, unknown>, revertObj?: Record<string, unknown>) => {
+      let stepAOwner: 'nonPhase' | 'nonPhaseNoPodium' | null = null;
+      try {
+        await updateDoc(roomRef, {
+          ...nonPhasePatch,
+          hostNow: Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+        stepAOwner = 'nonPhase';
+      } catch {
         try {
-          await updateDoc(roomRef, { ...patchObj, hostNow: Date.now(), updatedAt: serverTimestamp() });
-          probeResults.push(`${label}=OK`);
-          if (revertObj) {
-            try {
-              await updateDoc(roomRef, { ...revertObj, hostNow: Date.now(), updatedAt: serverTimestamp() });
-            } catch {
-              // ignore revert error
-            }
-          }
-          return true;
+          await updateDoc(roomRef, {
+            ...nonPhaseNoPodium,
+            hostNow: Date.now(),
+            updatedAt: serverTimestamp(),
+          });
+          stepAOwner = 'nonPhaseNoPodium';
         } catch {
-          probeResults.push(`${label}=DENY`);
-          return false;
+          stepAOwner = null;
         }
-      };
+      }
 
-      const hostNowOk = await runProbe('hostNow', {});
-      if (hostNowOk) {
-        for (const k of Object.keys(roomPatch)) {
-          const revertVal = k in liveData ? liveData[k] : null;
-          await runProbe(k, { [k]: roomPatch[k] }, { [k]: revertVal });
-        }
-        if ('partyState' in roomPatch && 'phase' in roomPatch) {
-          await runProbe(
-            'phase+partyState',
-            { phase: roomPatch.phase, partyState: roomPatch.partyState },
-            { phase: liveData.phase ?? 'LOBBY', partyState: liveData.partyState ?? null }
+      if (stepAOwner) {
+        try {
+          await updateDoc(roomRef, {
+            phase: roomPatch.phase,
+            hostNow: Date.now(),
+            updatedAt: serverTimestamp(),
+          });
+          console.warn(
+            `Party start succeeded via two-step room update (${stepAOwner} -> phase):`,
+            code
+          );
+          return;
+        } catch (stepBErr) {
+          // Revert partyState so room stays cleanly in LOBBY if server forbids phase=PARTY_ACTIVE with partyState!=null
+          const stepBCode =
+            typeof stepBErr === 'object' && stepBErr !== null && 'code' in stepBErr
+              ? String((stepBErr as { code?: unknown }).code)
+              : 'unknown';
+          try {
+            await updateDoc(roomRef, {
+              partyState: null,
+              hostNow: Date.now(),
+              updatedAt: serverTimestamp(),
+            });
+          } catch {
+            // ignore revert failure
+          }
+          // Check reverse order (phase first, then partyState) strictly for root-cause proof
+          let revPhase = 'SKIP';
+          let revParty = 'SKIP';
+          try {
+            await updateDoc(roomRef, {
+              phase: roomPatch.phase,
+              hostNow: Date.now(),
+              updatedAt: serverTimestamp(),
+            });
+            revPhase = 'OK';
+            try {
+              await updateDoc(roomRef, {
+                partyState: roomPatch.partyState,
+                hostNow: Date.now(),
+                updatedAt: serverTimestamp(),
+              });
+              revParty = 'OK';
+              console.warn('Party start succeeded via reverse two-step (phase -> partyState):', code);
+              return;
+            } catch {
+              revParty = 'DENY';
+              try {
+                await updateDoc(roomRef, {
+                  phase: 'LOBBY',
+                  hostNow: Date.now(),
+                  updatedAt: serverTimestamp(),
+                });
+              } catch {
+                // ignore revert failure
+              }
+            }
+          } catch {
+            revPhase = 'DENY';
+          }
+
+          throwDetailed(
+            stepBErr,
+            OperationType.UPDATE,
+            roomPath,
+            `échec two-step (code=${rawCode}, stepA=${stepAOwner}=OK, stepB_phase=${stepBCode}, rev=[phase=${revPhase}, partyState=${revParty}])`
           );
         }
       }
-      hints.push(`probe=[${probeResults.join(', ')}]`);
     }
 
+    const hints: string[] = [
+      `code=${rawCode}`,
+      `keys=[${Object.keys(roomPatch).join(',')}]`,
+      'twoStep=stepA_DENY',
+    ];
     if (rawMsg && !rawMsg.toLowerCase().includes('missing or insufficient permissions')) {
       hints.push(`msg=${rawMsg.slice(0, 120)}`);
     }
