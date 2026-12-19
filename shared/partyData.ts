@@ -2024,7 +2024,9 @@ export function pickImposteurPair(
     ? IMPOSTEUR_WORDS_BANK.filter((p) => tokens.includes(p.theme))
     : IMPOSTEUR_WORDS_BANK;
   const basePool = byTheme.length > 0 ? byTheme : IMPOSTEUR_WORDS_BANK;
-  const freshPool = basePool.filter((p) => !excludeVillageWords.has(p.villageWord));
+  const freshPool = basePool.filter(
+    (p) => !excludeVillageWords.has(p.villageWord) && !excludeVillageWords.has(p.imposteurWord)
+  );
   const pool = freshPool.length > 0 ? freshPool : basePool;
   const picked = pool[Math.floor(Math.random() * pool.length)];
   // Randomly swap direction half the time for infinite replayability

@@ -68,6 +68,7 @@ import {
   evaluateMoutonGroups,
   generateCodenamesBoard,
   getMoutonPromptsByTheme,
+  IMPOSTEUR_ROLES_META,
   lgStageRequiredRole,
   LOUP_GAROU_NARRATIVE_CATALOG,
   LOUP_GAROU_ROLES_META,
@@ -3850,7 +3851,9 @@ export function useFirestoreGame() {
         words,
         villageWord: pair.villageWord,
         imposteurWord: pair.imposteurWord,
-        usedVillageWords: [...usedVillageWords, pair.villageWord],
+        usedVillageWords: Array.from(
+          new Set([...usedVillageWords, pair.villageWord, pair.imposteurWord])
+        ).slice(-80),
         votes: {},
         clueTurnIdx: 0,
       };
@@ -7286,7 +7289,11 @@ export function useFirestoreGame() {
                 return;
               }
               setErrorMessage(null);
-              await initImposteurRoundFs(code, user.uid, players, room.settings, 1, [], true);
+              if (!impSecretsRef.current) {
+                await ensureHostSecretsLoaded(code);
+              }
+              const prevUsed = impSecretsRef.current?.usedVillageWords ?? [];
+              await initImposteurRoundFs(code, user.uid, players, room.settings, 1, prevUsed, true);
               return;
             }
 
@@ -9887,11 +9894,17 @@ export function useFirestoreGame() {
               const tiedIds = sorted.filter(([, c]) => c === topCount).map(([id]) => id);
               if (tiedIds.length === 1) {
                 const victim = imp.players.find((p) => p.id === tiedIds[0]);
+                const victimRole: ImposteurRoleId = victim
+                  ? (secrets.roles[victim.id] ?? 'civil')
+                  : 'civil';
+                const roleMeta = IMPOSTEUR_ROLES_META[victimRole];
                 imp.voteSummary = {
                   outcome: 'eliminated',
+                  eliminatedId: victim?.id ?? null,
                   eliminatedName: victim?.name ?? null,
+                  eliminatedRole: victim ? victimRole : null,
                 };
-                imp.voteResult = `${victim?.name ?? 'Le suspect'} reçoit la majorité (${topCount} voix) !`;
+                imp.voteResult = `${victim?.name ?? 'Le suspect'} reçoit la majorité (${topCount} voix) — c’était ${roleMeta.emoji} ${roleMeta.name} !`;
               } else {
                 const tiedNames = tiedIds
                   .map((id) => imp.players.find((p) => p.id === id)?.name ?? '')

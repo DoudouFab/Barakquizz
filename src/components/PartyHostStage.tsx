@@ -2264,6 +2264,31 @@ function ImposteurHostArena({
               </div>
             )}
           </div>
+
+          {imp.players.some((p) => !p.alive) && (
+            <div className="bg-slate-900 border border-rose-500/35 rounded-2xl p-4 flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-mono font-bold text-rose-300 mr-1">
+                Déjà éliminé(s) :
+              </span>
+              {imp.players
+                .filter((p) => !p.alive)
+                .map((p) => {
+                  const rm = p.revealedRole ? IMPOSTEUR_ROLES_META[p.revealedRole] : null;
+                  return (
+                    <span
+                      key={p.id}
+                      className={`px-3 py-1 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
+                        rm ? rm.badgeClass : 'bg-slate-950 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      <span>{p.name}</span>
+                      <span>·</span>
+                      <span>{rm ? `${rm.emoji} ${rm.name}` : '💀'}</span>
+                    </span>
+                  );
+                })}
+            </div>
+          )}
         </div>
       )}
 
@@ -2351,6 +2376,31 @@ function ImposteurHostArena({
                 </div>
               ))}
             </div>
+
+            {imp.players.some((p) => !p.alive) && (
+              <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-2.5">
+                <span className="text-xs font-mono font-bold text-rose-300">
+                  Déjà éliminé(s) :
+                </span>
+                {imp.players
+                  .filter((p) => !p.alive)
+                  .map((p) => {
+                    const rm = p.revealedRole ? IMPOSTEUR_ROLES_META[p.revealedRole] : null;
+                    return (
+                      <span
+                        key={p.id}
+                        className={`px-3 py-1 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
+                          rm ? rm.badgeClass : 'bg-slate-950 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        <span>{p.name}</span>
+                        <span>·</span>
+                        <span>{rm ? `${rm.emoji} ${rm.name}` : '💀'}</span>
+                      </span>
+                    );
+                  })}
+              </div>
+            )}
           </div>
         );
       })()}
@@ -2421,6 +2471,36 @@ function ImposteurHostArena({
                 </div>
               )}
             </div>
+
+            {summary?.outcome === 'eliminated' && summary.eliminatedRole && (() => {
+              const elimMeta = IMPOSTEUR_ROLES_META[summary.eliminatedRole];
+              const elimPlayer = summary.eliminatedId
+                ? imp.players.find((p) => p.id === summary.eliminatedId) ?? null
+                : imp.players.find((p) => p.name === summary.eliminatedName) ?? null;
+              return (
+                <div
+                  className={`rounded-2xl p-4 sm:p-5 border flex flex-wrap items-center justify-between gap-4 ${elimMeta.badgeClass}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {elimPlayer && (
+                      <PlayerAvatar avatar={elimPlayer.avatar} alt={elimPlayer.name} size="md" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-mono font-bold opacity-85">
+                        Rôle révélé de l’éliminé(e)
+                      </p>
+                      <p className="font-display text-xl sm:text-2xl font-extrabold text-white truncate">
+                        {summary.eliminatedName ?? elimPlayer?.name ?? 'Joueur éliminé'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-4 py-2 rounded-xl bg-slate-950/60 border border-current/30 font-display text-lg sm:text-xl font-extrabold inline-flex items-center gap-2 shrink-0">
+                    <span>{elimMeta.emoji}</span>
+                    <span>{elimMeta.name}</span>
+                  </div>
+                </div>
+              );
+            })()}
 
             {sortedTallies.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

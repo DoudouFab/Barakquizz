@@ -595,7 +595,9 @@ export interface ImposteurPublicState {
   voteResult: string | null;
   voteSummary: {
     outcome: 'eliminated' | 'tie_runoff' | 'spared';
+    eliminatedId?: string | null;
     eliminatedName?: string | null;
+    eliminatedRole?: ImposteurRoleId | null;
     tiedNames?: string[];
   } | null;
   pendingMrWhiteId: string | null;

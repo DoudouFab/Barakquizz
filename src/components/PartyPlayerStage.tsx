@@ -2418,6 +2418,17 @@ function ImposteurPlayerStage({
             Tu as été éliminé(e)
           </h2>
           {me?.deathCause && <p className="text-xs text-rose-300">{me.deathCause}</p>}
+          {me?.revealedRole && (() => {
+            const rm = IMPOSTEUR_ROLES_META[me.revealedRole];
+            return (
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-extrabold ${rm.badgeClass}`}
+              >
+                <span>{rm.emoji}</span>
+                <span>{rm.name}</span>
+              </span>
+            );
+          })()}
           <p className="text-xs text-slate-400">
             Chut ! Ne dévoile pas ton mot aux survivants.
           </p>
@@ -2500,6 +2511,29 @@ function ImposteurPlayerStage({
               ))}
             </div>
           )}
+
+          {imp.players.some((p) => !p.alive) && (
+            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-mono font-bold text-rose-300">Éliminé(s) :</span>
+              {imp.players
+                .filter((p) => !p.alive)
+                .map((p) => {
+                  const rm = p.revealedRole ? IMPOSTEUR_ROLES_META[p.revealedRole] : null;
+                  return (
+                    <span
+                      key={p.id}
+                      className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 ${
+                        rm ? rm.badgeClass : 'bg-slate-950 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      <span>{p.name}</span>
+                      <span>·</span>
+                      <span>{rm ? `${rm.emoji} ${rm.name}` : '💀'}</span>
+                    </span>
+                  );
+                })}
+            </div>
+          )}
         </div>
       )}
 
@@ -2565,6 +2599,29 @@ function ImposteurPlayerStage({
             >
               Passer / Vote blanc
             </button>
+
+            {imp.players.some((p) => !p.alive) && (
+              <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-mono font-bold text-rose-300">Éliminé(s) :</span>
+                {imp.players
+                  .filter((p) => !p.alive)
+                  .map((p) => {
+                    const rm = p.revealedRole ? IMPOSTEUR_ROLES_META[p.revealedRole] : null;
+                    return (
+                      <span
+                        key={p.id}
+                        className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 ${
+                          rm ? rm.badgeClass : 'bg-slate-950 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        <span>{p.name}</span>
+                        <span>·</span>
+                        <span>{rm ? `${rm.emoji} ${rm.name}` : '💀'}</span>
+                      </span>
+                    );
+                  })}
+              </div>
+            )}
           </div>
         );
       })()}
@@ -2579,6 +2636,27 @@ function ImposteurPlayerStage({
           <h2 className="font-display text-lg font-extrabold text-white">
             {imp.voteResult ?? 'Résultat du vote'}
           </h2>
+          {imp.voteSummary?.outcome === 'eliminated' && imp.voteSummary.eliminatedRole && (() => {
+            const elimMeta = IMPOSTEUR_ROLES_META[imp.voteSummary.eliminatedRole];
+            return (
+              <div
+                className={`rounded-xl p-3.5 border flex items-center justify-between gap-3 ${elimMeta.badgeClass}`}
+              >
+                <div className="min-w-0">
+                  <p className="text-[11px] font-mono font-bold opacity-85">
+                    Rôle révélé
+                  </p>
+                  <p className="font-display text-base font-extrabold text-white truncate">
+                    {imp.voteSummary.eliminatedName ?? 'Joueur éliminé'}
+                  </p>
+                </div>
+                <span className="px-3 py-1.5 rounded-lg bg-slate-950/60 border border-current/30 text-sm font-extrabold inline-flex items-center gap-1.5 shrink-0">
+                  <span>{elimMeta.emoji}</span>
+                  <span>{elimMeta.name}</span>
+                </span>
+              </div>
+            );
+          })()}
           {imp.voteBreakdown && imp.voteBreakdown.length > 0 && (
             <div className="space-y-1.5">
               {imp.voteBreakdown.map((entry) => (
