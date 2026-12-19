@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   GARTIC_IDEA_STARTERS,
+  getTimeBombBlockedTargetId,
   TIME_BOMB_ROLES_META,
 } from '../../shared/newPartyGames';
 import type {
@@ -118,8 +119,9 @@ function TimeBombPlayerStage({
     sherlockMin === sherlockMax
       ? `${sherlockMin} Sherlock`
       : `${sherlockMin} ou ${sherlockMax} Sherlock`;
+  const blockedTargetId = getTimeBombBlockedTargetId(tb);
   const selectedTarget =
-    selectedTargetId && selectedTargetId !== playerId
+    selectedTargetId && selectedTargetId !== playerId && selectedTargetId !== blockedTargetId
       ? tb.players.find((p) => p.id === selectedTargetId) ?? null
       : null;
 
@@ -325,17 +327,32 @@ function TimeBombPlayerStage({
                     .filter((p) => p.id !== playerId)
                     .map((p) => {
                       const remainingCount = p.slots.filter((s) => !s.revealed).length;
+                      const isBlocked = blockedTargetId === p.id;
+                      const isDisabled = remainingCount === 0 || isBlocked;
                       return (
                         <button
                           key={p.id}
                           type="button"
-                          disabled={remainingCount === 0}
-                          onClick={() => setSelectedTargetId(p.id)}
-                          className="min-h-[54px] px-4 py-3 rounded-xl bg-slate-950 hover:border-amber-400 disabled:opacity-45 border border-red-500/35 flex items-center justify-between gap-2 text-left cursor-pointer"
+                          disabled={isDisabled}
+                          onClick={() => !isDisabled && setSelectedTargetId(p.id)}
+                          className={`min-h-[54px] px-4 py-3 rounded-xl border flex items-center justify-between gap-2 text-left ${
+                            isBlocked
+                              ? 'bg-slate-950/60 border-rose-500/40 opacity-60 cursor-not-allowed'
+                              : remainingCount === 0
+                                ? 'bg-slate-950 border-red-500/20 opacity-45 cursor-not-allowed'
+                                : 'bg-slate-950 hover:border-amber-400 border-red-500/35 cursor-pointer'
+                          }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <PlayerAvatar avatar={p.avatar} alt={p.name} size="sm" />
-                            <span className="font-bold text-white truncate">{p.name}</span>
+                            <div className="min-w-0">
+                              <span className="font-bold text-white truncate block">{p.name}</span>
+                              {isBlocked && (
+                                <span className="text-[10px] font-bold text-rose-300 block">
+                                  ⛔ Max 3 aller-retours atteint
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <span className="text-xs font-mono font-bold text-amber-300 shrink-0">
                             {remainingCount} carte(s)
@@ -422,8 +439,47 @@ function TimeBombPlayerStage({
 
       {/* ROUND_END */}
       {tb.stage === 'ROUND_END' && (
-        <div className={`rounded-2xl border p-5 text-center space-y-2 ${theme.surfaceClass}`}>
-          <Bomb className="w-8 h-8 text-amber-300 mx-auto" />
+        <div className={`rounded-2xl border p-5 text-center space-y-3.5 ${theme.surfaceClass}`}>
+          {tb.lastCutResult ? (() => {
+            const res = tb.lastCutResult;
+            const isMine = res.cutterId === playerId;
+            const boxClass =
+              res.cardType === 'defuse'
+                ? 'bg-emerald-950/80 border-emerald-400 text-emerald-100'
+                : res.cardType === 'bomb'
+                  ? 'bg-red-950/85 border-red-400 text-red-100'
+                  : 'bg-slate-800/90 border-slate-500 text-slate-100';
+            const badge =
+              res.cardType === 'defuse'
+                ? '🟩 FIL VERT (Désamorçage !)'
+                : res.cardType === 'bomb'
+                  ? '💣 BOMBE !'
+                  : '⬜ FIL NEUTRE';
+            return (
+              <div className={`rounded-2xl border px-4 py-4 space-y-1.5 ${boxClass}`}>
+                <p className="text-[11px] font-mono font-bold opacity-85">
+                  {isMine
+                    ? `Résultat de ta coupe (fil #${res.cardIndex + 1} chez ${res.targetName})`
+                    : `Dernière coupe de la manche (fil #${res.cardIndex + 1})`}
+                </p>
+                <p className="font-display text-xl font-extrabold">{badge}</p>
+                {!isMine && (
+                  <p className="text-xs opacity-90">
+                    <strong>{res.cutterName}</strong> a coupé chez <strong>{res.targetName}</strong>
+                  </p>
+                )}
+                <p className="text-xs font-mono font-bold pt-0.5">
+                  🟩 Fils Verts : {tb.defuseFound} / {tb.defuseTotal}
+                </p>
+              </div>
+            );
+          })() : tb.lastCutEvent ? (
+            <p className="px-3 py-2.5 rounded-xl bg-slate-950/80 border border-amber-400/40 text-xs font-bold text-amber-200">
+              {tb.lastCutEvent}
+            </p>
+          ) : (
+            <Bomb className="w-8 h-8 text-amber-300 mx-auto" />
+          )}
           <h2 className="font-display text-lg font-extrabold text-white">
             Fin de la manche {tb.roundNumber} / {tb.maxRounds}
           </h2>

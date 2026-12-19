@@ -208,6 +208,33 @@ function dealHandsIntoSecrets(secrets: TimeBombSecrets, cardsPerPlayer: number):
   secrets.publicState.cardsPerPlayer = cardsPerPlayer;
   secrets.publicState.cutsDoneThisRound = 0;
   secrets.publicState.cutsPerRound = n;
+  secrets.publicState.lastPairKey = null;
+  secrets.publicState.pairPingPongCount = 0;
+  secrets.publicState.lastCutResult = null;
+}
+
+export const MAX_TIME_BOMB_PING_PONG = 3;
+
+function timeBombPairKey(a: string, b: string): string {
+  return a < b ? `${a}::${b}` : `${b}::${a}`;
+}
+
+export function getTimeBombBlockedTargetId(st: TimeBombPublicState): string | null {
+  if (st.stage !== 'CUTTING' || !st.activeCutterId) return null;
+  if (!st.lastPairKey || (st.pairPingPongCount ?? 0) < MAX_TIME_BOMB_PING_PONG) return null;
+  const parts = st.lastPairKey.split('::');
+  if (parts.length !== 2) return null;
+  const [p1, p2] = parts;
+  const otherId =
+    st.activeCutterId === p1 ? p2 : st.activeCutterId === p2 ? p1 : null;
+  if (!otherId) return null;
+  const hasAlternative = st.players.some(
+    (p) =>
+      p.id !== st.activeCutterId &&
+      p.id !== otherId &&
+      p.slots.some((s) => !s.revealed)
+  );
+  return hasAlternative ? otherId : null;
 }
 
 export function initTimeBomb(
@@ -261,6 +288,8 @@ export function initTimeBomb(
     moriartyRangeMax: moriartyMax,
     bombExploded: false,
     activeCutterId: starter,
+    lastPairKey: null,
+    pairPingPongCount: 0,
     players: players.map((p) => ({
       id: p.id,
       name: p.name,
@@ -271,6 +300,7 @@ export function initTimeBomb(
       revealedRole: null,
     })),
     lastCutEvent: null,
+    lastCutResult: null,
     winnerSide: null,
     winReason: null,
     stageEndsAt: null,
@@ -292,9 +322,10 @@ export function pickTimeBombTimeoutCut(
 ): { targetPlayerId: string; cardIndex: number } | null {
   const st = secrets.publicState;
   if (st.stage !== 'CUTTING') return null;
+  const blockedId = getTimeBombBlockedTargetId(st);
   const candidates: Array<{ targetPlayerId: string; cardIndex: number }> = [];
   for (const p of st.players) {
-    if (p.id === st.activeCutterId) continue;
+    if (p.id === st.activeCutterId || (blockedId && p.id === blockedId)) continue;
     for (const slot of p.slots) {
       if (!slot.revealed) {
         candidates.push({ targetPlayerId: p.id, cardIndex: slot.index });
@@ -397,6 +428,8 @@ export function applyTimeBombAction(
   if (msg.type === 'tb_cut_card' && st.stage === 'CUTTING') {
     if (!isHost && actorId !== st.activeCutterId) return { changed: false };
     if (msg.targetPlayerId === st.activeCutterId) return { changed: false };
+    const blockedTargetId = getTimeBombBlockedTargetId(st);
+    if (blockedTargetId && msg.targetPlayerId === blockedTargetId) return { changed: false };
     const targetPlayer = st.players.find((p) => p.id === msg.targetPlayerId);
     if (!targetPlayer) return { changed: false };
     const targetHand = secrets.hands[targetPlayer.id] ?? [];
@@ -412,8 +445,26 @@ export function applyTimeBombAction(
       cardType,
     };
 
+    const cutterId = st.activeCutterId ?? actorId ?? '';
     const cutterName =
       st.players.find((p) => p.id === st.activeCutterId)?.name ?? 'Un joueur';
+    const pairKey = cutterId ? timeBombPairKey(cutterId, targetPlayer.id) : null;
+    if (pairKey) {
+      if (st.lastPairKey === pairKey) {
+        st.pairPingPongCount = (st.pairPingPongCount ?? 1) + 1;
+      } else {
+        st.lastPairKey = pairKey;
+        st.pairPingPongCount = 1;
+      }
+    }
+    st.lastCutResult = {
+      cutterId,
+      cutterName,
+      targetId: targetPlayer.id,
+      targetName: targetPlayer.name,
+      cardType,
+      cardIndex: msg.cardIndex,
+    };
     st.cutsDoneThisRound += 1;
     st.activeCutterId = targetPlayer.id;
 
@@ -456,6 +507,11 @@ export function applyTimeBombAction(
       st.stageEndsAt = null;
       st.lastCutEvent += ` · Fin de manche ${st.roundNumber}/4 : distribuez les nouvelles cartes depuis l’écran central !`;
     } else {
+      const nextBlockedId = getTimeBombBlockedTargetId(st);
+      if (nextBlockedId) {
+        const nextBlockedName = st.players.find((p) => p.id === nextBlockedId)?.name ?? 'ce joueur';
+        st.lastCutEvent += ` (⛔ max 3 aller-retours : ${targetPlayer.name} ne peut pas recouper chez ${nextBlockedName})`;
+      }
       st.stageEndsAt = turnSec > 0 ? Date.now() + turnSec * 1000 : null;
     }
     return { changed: true };

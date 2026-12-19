@@ -17,7 +17,10 @@ import {
   Tv,
   Vote,
 } from 'lucide-react';
-import { TIME_BOMB_ROLES_META } from '../../shared/newPartyGames';
+import {
+  getTimeBombBlockedTargetId,
+  TIME_BOMB_ROLES_META,
+} from '../../shared/newPartyGames';
 import type {
   BlooketPublicState,
   ClientMessage,
@@ -83,6 +86,7 @@ function TimeBombHostArena({
       ? `${sherlockMin} Sherlock`
       : `${sherlockMin} ou ${sherlockMax} Sherlock`;
   const activeCutter = tb.players.find((p) => p.id === tb.activeCutterId) ?? null;
+  const blockedTargetId = getTimeBombBlockedTargetId(tb);
   const ackedRolesCount = tb.players.filter((p) => p.roleAcked).length;
   const ackedHandsCount = tb.players.filter((p) => p.handAcked).length;
 
@@ -248,35 +252,66 @@ function TimeBombHostArena({
             </div>
           )}
 
-          {tb.stage === 'ROUND_END' && !readOnlyTv && (
-            <div className="rounded-2xl bg-slate-900 border border-amber-400/60 p-6 text-center space-y-3">
+          {tb.stage === 'ROUND_END' && (
+            <div className="rounded-2xl bg-slate-900 border border-amber-400/60 p-6 text-center space-y-4">
+              {tb.lastCutResult && (() => {
+                const res = tb.lastCutResult;
+                const boxClass =
+                  res.cardType === 'defuse'
+                    ? 'bg-emerald-950/75 border-emerald-400 text-emerald-100'
+                    : res.cardType === 'bomb'
+                      ? 'bg-red-950/80 border-red-400 text-red-100'
+                      : 'bg-slate-800/90 border-slate-500 text-slate-100';
+                const badge =
+                  res.cardType === 'defuse'
+                    ? '🟩 FIL VERT (Désamorçage)'
+                    : res.cardType === 'bomb'
+                      ? '💣 BOMBE !'
+                      : '⬜ FIL NEUTRE';
+                return (
+                  <div className={`max-w-lg mx-auto rounded-2xl border px-5 py-4 space-y-1 ${boxClass}`}>
+                    <p className="text-xs font-mono font-bold opacity-85">
+                      Résultat de la dernière coupe (fil #{res.cardIndex + 1})
+                    </p>
+                    <p className="font-display text-2xl font-extrabold">{badge}</p>
+                    <p className="text-sm opacity-95">
+                      <strong>{res.cutterName}</strong> a coupé chez <strong>{res.targetName}</strong> · Fils Verts : {tb.defuseFound}/{tb.defuseTotal}
+                    </p>
+                  </div>
+                );
+              })()}
               <h2 className="font-display text-2xl font-extrabold text-white">
                 Fin de la manche {tb.roundNumber} / {tb.maxRounds} !
               </h2>
               <p className="text-sm text-slate-300">
                 Les cartes restantes sont ramassées et redistribuées pour la manche suivante.
               </p>
-              <button
-                type="button"
-                onClick={() => onSend({ type: 'tb_deal_round' })}
-                className="min-h-[50px] px-6 py-3 rounded-xl bg-red-500 hover:bg-red-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Sparkles className="w-5 h-5" />
-                <span>Distribuer la manche {tb.roundNumber + 1} / {tb.maxRounds}</span>
-              </button>
+              {!readOnlyTv && (
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'tb_deal_round' })}
+                  className="min-h-[50px] px-6 py-3 rounded-xl bg-red-500 hover:bg-red-400 text-white font-display text-base font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-5 h-5" />
+                  <span>Distribuer la manche {tb.roundNumber + 1} / {tb.maxRounds}</span>
+                </button>
+              )}
             </div>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {tb.players.map((p) => {
               const isCutter = p.id === tb.activeCutterId && tb.stage === 'CUTTING';
+              const isBlockedTarget = tb.stage === 'CUTTING' && blockedTargetId === p.id;
               return (
                 <div
                   key={p.id}
                   className={`rounded-2xl border p-4 space-y-3 ${
                     isCutter
                       ? 'bg-amber-950/35 border-amber-400'
-                      : 'bg-slate-900/90 border-red-500/25'
+                      : isBlockedTarget
+                        ? 'bg-slate-900/60 border-rose-500/40 opacity-80'
+                        : 'bg-slate-900/90 border-red-500/25'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -289,6 +324,11 @@ function TimeBombHostArena({
                         ✂️ Pince
                       </span>
                     )}
+                    {isBlockedTarget && (
+                      <span className="px-2 py-0.5 rounded-lg bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-bold whitespace-nowrap shrink-0">
+                        ⛔ Max 3 A/R
+                      </span>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-5 gap-2">
@@ -297,7 +337,8 @@ function TimeBombHostArena({
                         !readOnlyTv &&
                         tb.stage === 'CUTTING' &&
                         !slot.revealed &&
-                        p.id !== tb.activeCutterId;
+                        p.id !== tb.activeCutterId &&
+                        !isBlockedTarget;
                       const cardVisual = !slot.revealed
                         ? 'bg-slate-950 border-slate-700 text-slate-400'
                         : slot.cardType === 'defuse'

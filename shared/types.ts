@@ -646,8 +646,18 @@ export interface TimeBombPublicState {
   moriartyRangeMax: number;
   bombExploded: boolean;
   activeCutterId: string | null;
+  lastPairKey?: string | null;
+  pairPingPongCount?: number;
   players: TimeBombPublicPlayer[];
   lastCutEvent: string | null;
+  lastCutResult?: {
+    cutterId: string;
+    cutterName: string;
+    targetId: string;
+    targetName: string;
+    cardType: TimeBombCardType;
+    cardIndex: number;
+  } | null;
   winnerSide: 'sherlock' | 'moriarty' | null;
   winReason: string | null;
   stageEndsAt: number | null;
