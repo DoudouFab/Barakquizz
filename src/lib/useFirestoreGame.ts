@@ -1521,164 +1521,159 @@ function formatFirestoreActionError(err: unknown): string {
   return `Erreur Cloud Firestore${opInfo} : réessaie dans un instant ou utilise le mode Solo / Passe-passe.`;
 }
 
-async function diagnosePartyBatchDenial(
-  roomCode: string,
-  playerIds: string[],
-  roomPatchKeys: string[],
-  err: unknown
-): Promise<never> {
-  const errMsg = err instanceof Error ? err.message : String(err);
-  const issues: string[] = [];
-  const uid = auth.currentUser?.uid ?? null;
-  try {
-    const rSnap = await getDocFromServer(doc(db, 'rooms', roomCode));
-    if (!rSnap.exists()) {
-      issues.push(`rooms/${roomCode} introuvable`);
-    } else {
-      const r = rSnap.data() as Record<string, unknown>;
-      if (r.closed === true) issues.push('room.closed=true');
-      if (r.hostUid !== uid) issues.push(`hostUid mismatch (${String(r.hostUid)} != ${String(uid)})`);
-      if (r.roomCode !== roomCode) issues.push(`room.roomCode=${String(r.roomCode)}`);
-      if (!r.createdAt) issues.push('room.createdAt manquant');
-      if (!r.updatedAt) issues.push('room.updatedAt manquant');
-      if (r.podiumQuestions !== null && r.podiumQuestions !== undefined && !roomPatchKeys.includes('podiumQuestions')) {
-        issues.push(`room.podiumQuestions non-null (phase=${String(r.phase)})`);
-      }
-      const cq = Array.isArray(r.customQuestions) ? r.customQuestions : [];
-      if (r.customQuestionsCount !== cq.length) {
-        issues.push(`customQuestionsCount=${String(r.customQuestionsCount)} != ${cq.length}`);
-      }
-      if (typeof r.questionDurationMs !== 'number' || !Number.isInteger(r.questionDurationMs) || r.questionDurationMs < 0 || r.questionDurationMs > 600000) {
-        issues.push(`questionDurationMs invalide (${String(r.questionDurationMs)})`);
-      }
-      if (typeof r.currentQuestionIndex !== 'number' || !Number.isInteger(r.currentQuestionIndex)) {
-        issues.push(`currentQuestionIndex invalide (${String(r.currentQuestionIndex)})`);
-      }
-      if (typeof r.totalQuestions !== 'number' || !Number.isInteger(r.totalQuestions)) {
-        issues.push(`totalQuestions invalide (${String(r.totalQuestions)})`);
-      }
-      const st = Array.isArray(r.standings) ? r.standings : [];
-      if (st.length > 24) issues.push(`standings.size=${st.length}`);
-      const s = r.settings && typeof r.settings === 'object' ? (r.settings as Record<string, unknown>) : null;
-      if (!s) {
-        issues.push('room.settings manquant');
-      } else {
-        if (typeof s.questionCount !== 'number' || !Number.isInteger(s.questionCount) || s.questionCount < 5 || s.questionCount > 100) {
-          issues.push(`settings.questionCount=${String(s.questionCount)}`);
-        }
-        if (typeof s.timePerQuestion !== 'number' || !Number.isInteger(s.timePerQuestion) || (s.timePerQuestion !== 0 && (s.timePerQuestion < 8 || s.timePerQuestion > 120))) {
-          issues.push(`settings.timePerQuestion=${String(s.timePerQuestion)}`);
-        }
-        if (typeof s.revealDurationSec !== 'number' || !Number.isInteger(s.revealDurationSec) || s.revealDurationSec < 3 || s.revealDurationSec > 15) {
-          issues.push(`settings.revealDurationSec=${String(s.revealDurationSec)}`);
-        }
-        if (typeof s.teamCount !== 'number' || ![2, 3, 4].includes(s.teamCount)) {
-          issues.push(`settings.teamCount=${String(s.teamCount)}`);
-        }
-        const cats = Array.isArray(s.categories) ? s.categories : null;
-        if (!cats || cats.length > 24) issues.push(`settings.categories invalide`);
-        const reqSettings = [
-          'categories','difficulty','questionCount','timePerQuestion','scoringMode','readyMode',
-          'betModeEnabled','suddenDeathEnabled','subsidiaryEnabled','jokersEnabled','streakBonusEnabled',
-          'partyGagesEnabled','teamMode','teamCount','showQuestionsOnPhones','doublePointsLastRound',
-          'autoAdvance','revealDurationSec','showIntermediateLeaderboard'
-        ];
-        const allowedSettings = [...reqSettings, 'partyConfig'];
-        const missingS = reqSettings.filter((k) => !(k in s));
-        const extraS = Object.keys(s).filter((k) => !allowedSettings.includes(k));
-        if (missingS.length) issues.push(`settings manquants: ${missingS.join(',')}`);
-        if (extraS.length) issues.push(`settings en trop: ${extraS.join(',')}`);
-      }
-      const reqRoom = [
-        'roomCode','hostUid','phase','closed','settings','customQuestionsCount','customQuestions',
-        'currentQuestionIndex','totalQuestions','specialRound','isDoublePoints','isSubsidiary',
-        'questionDurationMs','autoAdvancePaused','standings','hostNow','createdAt','updatedAt'
-      ];
-      const allowedRoom = [
-        ...reqRoom,'activeGame','currentQuestion','questionStartedAt','phaseEndsAt',
-        'revealStats','podiumQuestions','partyState','sessionGamesPlayed'
-      ];
-      const missingR = reqRoom.filter((k) => !(k in r));
-      const extraR = Object.keys(r).filter((k) => !allowedRoom.includes(k));
-      if (missingR.length) issues.push(`room manquants: ${missingR.join(',')}`);
-      if (extraR.length) issues.push(`room en trop: ${extraR.join(',')}`);
-      const curQ = r.currentQuestion && typeof r.currentQuestion === 'object' ? (r.currentQuestion as Record<string, unknown>) : null;
-      if (curQ && 'correctIndex' in curQ) issues.push('currentQuestion contient correctIndex');
-    }
-
-    const reqPlayer = [
-      'uid','roomCode','roomHostUid','name','avatar','ready','score','streak','lastPointsEarned',
-      'answeredCurrent','betDouble','betLocked','eliminated','passedSubsidiary','joker5050Remaining',
-      'jokerShieldRemaining','activeShieldCurrent','eliminatedOptionsCurrent','connected','createdAt','updatedAt'
-    ];
-    const allowedPlayer = [
-      ...reqPlayer,'teamId','sessionScore','spectator','lastAnswerCorrect','lastAnswerIndex',
-      'answerAtMs','eliminatedAtQuestion','joker5050RequestedQuestion','jokerShieldRequestedQuestion',
-      'answerHistory','partyTeam','partyRole','partyAction','partySecret'
-    ];
-    for (const pid of playerIds) {
-      const pSnap = await getDocFromServer(doc(db, 'rooms', roomCode, 'players', pid));
-      if (!pSnap.exists()) {
-        issues.push(`player ${pid.slice(0, 6)} introuvable`);
-        continue;
-      }
-      const p = pSnap.data() as Record<string, unknown>;
-      const missingP = reqPlayer.filter((k) => !(k in p));
-      const extraP = Object.keys(p).filter((k) => !allowedPlayer.includes(k));
-      if (missingP.length) issues.push(`player(${String(p.name)}) manquants: ${missingP.join(',')}`);
-      if (extraP.length) issues.push(`player(${String(p.name)}) en trop: ${extraP.join(',')}`);
-      if (p.uid !== pid) issues.push(`player(${String(p.name)}) uid mismatch`);
-      if (p.roomHostUid !== uid) issues.push(`player(${String(p.name)}) roomHostUid mismatch`);
-      if (typeof p.name !== 'string' || p.name.length < 1 || p.name.length > 18) issues.push(`player name invalide`);
-      if (typeof p.avatar !== 'string' || p.avatar.length < 1 || p.avatar.length > 45000) issues.push(`player(${String(p.name)}) avatar len=${String(typeof p.avatar === 'string' ? p.avatar.length : typeof p.avatar)}`);
-      if (typeof p.streak !== 'number' || !Number.isInteger(p.streak)) issues.push(`player(${String(p.name)}) streak=${String(p.streak)}`);
-      if (typeof p.lastPointsEarned !== 'number' || !Number.isInteger(p.lastPointsEarned)) issues.push(`player(${String(p.name)}) lastPointsEarned=${String(p.lastPointsEarned)}`);
-      if (p.lastAnswerIndex !== null && p.lastAnswerIndex !== undefined && (typeof p.lastAnswerIndex !== 'number' || !Number.isInteger(p.lastAnswerIndex) || p.lastAnswerIndex < 0 || p.lastAnswerIndex > 3)) {
-        issues.push(`player(${String(p.name)}) lastAnswerIndex=${String(p.lastAnswerIndex)}`);
-      }
-      if (typeof p.joker5050Remaining !== 'number' || !Number.isInteger(p.joker5050Remaining) || p.joker5050Remaining < 0 || p.joker5050Remaining > 1) {
-        issues.push(`player(${String(p.name)}) joker5050=${String(p.joker5050Remaining)}`);
-      }
-      if (typeof p.jokerShieldRemaining !== 'number' || !Number.isInteger(p.jokerShieldRemaining) || p.jokerShieldRemaining < 0 || p.jokerShieldRemaining > 1) {
-        issues.push(`player(${String(p.name)}) jokerShield=${String(p.jokerShieldRemaining)}`);
-      }
-      if (p.eliminatedOptionsCurrent !== undefined && (!Array.isArray(p.eliminatedOptionsCurrent) || p.eliminatedOptionsCurrent.length > 2)) {
-        issues.push(`player(${String(p.name)}) eliminatedOptionsCurrent invalide`);
-      }
-      if (p.answerHistory !== null && p.answerHistory !== undefined && (!Array.isArray(p.answerHistory) || p.answerHistory.length > 100)) {
-        issues.push(`player(${String(p.name)}) answerHistory invalide`);
-      }
-      if (p.teamId !== null && p.teamId !== undefined && !['diables', 'frites', 'trappistes', 'barakis'].includes(String(p.teamId))) {
-        issues.push(`player(${String(p.name)}) teamId=${String(p.teamId)}`);
-      }
-      if (p.partyTeam !== null && p.partyTeam !== undefined && !['red', 'blue'].includes(String(p.partyTeam))) {
-        issues.push(`player(${String(p.name)}) partyTeam=${String(p.partyTeam)}`);
-      }
-      if (p.partyRole !== null && p.partyRole !== undefined && !['spymaster', 'agent'].includes(String(p.partyRole))) {
-        issues.push(`player(${String(p.name)}) partyRole=${String(p.partyRole)}`);
-      }
-    }
-  } catch (diagErr) {
-    issues.push(`diag error: ${diagErr instanceof Error ? diagErr.message : String(diagErr)}`);
+async function commitPartyStartWithSequentialFallback(params: {
+  code: string;
+  playerOps: Array<{ id: string; patch: Record<string, unknown> }>;
+  keyOp?: { exists: boolean; patch: Record<string, unknown> };
+  roomPatch: Record<string, unknown>;
+}): Promise<void> {
+  const { code, playerOps, keyOp, roomPatch } = params;
+  const batch = writeBatch(db);
+  for (const op of playerOps) {
+    batch.update(doc(db, 'rooms', code, 'players', op.id), {
+      ...op.patch,
+      updatedAt: serverTimestamp(),
+    });
   }
-  const diagText =
-    issues.length > 0
-      ? issues.slice(0, 4).join(' | ')
-      : `aucun champ suspect détecté (keys=[${roomPatchKeys.join(',')}], joueurs=${playerIds.length}, uid=${uid ?? 'null'}, anon=${String(auth.currentUser?.isAnonymous)})`;
-  const payload = {
-    error: errMsg,
-    operationType: OperationType.WRITE,
-    path: `rooms/${roomCode}`,
-    diag: diagText,
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-    },
+  if (keyOp) {
+    const keyRef = doc(db, 'rooms', code, 'codenamesKey', 'state');
+    if (keyOp.exists) {
+      batch.update(keyRef, { ...keyOp.patch, updatedAt: serverTimestamp() });
+    } else {
+      batch.set(keyRef, { ...keyOp.patch, updatedAt: serverTimestamp() });
+    }
+  }
+  batch.update(doc(db, 'rooms', code), {
+    ...roomPatch,
+    hostNow: Date.now(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return;
+  } catch (batchErr) {
+    const lower = (batchErr instanceof Error ? batchErr.message : String(batchErr)).toLowerCase();
+    const errCode =
+      typeof batchErr === 'object' && batchErr !== null && 'code' in batchErr
+        ? String((batchErr as { code?: unknown }).code).toLowerCase()
+        : '';
+    const isPerm =
+      errCode === 'permission-denied' ||
+      lower.includes('permission') ||
+      lower.includes('insufficient permissions');
+    if (!isPerm) {
+      handleFirestoreError(batchErr, OperationType.WRITE, `rooms/${code}`);
+    }
+    console.warn('Party start batch denied, retrying sequentially to isolate:', code, batchErr);
+  }
+
+  const throwDetailed = (err: unknown, opType: OperationType, path: string, diag: string): never => {
+    const payload = {
+      error: err instanceof Error ? err.message : String(err),
+      operationType: opType,
+      path,
+      diag,
+      authInfo: {
+        userId: auth.currentUser?.uid,
+        email: auth.currentUser?.email,
+        emailVerified: auth.currentUser?.emailVerified,
+        isAnonymous: auth.currentUser?.isAnonymous,
+      },
+    };
+    console.error('Firestore Party Start Error: ', JSON.stringify(payload));
+    throw new Error(JSON.stringify(payload));
   };
-  console.error('Firestore Party Start Error: ', JSON.stringify(payload));
-  throw new Error(JSON.stringify(payload));
+
+  // 1) Update players individually to isolate any failing player doc/field
+  for (const op of playerOps) {
+    const pRef = doc(db, 'rooms', code, 'players', op.id);
+    const pPath = `rooms/${code}/players/${op.id}`;
+    try {
+      await updateDoc(pRef, { ...op.patch, updatedAt: serverTimestamp() });
+    } catch (pErr) {
+      // Retry without partyAction/partySecret only if both are null (e.g. legacy rules edge)
+      const isClearingBoth = op.patch.partyAction === null && op.patch.partySecret === null;
+      if (isClearingBoth) {
+        try {
+          const reduced: Record<string, unknown> = { ...op.patch, updatedAt: serverTimestamp() };
+          delete reduced.partyAction;
+          delete reduced.partySecret;
+          await updateDoc(pRef, reduced);
+          console.warn('Player update succeeded only after omitting partyAction/partySecret:', pPath);
+          continue;
+        } catch {
+          throwDetailed(
+            pErr,
+            OperationType.UPDATE,
+            pPath,
+            `échec joueur même sans partyAction/partySecret (keys=[${Object.keys(op.patch).join(',')}])`
+          );
+        }
+      }
+      throwDetailed(
+        pErr,
+        OperationType.UPDATE,
+        pPath,
+        `échec joueur (keys=[${Object.keys(op.patch).join(',')}], partySecret=${op.patch.partySecret === null ? 'null' : typeof op.patch.partySecret})`
+      );
+    }
+  }
+
+  // 2) Update/create Code Name secret key if needed
+  if (keyOp) {
+    const keyRef = doc(db, 'rooms', code, 'codenamesKey', 'state');
+    const keyPath = `rooms/${code}/codenamesKey/state`;
+    try {
+      if (keyOp.exists) {
+        await updateDoc(keyRef, { ...keyOp.patch, updatedAt: serverTimestamp() });
+      } else {
+        await setDoc(keyRef, { ...keyOp.patch, updatedAt: serverTimestamp() });
+      }
+    } catch (kErr) {
+      throwDetailed(
+        kErr,
+        keyOp.exists ? OperationType.UPDATE : OperationType.CREATE,
+        keyPath,
+        `échec codenamesKey (${keyOp.exists ? 'update' : 'create'}, keys=[${Object.keys(keyOp.patch).join(',')}])`
+      );
+    }
+  }
+
+  // 3) Update room document individually
+  const roomPath = `rooms/${code}`;
+  try {
+    await updateDoc(doc(db, 'rooms', code), {
+      ...roomPatch,
+      hostNow: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (rErr) {
+    // Also inspect live room doc for exact value mismatches (no extra writes)
+    const hints: string[] = [`keys=[${Object.keys(roomPatch).join(',')}]`];
+    try {
+      const snap = await getDocFromServer(doc(db, 'rooms', code));
+      if (snap.exists()) {
+        const r = snap.data() as Record<string, unknown>;
+        hints.push(`livePhase=${String(r.phase)}`);
+        hints.push(`liveActive=${String(r.activeGame)}`);
+        hints.push(`liveClosed=${String(r.closed)}`);
+        hints.push(`livePodiumQ=${r.podiumQuestions === null ? 'null' : r.podiumQuestions === undefined ? 'undef' : typeof r.podiumQuestions}`);
+        hints.push(`liveSessionGP=${String(r.sessionGamesPlayed)}(${typeof r.sessionGamesPlayed})`);
+        hints.push(`liveHostNow=${typeof r.hostNow}`);
+        hints.push(`liveDurMs=${String(r.questionDurationMs)}`);
+        const s = r.settings && typeof r.settings === 'object' ? (r.settings as Record<string, unknown>) : null;
+        if (s) {
+          hints.push(`qCount=${String(s.questionCount)}`);
+          hints.push(`diff=${String(s.difficulty)}`);
+          hints.push(`partyCfg=${s.partyConfig === null ? 'null' : typeof s.partyConfig}`);
+        }
+      }
+    } catch {
+      hints.push('lecture live impossible');
+    }
+    throwDetailed(rErr, OperationType.UPDATE, roomPath, `échec room (${hints.join(', ')})`);
+  }
 }
 
 export function useFirestoreGame() {
@@ -3612,15 +3607,13 @@ export function useFirestoreGame() {
         .filter((p) => p.partyRole === 'spymaster')
         .map((p) => p.id);
 
-      const batch = writeBatch(db);
-      for (const p of balanced) {
+      const playerOps = balanced.map((p) => {
         const patch: Record<string, unknown> = {
           ready: false,
           score: 0,
           spectator: Boolean(p.spectator),
           partyAction: null,
           partySecret: null,
-          updatedAt: serverTimestamp(),
         };
         if (changedIds.has(p.id)) {
           patch.partyTeam = p.partyTeam ?? null;
@@ -3628,8 +3621,8 @@ export function useFirestoreGame() {
         }
         p.ready = false;
         p.score = 0;
-        batch.update(doc(db, 'rooms', code, 'players', p.id), patch);
-      }
+        return { id: p.id, patch };
+      });
       hostPlayersRef.current = balanced;
 
       const cnState: CodenamesPublicState = {
@@ -3674,54 +3667,48 @@ export function useFirestoreGame() {
 
       const keyRef = doc(db, 'rooms', code, 'codenamesKey', 'state');
       const keySnap = await getDoc(keyRef);
-      if (keySnap.exists()) {
-        batch.update(keyRef, {
-          boardId: board.boardId,
-          colors: board.colors,
-          spymasterUids,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(keyRef, {
-          roomCode: code,
-          hostUid,
-          boardId: board.boardId,
-          colors: board.colors,
-          spymasterUids,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      batch.update(doc(db, 'rooms', code), {
-        activeGame: 'codenames',
-        phase: 'PARTY_ACTIVE',
-        podiumQuestions: null,
-        partyState,
-        standings,
-        hostNow: Date.now(),
-        updatedAt: serverTimestamp(),
-      });
-
-      try {
-        await batch.commit();
-        if (roomDocRef.current) {
-          roomDocRef.current = {
-            ...roomDocRef.current,
-            activeGame: 'codenames',
-            phase: 'PARTY_ACTIVE',
-            partyState,
-            standings,
+      const keyOp = keySnap.exists()
+        ? {
+            exists: true,
+            patch: {
+              boardId: board.boardId,
+              colors: board.colors,
+              spymasterUids,
+            },
+          }
+        : {
+            exists: false,
+            patch: {
+              roomCode: code,
+              hostUid,
+              boardId: board.boardId,
+              colors: board.colors,
+              spymasterUids,
+            },
           };
-        }
-        scheduleCodenamesTurnTimerFs(code, cnState.stageEndsAt);
-      } catch (err) {
-        await diagnosePartyBatchDenial(
-          code,
-          balanced.map((p) => p.id),
-          ['activeGame', 'phase', 'podiumQuestions', 'partyState', 'standings', 'hostNow', 'updatedAt'],
-          err
-        );
+
+      await commitPartyStartWithSequentialFallback({
+        code,
+        playerOps,
+        keyOp,
+        roomPatch: {
+          activeGame: 'codenames',
+          phase: 'PARTY_ACTIVE',
+          podiumQuestions: null,
+          partyState,
+          standings,
+        },
+      });
+      if (roomDocRef.current) {
+        roomDocRef.current = {
+          ...roomDocRef.current,
+          activeGame: 'codenames',
+          phase: 'PARTY_ACTIVE',
+          partyState,
+          standings,
+        };
       }
+      scheduleCodenamesTurnTimerFs(code, cnState.stageEndsAt);
     },
     [clearHostTimer, scheduleCodenamesTurnTimerFs]
   );
@@ -6873,36 +6860,26 @@ export function useFirestoreGame() {
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
 
-              const batch = writeBatch(db);
-              for (const p of resetPlayers) {
-                batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  score: 0,
-                  ready: false,
-                  spectator: Boolean(p.spectator),
-                  partyAction: null,
-                  partySecret: null,
-                  updatedAt: serverTimestamp(),
-                });
-              }
-              batch.update(doc(db, 'rooms', code), {
-                activeGame: 'mouton',
-                phase: 'PARTY_ACTIVE',
-                podiumQuestions: null,
-                partyState: stripUndefinedDeep(partyState),
-                standings,
-                hostNow: Date.now(),
-                updatedAt: serverTimestamp(),
+              await commitPartyStartWithSequentialFallback({
+                code,
+                playerOps: resetPlayers.map((p) => ({
+                  id: p.id,
+                  patch: {
+                    score: 0,
+                    ready: false,
+                    spectator: Boolean(p.spectator),
+                    partyAction: null,
+                    partySecret: null,
+                  },
+                })),
+                roomPatch: {
+                  activeGame: 'mouton',
+                  phase: 'PARTY_ACTIVE',
+                  podiumQuestions: null,
+                  partyState: stripUndefinedDeep(partyState),
+                  standings,
+                },
               });
-              try {
-                await batch.commit();
-              } catch (err) {
-                await diagnosePartyBatchDenial(
-                  code,
-                  resetPlayers.map((p) => p.id),
-                  ['activeGame', 'phase', 'podiumQuestions', 'partyState', 'standings', 'hostNow', 'updatedAt'],
-                  err
-                );
-              }
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
@@ -7153,7 +7130,6 @@ export function useFirestoreGame() {
 
               await syncQsSecretsDoc(code, user.uid, qsSecrets);
 
-              const batch = writeBatch(db);
               const resetPlayers = players.map((p) => {
                 const qsVisibleOthers = p.spectator
                   ? []
@@ -7173,20 +7149,6 @@ export function useFirestoreGame() {
                 };
               });
 
-              for (const p of resetPlayers) {
-                batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  score: 0,
-                  ready: false,
-                  spectator: Boolean(p.spectator),
-                  partyAction: null,
-                  partySecret: {
-                    qsVisibleOthers: p.qsVisibleOthers,
-                    qsFoundWords: [],
-                  },
-                  updatedAt: serverTimestamp(),
-                });
-              }
-
               const standings = buildPublicStandings(
                 resetPlayers,
                 room.settings,
@@ -7194,25 +7156,30 @@ export function useFirestoreGame() {
                 partyState
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
-              batch.update(doc(db, 'rooms', code), {
-                activeGame: 'qui_suis_je',
-                phase: 'PARTY_ACTIVE',
-                podiumQuestions: null,
-                partyState: stripUndefinedDeep(partyState),
-                standings,
-                hostNow: Date.now(),
-                updatedAt: serverTimestamp(),
+
+              await commitPartyStartWithSequentialFallback({
+                code,
+                playerOps: resetPlayers.map((p) => ({
+                  id: p.id,
+                  patch: {
+                    score: 0,
+                    ready: false,
+                    spectator: Boolean(p.spectator),
+                    partyAction: null,
+                    partySecret: {
+                      qsVisibleOthers: p.qsVisibleOthers,
+                      qsFoundWords: [],
+                    },
+                  },
+                })),
+                roomPatch: {
+                  activeGame: 'qui_suis_je',
+                  phase: 'PARTY_ACTIVE',
+                  podiumQuestions: null,
+                  partyState: stripUndefinedDeep(partyState),
+                  standings,
+                },
               });
-              try {
-                await batch.commit();
-              } catch (err) {
-                await diagnosePartyBatchDenial(
-                  code,
-                  resetPlayers.map((p) => p.id),
-                  ['activeGame', 'phase', 'podiumQuestions', 'partyState', 'standings', 'hostNow', 'updatedAt'],
-                  err
-                );
-              }
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
@@ -7547,36 +7514,26 @@ export function useFirestoreGame() {
                 partyState
               );
               lastStandingsJsonRef.current = JSON.stringify(standings);
-              const batch = writeBatch(db);
-              for (const p of resetPlayers) {
-                batch.update(doc(db, 'rooms', code, 'players', p.id), {
-                  score: p.score,
-                  ready: false,
-                  spectator: Boolean(p.spectator),
-                  partyAction: null,
-                  partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
-                  updatedAt: serverTimestamp(),
-                });
-              }
-              batch.update(doc(db, 'rooms', code), {
-                activeGame: 'blooket',
-                phase: 'PARTY_ACTIVE',
-                podiumQuestions: null,
-                partyState: stripUndefinedDeep(partyState),
-                standings,
-                hostNow: Date.now(),
-                updatedAt: serverTimestamp(),
+              await commitPartyStartWithSequentialFallback({
+                code,
+                playerOps: resetPlayers.map((p) => ({
+                  id: p.id,
+                  patch: {
+                    score: p.score,
+                    ready: false,
+                    spectator: Boolean(p.spectator),
+                    partyAction: null,
+                    partySecret: { ngPrivate: stripUndefinedDeep(p.ngPrivate) },
+                  },
+                })),
+                roomPatch: {
+                  activeGame: 'blooket',
+                  phase: 'PARTY_ACTIVE',
+                  podiumQuestions: null,
+                  partyState: stripUndefinedDeep(partyState),
+                  standings,
+                },
               });
-              try {
-                await batch.commit();
-              } catch (err) {
-                await diagnosePartyBatchDenial(
-                  code,
-                  resetPlayers.map((p) => p.id),
-                  ['activeGame', 'phase', 'podiumQuestions', 'partyState', 'standings', 'hostNow', 'updatedAt'],
-                  err
-                );
-              }
               hostPlayersRef.current = resetPlayers;
               roomDocRef.current = {
                 ...room,
