@@ -100,12 +100,18 @@ import {
   type JackboxSecrets,
   type TimeBombSecrets,
 } from '../../shared/newPartyGames';
-import { selectQuestionsForGame } from '../../shared/questionEngine';
+import {
+  selectQuestionsForGame,
+  selectTestDemoQuestions,
+} from '../../shared/questionEngine';
 import {
   computeSessionPodiumBonuses,
   isRoomAtFinalPodium,
 } from '../../shared/sessionScoring';
-import { buildSpecialRoundSchedule } from '../../shared/specialRounds';
+import {
+  buildSpecialRoundSchedule,
+  TEST_DEMO_SPECIAL_SCHEDULE,
+} from '../../shared/specialRounds';
 import {
   auth,
   BLUEPRINT_LIMITS,
@@ -1496,14 +1502,14 @@ function formatFirestoreActionError(err: unknown): string {
   }
   if (lower.includes('permission') || lower.includes('insufficient permissions')) {
     if (auth.currentUser?.isAnonymous) {
-      return 'Les règles Firestore déployées bloquent encore les invités sans compte Google. Déploie les règles firestore.rules à jour ou connecte-toi avec Google ci-dessus.';
+      return 'Les règles Firestore déployées bloquent encore les invités sans compte Google. Publie firestore.rules sur la base Firestore ou connecte-toi avec Google ci-dessus.';
     }
-    return `Accès Cloud Firestore refusé${opInfo} (vérifie les règles Firestore déployées ou passe sur Serveur local).`;
+    return `Accès Cloud Firestore refusé${opInfo} — vérifie que firestore.rules est bien publié sur la base « ai-studio-aproquiz-27a7a007-957c-4195-a1e2-65cc6035a6cf » dans Firebase Console.`;
   }
   if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
-    return 'Cloud Firestore est momentanément inaccessible. Vérifie ta connexion Internet ou utilise le mode Serveur local.';
+    return 'Cloud Firestore est momentanément inaccessible. Vérifie ta connexion Internet ou utilise le mode Solo / Passe-passe.';
   }
-  return `Erreur Cloud Firestore${opInfo} : réessaie ou passe sur Serveur local.`;
+  return `Erreur Cloud Firestore${opInfo} : réessaie dans un instant ou utilise le mode Solo / Passe-passe.`;
 }
 
 export function useFirestoreGame() {
@@ -2558,13 +2564,21 @@ export function useFirestoreGame() {
         } catch (err) {
           lastErr = err;
           const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+          const errCode =
+            typeof err === 'object' && err !== null && 'code' in err
+              ? String((err as { code?: unknown }).code).toLowerCase()
+              : '';
           const isSizeOrArgError =
+            errCode === 'resource-exhausted' ||
+            errCode === 'invalid-argument' ||
             msg.includes('exceeds the maximum size') ||
             msg.includes('document too large') ||
             msg.includes('resource-exhausted') ||
             msg.includes('invalid-argument');
           const isPermErrorOnPodiumQuestions =
-            (msg.includes('permission') || msg.includes('insufficient permissions')) &&
+            (errCode === 'permission-denied' ||
+              msg.includes('permission') ||
+              msg.includes('insufficient permissions')) &&
             !cand.omitPodiumQuestions;
           if (isPermErrorOnPodiumQuestions) {
             // Jump directly to first candidate that omits podiumQuestions
@@ -7388,13 +7402,21 @@ export function useFirestoreGame() {
 
             setErrorMessage(null);
             questionExtraMsRef.current = 0;
-            const picked = selectQuestionsForGame(
-              room.settings.categories,
-              room.settings.questionCount,
-              room.customQuestions,
-              recentHistoryRef.current,
-              room.settings.difficulty
-            );
+            const isTestDemo3 = Boolean(msg.options?.testDemo3);
+            const picked = isTestDemo3
+              ? selectTestDemoQuestions(
+                  room.settings.categories,
+                  room.customQuestions,
+                  recentHistoryRef.current,
+                  room.settings.difficulty
+                )
+              : selectQuestionsForGame(
+                  room.settings.categories,
+                  room.settings.questionCount,
+                  room.customQuestions,
+                  recentHistoryRef.current,
+                  room.settings.difficulty
+                );
             if (picked.length === 0) {
               setErrorMessage('Sélectionne au moins une catégorie de questions !');
               return;
@@ -7410,10 +7432,12 @@ export function useFirestoreGame() {
             }
 
             const sanitizedQuestions = picked.map(sanitizeQuestionForFirestore);
-            const schedule = buildSpecialRoundSchedule(
-              sanitizedQuestions.length,
-              room.settings
-            );
+            const schedule = isTestDemo3
+              ? TEST_DEMO_SPECIAL_SCHEDULE.slice(0, sanitizedQuestions.length)
+              : buildSpecialRoundSchedule(
+                  sanitizedQuestions.length,
+                  room.settings
+                );
             const subSet = new Set<number>(
               schedule
                 .map((mode, idx) => (mode === 'subsidiary' ? idx : -1))

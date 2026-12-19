@@ -538,6 +538,14 @@ export function TvDisplayView({
                       <span className="text-amber-300 font-bold">Points x2</span>
                     </>
                   )}
+                  {roomState.currentQuestion.options.length === 2 && (
+                    <>
+                      <span className="mx-2.5 text-slate-600" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-sky-300 font-bold">Vrai / Faux</span>
+                    </>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-6">

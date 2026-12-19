@@ -1082,6 +1082,7 @@ export type ClientMessage =
   | {
       type: 'start_game';
       options?: {
+        testDemo3?: boolean;
         rounds?: number;
         qsTargetScore?: number;
         lgRoles?: {

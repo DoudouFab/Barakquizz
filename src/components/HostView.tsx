@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   Flame,
+  FlaskConical,
   HelpCircle,
   Lock,
   Maximize2,
@@ -487,6 +488,13 @@ export function HostView({
     document.documentElement.requestFullscreen?.().catch(() => {});
   };
 
+  const handleStartTestDemo = () => {
+    soundEngine.unlock();
+    onClearError?.();
+    onSend({ type: 'start_game', options: { testDemo3: true } });
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+
   const handleAddCustomQuestion = (e: React.FormEvent) => {
     e.preventDefault();
     const filledOpts = customOpts.map((o) => o.trim()).filter(Boolean);
@@ -929,6 +937,14 @@ export function HostView({
                           ·
                         </span>
                         <span className="text-amber-300 font-bold">Points x2</span>
+                      </>
+                    )}
+                    {roomState.currentQuestion.options.length === 2 && (
+                      <>
+                        <span className="mx-2.5 text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-sky-300 font-bold">Vrai / Faux</span>
                       </>
                     )}
                   </div>
@@ -1579,11 +1595,22 @@ export function HostView({
                   <>
                     <button
                       type="button"
-                      onClick={() => onSend({ type: 'start_game' })}
+                      onClick={() =>
+                        onSend({
+                          type: 'start_game',
+                          ...(roomState.totalQuestions === 3
+                            ? { options: { testDemo3: true } }
+                            : {}),
+                        })
+                      }
                       className="min-h-[52px] px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-base sm:text-lg font-extrabold inline-flex items-center gap-2 cursor-pointer"
                     >
                       <RotateCcw className="w-5 h-5" />
-                      <span>Relancer la même partie</span>
+                      <span>
+                        {roomState.totalQuestions === 3
+                          ? 'Relancer le Mode Test (3 questions)'
+                          : 'Relancer la même partie'}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -4655,9 +4682,21 @@ export function HostView({
               {/* Question Count & Timer */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <span className="block text-xs font-medium text-slate-400 mb-2">
-                    Nombre de questions
-                  </span>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-medium text-slate-400">
+                      Nombre de questions
+                    </span>
+                    <button
+                      type="button"
+                      disabled={activePlayers.length === 0 || !allReady}
+                      onClick={handleStartTestDemo}
+                      title="Lancer directement la démo 3 questions (1 Pari · 1 Subsidiaire · 1 Vrai/Faux)"
+                      className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 disabled:bg-slate-900 disabled:text-slate-500 border border-sky-400/40 disabled:border-slate-800 text-[11px] font-bold text-sky-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <FlaskConical className="w-3 h-3" />
+                      <span>Mode Test (3Q)</span>
+                    </button>
+                  </div>
                   <div className="grid grid-cols-6 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
                     {[10, 15, 20, 30, 50, 100].map((cnt) => (
                       <button
@@ -5459,26 +5498,49 @@ export function HostView({
                 )}
               </div>
 
-              {/* Launch Fullscreen CTA */}
-              <button
-                type="button"
-                disabled={
-                  activePlayers.length === 0 ||
-                  !allReady ||
-                  (catalog !== null && availablePoolCount === 0)
-                }
-                onClick={handleStartGame}
-                className="w-full min-h-[56px] px-6 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <Maximize2 className="w-5 h-5" />
-                <span>
-                  {activePlayers.length === 0
-                    ? 'Attends au moins 1 joueur actif'
-                    : !allReady
-                      ? `En attente des joueurs prêts (${readyPlayersCount}/${connectedPlayers.length})`
-                      : 'Lancer la partie en plein écran'}
-                </span>
-              </button>
+              {/* Quick 3-Question Demo Test Mode + Launch Fullscreen CTA */}
+              <div className="space-y-3">
+                <div className="rounded-2xl bg-sky-950/35 border border-sky-500/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-sky-200 flex items-center gap-2">
+                      <FlaskConical className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span>Mode Test · Démo système (3 questions)</span>
+                    </p>
+                    <p className="text-xs text-slate-300">
+                      1. Pari (Quitte ou Double) · 2. Pot commun subsidiaire · 3. Vrai / Faux
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={activePlayers.length === 0 || !allReady}
+                    onClick={handleStartTestDemo}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
+                  >
+                    <FlaskConical className="w-4 h-4" />
+                    <span>Lancer le Mode Test (3Q)</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    activePlayers.length === 0 ||
+                    !allReady ||
+                    (catalog !== null && availablePoolCount === 0)
+                  }
+                  onClick={handleStartGame}
+                  className="w-full min-h-[56px] px-6 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display text-lg font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  <span>
+                    {activePlayers.length === 0
+                      ? 'Attends au moins 1 joueur actif'
+                      : !allReady
+                        ? `En attente des joueurs prêts (${readyPlayersCount}/${connectedPlayers.length})`
+                        : 'Lancer la partie en plein écran'}
+                  </span>
+                </button>
+              </div>
             </div>
             )}
           </div>

@@ -14,6 +14,11 @@ import {
   serializeCustomQuestionsForExport,
   sortPlayersBySessionScore,
 } from '../shared/sessionScoring';
+import {
+  isTrueFalseQuestion,
+  selectTestDemoQuestions,
+} from '../shared/questionEngine';
+import { TEST_DEMO_SPECIAL_SCHEDULE } from '../shared/specialRounds';
 import type { Question } from '../shared/types';
 
 test('computeSessionPodiumBonuses awards top-3 for quiz and excludes spectators', () => {
@@ -258,3 +263,21 @@ test('applyTimeBombAction & applyGarticPhoneAction respect connectedPlayerIds wi
   applyGarticPhoneAction(gp, 'p3', false, cfg, { type: 'gp_submit_write', text: 'Baraki' }, connected);
   assert.notEqual(gp.publicState.stage, 'WRITING');
 });
+
+test('selectTestDemoQuestions returns 3 distinct questions matching bet, subsidiary, and Vrai/Faux', () => {
+  assert.deepEqual(TEST_DEMO_SPECIAL_SCHEDULE, ['bet', 'subsidiary', 'normal']);
+
+  const allPicked = selectTestDemoQuestions(['culture_g', 'disney'], [], [], 'mix');
+  assert.equal(allPicked.length, 3);
+  assert.equal(new Set(allPicked.map((q) => q.id)).size, 3);
+  assert.equal(allPicked[0].options.length, 4);
+  assert.equal(allPicked[1].options.length, 4);
+  assert.equal(isTrueFalseQuestion(allPicked[2]), true);
+
+  // Even when a restricted category has no Vrai/Faux questions, Q3 still picks a Vrai/Faux fallback
+  const fallbackPicked = selectTestDemoQuestions(['beauf'], [], [], 'difficile');
+  assert.equal(fallbackPicked.length, 3);
+  assert.equal(new Set(fallbackPicked.map((q) => q.id)).size, 3);
+  assert.equal(isTrueFalseQuestion(fallbackPicked[2]), true);
+});
+

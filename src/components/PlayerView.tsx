@@ -750,6 +750,7 @@ export function PlayerView({
                   {roomState.isSubsidiary ? ' · Subsidiaire' : ''}
                   {roomState.specialRound === 'sudden_death' ? ' · Mort Subite' : ''}
                   {roomState.specialRound === 'bet' && me?.betDouble ? ' · x2' : ''}
+                  {currentOptions.length === 2 ? ' · Vrai / Faux' : ''}
                 </span>
                 {roomState.questionDurationMs <= 0 ? (
                   <span className="font-mono text-sm sm:text-base font-extrabold text-emerald-400 inline-flex items-center gap-1 shrink-0">

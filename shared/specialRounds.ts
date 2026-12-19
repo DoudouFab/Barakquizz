@@ -93,6 +93,12 @@ export function buildSpecialRoundSchedule(
   return schedule;
 }
 
+export const TEST_DEMO_SPECIAL_SCHEDULE: SpecialRoundType[] = [
+  'bet',
+  'subsidiary',
+  'normal',
+];
+
 export const SPECIAL_ROUND_LABELS: Record<SpecialRoundType, string> = {
   normal: 'Règle de base',
   bet: 'Quitte ou Double',

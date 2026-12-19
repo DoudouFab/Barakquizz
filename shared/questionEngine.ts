@@ -798,3 +798,106 @@ export function selectQuestionsForGame(
     shuffleQuestionOptions
   );
 }
+
+export function isTrueFalseQuestion(q: Question): boolean {
+  if (q.options.length !== 2) return false;
+  const a = q.options[0].trim().toLowerCase();
+  const b = q.options[1].trim().toLowerCase();
+  return a.startsWith('vrai') && b.startsWith('faux');
+}
+
+/**
+ * Selects exactly 3 distinct questions for BarakQuiz "Mode Test (3 questions)"
+ * matching the fixed demo sequence:
+ * 1) Q1 (Pari · Quitte ou Double): 4-option question
+ * 2) Q2 (Pot commun · Subsidiaire): 4-option question
+ * 3) Q3 (Vrai / Faux): 2-option ['Vrai', 'Faux'] question
+ */
+export function selectTestDemoQuestions(
+  categories: CategoryId[],
+  customQuestions: Question[],
+  recentHistoryIds: string[] = [],
+  difficulty: DifficultyFilter = 'mix'
+): Question[] {
+  const activeCats: CategoryId[] = categories.filter((c) => c !== 'custom');
+  const categoryPool =
+    activeCats.length === 0
+      ? FULL_QUESTION_BANK
+      : FULL_QUESTION_BANK.filter((q) => activeCats.includes(q.category));
+
+  const filteredPool =
+    difficulty === 'mix'
+      ? categoryPool
+      : categoryPool.filter((q) => q.difficulty === difficulty);
+
+  const effectivePool = filteredPool.length > 0 ? filteredPool : categoryPool;
+
+  const recentSet = new Set(recentHistoryIds);
+  const recencyOrder = new Map<string, number>();
+  recentHistoryIds.forEach((id, idx) => {
+    recencyOrder.set(id, idx);
+  });
+
+  const pickedIds = new Set<string>();
+
+  const pickOneFromPools = (
+    pools: Question[][],
+    predicate: (q: Question) => boolean
+  ): Question | null => {
+    for (const pool of pools) {
+      const matching = pool.filter((q) => !pickedIds.has(q.id) && predicate(q));
+      if (matching.length === 0) continue;
+
+      const unseen = matching.filter((q) => !recentSet.has(q.id));
+      if (unseen.length > 0) {
+        const handcrafted = unseen.filter(
+          (q) => !q.subType || q.subType === 'handcrafted'
+        );
+        const preferred = handcrafted.length > 0 ? handcrafted : unseen;
+        const chosen = preferred[Math.floor(Math.random() * preferred.length)];
+        pickedIds.add(chosen.id);
+        return chosen;
+      }
+
+      const oldestSorted = [...matching].sort(
+        (a, b) => (recencyOrder.get(a.id) ?? -1) - (recencyOrder.get(b.id) ?? -1)
+      );
+      const chosen = oldestSorted[0];
+      pickedIds.add(chosen.id);
+      return chosen;
+    }
+    return null;
+  };
+
+  const standardPools: Question[][] = [
+    customQuestions,
+    effectivePool,
+    categoryPool,
+    FULL_QUESTION_BANK,
+  ];
+  const isFourChoice = (q: Question) =>
+    q.options.length === 4 && !isTrueFalseQuestion(q);
+  const isMultiChoiceFallback = (q: Question) => !isTrueFalseQuestion(q);
+
+  const q1 =
+    pickOneFromPools(standardPools, isFourChoice) ??
+    pickOneFromPools(standardPools, isMultiChoiceFallback);
+
+  const q2 =
+    pickOneFromPools(standardPools, isFourChoice) ??
+    pickOneFromPools(standardPools, isMultiChoiceFallback);
+
+  const vfPools: Question[][] = [
+    customQuestions,
+    effectivePool,
+    categoryPool,
+    FULL_QUESTION_BANK,
+  ];
+  const q3 =
+    pickOneFromPools(vfPools, isTrueFalseQuestion) ??
+    pickOneFromPools(vfPools, (q) => q.options.length === 2);
+
+  return [q1, q2, q3]
+    .filter((q): q is Question => Boolean(q))
+    .map(shuffleQuestionOptions);
+}

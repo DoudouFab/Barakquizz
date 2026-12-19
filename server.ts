@@ -41,8 +41,12 @@ import {
   getCatalogSummary,
   inferQuestionTheme,
   selectQuestionsForGame,
+  selectTestDemoQuestions,
 } from './shared/questionEngine.ts';
-import { buildSpecialRoundSchedule } from './shared/specialRounds.ts';
+import {
+  buildSpecialRoundSchedule,
+  TEST_DEMO_SPECIAL_SCHEDULE,
+} from './shared/specialRounds.ts';
 import {
   assignImposteurRoles,
   assignLoupGarouRoles,
@@ -3193,13 +3197,21 @@ async function bootstrap() {
             }
           }
 
-          const picked = selectQuestionsForGame(
-            room.settings.categories,
-            room.settings.questionCount,
-            room.customQuestions,
-            recentQuestionHistory,
-            room.settings.difficulty
-          );
+          const isTestDemo3 = Boolean(msg.options?.testDemo3);
+          const picked = isTestDemo3
+            ? selectTestDemoQuestions(
+                room.settings.categories,
+                room.customQuestions,
+                recentQuestionHistory,
+                room.settings.difficulty
+              )
+            : selectQuestionsForGame(
+                room.settings.categories,
+                room.settings.questionCount,
+                room.customQuestions,
+                recentQuestionHistory,
+                room.settings.difficulty
+              );
 
           if (picked.length === 0) {
             sendJson(ws, {
@@ -3216,7 +3228,9 @@ async function bootstrap() {
             }
           }
 
-          const schedule = buildSpecialRoundSchedule(picked.length, room.settings);
+          const schedule = isTestDemo3
+            ? TEST_DEMO_SPECIAL_SCHEDULE.slice(0, picked.length)
+            : buildSpecialRoundSchedule(picked.length, room.settings);
           room.specialSchedule = schedule;
           room.subsidiaryIndices = new Set(
             schedule
