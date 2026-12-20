@@ -6,6 +6,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -1360,7 +1361,7 @@ function buildPublicStandings(
     const compactAvatar =
       typeof p.avatar === 'string' &&
       p.avatar.startsWith('data:image/') &&
-      p.avatar.length > 15000
+      p.avatar.length > 6000
         ? '📷'
         : p.avatar;
     return {
@@ -1880,6 +1881,8 @@ export function useFirestoreGame() {
   const recentHistoryRef = useRef<string[]>([]);
   const questionExtraMsRef = useRef<number>(0);
   const phaseTimerRef = useRef<number | null>(null);
+  const standingsSyncTimerRef = useRef<number | null>(null);
+  const lastReactionSentAtRef = useRef<number>(0);
   const lastStandingsJsonRef = useRef<string>('');
   const processingRevealRef = useRef<boolean>(false);
   const processingAdvanceRef = useRef<boolean>(false);
@@ -6067,20 +6070,40 @@ export function useFirestoreGame() {
             !processingRevealRef.current &&
             !processingAdvanceRef.current
           ) {
-            const publicStandings = buildPublicStandings(
-              list,
-              room.settings,
-              room.phase,
-              room.partyState
-            );
-            const nextJson = JSON.stringify(publicStandings);
-            if (nextJson !== lastStandingsJsonRef.current) {
-              lastStandingsJsonRef.current = nextJson;
-              void updateRoomFields(activeRoomCode, { standings: publicStandings }).catch((err) => {
-                console.error('auto standings sync error:', err);
-                setErrorMessage(formatFirestoreActionError(err));
-              });
+            if (standingsSyncTimerRef.current !== null) {
+              window.clearTimeout(standingsSyncTimerRef.current);
+              standingsSyncTimerRef.current = null;
             }
+            const targetRoomCode = activeRoomCode;
+            standingsSyncTimerRef.current = window.setTimeout(() => {
+              standingsSyncTimerRef.current = null;
+              const latestRoom = roomDocRef.current;
+              const latestPlayers = hostPlayersRef.current;
+              if (
+                !latestRoom ||
+                latestRoom.roomCode !== targetRoomCode ||
+                processingRevealRef.current ||
+                processingAdvanceRef.current
+              ) {
+                return;
+              }
+              const publicStandings = buildPublicStandings(
+                latestPlayers,
+                latestRoom.settings,
+                latestRoom.phase,
+                latestRoom.partyState
+              );
+              const nextJson = JSON.stringify(publicStandings);
+              if (nextJson !== lastStandingsJsonRef.current) {
+                lastStandingsJsonRef.current = nextJson;
+                void updateRoomFields(targetRoomCode, { standings: publicStandings }).catch(
+                  (err) => {
+                    console.error('auto standings sync error:', err);
+                    setErrorMessage(formatFirestoreActionError(err));
+                  }
+                );
+              }
+            }, 1200);
           }
         },
         (err) => {
@@ -6093,7 +6116,8 @@ export function useFirestoreGame() {
     const reactionsPath = `rooms/${activeRoomCode}/reactions`;
     const reactionsQ = query(
       collection(db, 'rooms', activeRoomCode, 'reactions'),
-      where('roomHostUid', '==', firebaseUser.uid)
+      where('roomHostUid', '==', firebaseUser.uid),
+      limit(15)
     );
     unsubs.push(
       onSnapshot(
@@ -6130,6 +6154,10 @@ export function useFirestoreGame() {
     );
 
     return () => {
+      if (standingsSyncTimerRef.current !== null) {
+        window.clearTimeout(standingsSyncTimerRef.current);
+        standingsSyncTimerRef.current = null;
+      }
       clearHostTimer();
       unsubs.forEach((u) => u());
     };
@@ -11615,17 +11643,21 @@ export function useFirestoreGame() {
 
           case 'send_reaction': {
             if (!me) return;
+            const nowMs = Date.now();
+            if (nowMs - lastReactionSentAtRef.current < 1500) return;
             const text = msg.text.trim().slice(0, BLUEPRINT_LIMITS.REACTION_TEXT_MAX);
             if (!text) return;
-            const rId = `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            lastReactionSentAtRef.current = nowMs;
+            const rId = `r-${nowMs}-${Math.random().toString(36).slice(2, 7)}`;
             const rPath = `rooms/${code}/reactions/${rId}`;
+            const lightAvatar = me.avatar.startsWith('data:image/') ? '✨' : me.avatar;
             try {
               await setDoc(doc(db, 'rooms', code, 'reactions', rId), {
                 uid,
                 roomCode: code,
                 roomHostUid: room.hostUid,
                 playerName: me.name,
-                playerAvatar: me.avatar,
+                playerAvatar: lightAvatar,
                 text,
                 createdAt: serverTimestamp(),
               });

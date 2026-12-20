@@ -822,9 +822,9 @@ function GarticPhonePlayerStage({
             onClick={() => {
               const canvas = canvasRef.current;
               if (!canvas) return;
-              let url = canvas.toDataURL('image/jpeg', 0.45);
-              if (url.length > 42000) {
-                url = canvas.toDataURL('image/jpeg', 0.3);
+              let url = canvas.toDataURL('image/jpeg', 0.35);
+              if (url.length > 22000) {
+                url = canvas.toDataURL('image/jpeg', 0.25);
               }
               onSend({ type: 'gp_submit_draw', dataUrl: url });
             }}

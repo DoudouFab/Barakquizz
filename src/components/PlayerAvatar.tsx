@@ -79,13 +79,13 @@ export function compressSelfieImage(file: File): Promise<string> {
           return canvas.toDataURL('image/jpeg', quality);
         };
 
-        let dataUrl = renderAt(96, 0.65);
+        let dataUrl = renderAt(64, 0.52);
         if (!dataUrl) {
           reject(new Error('Canvas indisponible.'));
           return;
         }
-        if (dataUrl.length > 12000) {
-          dataUrl = renderAt(80, 0.55) ?? dataUrl;
+        if (dataUrl.length > 3800) {
+          dataUrl = renderAt(48, 0.42) ?? dataUrl;
         }
         resolve(dataUrl);
       };
