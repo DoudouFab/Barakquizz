@@ -1758,6 +1758,91 @@ async function commitPartyStartWithSequentialFallback(params: {
       }
     }
 
+    // Fallback 2: update each non-phase key individually (handles any pair-level Firestore rules edge)
+    // and probe single keys if still denied to pinpoint the exact failing field.
+    const stripCodenameFullColors = (ps: unknown): unknown => {
+      if (
+        ps &&
+        typeof ps === 'object' &&
+        (ps as { game?: unknown }).game === 'codenames' &&
+        (ps as { codenames?: unknown }).codenames &&
+        typeof (ps as { codenames?: unknown }).codenames === 'object'
+      ) {
+        const clonedCn = { ...((ps as { codenames: Record<string, unknown> }).codenames) };
+        delete clonedCn.fullColorsOnPodium;
+        return { ...(ps as Record<string, unknown>), codenames: clonedCn };
+      }
+      return ps;
+    };
+
+    if ('partyState' in roomPatch) {
+      const tryUpdate = async (patch: Record<string, unknown>): Promise<boolean> => {
+        try {
+          await updateDoc(roomRef, {
+            ...stripUndefinedDeep(patch),
+            hostNow: Date.now(),
+            updatedAt: serverTimestamp(),
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      const partyWithoutFull = stripCodenameFullColors(roomPatch.partyState);
+      const nonPhaseKeys: Array<string> = Object.keys(roomPatch).filter(
+        (k) => k !== 'phase' && k !== 'podiumQuestions' && k !== 'partyState'
+      );
+      let singleActiveOk = true;
+      for (const k of nonPhaseKeys) {
+        const ok = await tryUpdate({ [k]: roomPatch[k] });
+        if (!ok) singleActiveOk = false;
+      }
+      const singlePartyOk =
+        (await tryUpdate({ partyState: roomPatch.partyState })) ||
+        (partyWithoutFull !== roomPatch.partyState
+          ? await tryUpdate({ partyState: partyWithoutFull })
+          : false);
+
+      if (singlePartyOk) {
+        if ('phase' in roomPatch) {
+          const singlePhaseOk = await tryUpdate({ phase: roomPatch.phase });
+          if (singlePhaseOk) {
+            console.warn('Party start succeeded via single-key room updates:', code, {
+              singleActiveOk,
+            });
+            return;
+          }
+          await tryUpdate({ partyState: null });
+        } else {
+          return;
+        }
+      }
+
+      // Single-key diagnostic probe to report exact denied field(s)
+      const probeResults: string[] = [];
+      for (const k of ['hostNow', 'activeGame', 'podiumQuestions', 'standings', 'partyState', 'phase']) {
+        if (k !== 'hostNow' && !(k in roomPatch)) continue;
+        const ok =
+          k === 'hostNow'
+            ? await tryUpdate({})
+            : k === 'partyState' && partyWithoutFull !== roomPatch.partyState
+              ? await tryUpdate({ partyState: partyWithoutFull })
+              : await tryUpdate({ [k]: roomPatch[k] });
+        probeResults.push(`${k}=${ok ? 'OK' : 'DENY'}`);
+      }
+      const hints: string[] = [
+        `code=${rawCode}`,
+        `keys=[${Object.keys(roomPatch).join(',')}]`,
+        `twoStep=stepA_DENY`,
+        `probe=[${probeResults.join(', ')}]`,
+      ];
+      if (rawMsg && !rawMsg.toLowerCase().includes('missing or insufficient permissions')) {
+        hints.push(`msg=${rawMsg.slice(0, 120)}`);
+      }
+      throwDetailed(rErr, OperationType.UPDATE, roomPath, `échec room (${hints.join(', ')})`);
+    }
+
     const hints: string[] = [
       `code=${rawCode}`,
       `keys=[${Object.keys(roomPatch).join(',')}]`,
@@ -3691,6 +3776,7 @@ export function useFirestoreGame() {
       settings: RoomSettings
     ) => {
       clearHostTimer();
+      sessionBonusAwardedRef.current = false;
       const cfg = normalizePartyConfig(settings.partyConfig);
       const { list: balanced, changedIds } = balanceCodenamesPlayersList(playersList, false);
       const board = generateCodenamesBoard();
@@ -3739,7 +3825,6 @@ export function useFirestoreGame() {
           revealedColor: null,
           revealedByTeam: null,
         })),
-        fullColorsOnPodium: null,
         logs: [
           {
             team: board.startingTeam,
@@ -3819,6 +3904,9 @@ export function useFirestoreGame() {
       resetScores: boolean
     ) => {
       clearHostTimer();
+      if (resetScores) {
+        sessionBonusAwardedRef.current = false;
+      }
       const cfg = normalizePartyConfig(settings.partyConfig);
       const activeList = playersList.filter((p) => !p.spectator);
       const playerIds = activeList.map((p) => p.id);
@@ -4014,6 +4102,110 @@ export function useFirestoreGame() {
       ...p,
       score: scoreById.get(p.id) ?? p.score,
     }));
+  };
+
+  // Host helper: advance L'Imposteur to next clue round with a BRAND NEW secret word pair
+  // (keeping surviving players' roles strictly hidden and unchanged!)
+  const advanceImposteurNextWordRoundFs = (
+    imp: ImposteurPublicState,
+    secrets: FirestoreImpSecrets,
+    cfg: PartyConfig
+  ): Array<{
+    playerId: string;
+    patch: {
+      partyAction: null;
+      partySecret: {
+        impSecretWord: string | null;
+        impSecretRoleHint: ImposteurRoleId | 'unknown' | null;
+        impMyVoteTargetId: null;
+      };
+    };
+  }> => {
+    const impThemeArg =
+      cfg.imposteurThemes && cfg.imposteurThemes.length > 0
+        ? cfg.imposteurThemes
+        : cfg.imposteurTheme;
+    const pair = pickImposteurPair(impThemeArg, new Set(secrets.usedVillageWords));
+    secrets.villageWord = pair.villageWord;
+    secrets.imposteurWord = pair.imposteurWord;
+    secrets.usedVillageWords = Array.from(
+      new Set([...secrets.usedVillageWords, pair.villageWord, pair.imposteurWord])
+    ).slice(-80);
+    secrets.votes = {};
+    secrets.clueTurnIdx = 0;
+
+    imp.theme = pair.theme;
+    imp.clueRoundNumber += 1;
+    imp.clues = [];
+    imp.voteRound = 1;
+    imp.voteRunoffIds = null;
+    imp.voteBreakdown = null;
+    imp.voteResult = null;
+    imp.voteSummary = null;
+    imp.pendingMrWhiteId = null;
+    imp.mrWhiteGuessResult = null;
+    imp.stageEndsAt = null;
+
+    const firstAlive = imp.turnOrder.find((id) =>
+      imp.players.some((p) => p.id === id && p.alive)
+    );
+    imp.activePlayerId = firstAlive ?? null;
+    imp.stage = 'WORD_REVEAL';
+
+    const playerUpdates: Array<{
+      playerId: string;
+      patch: {
+        partyAction: null;
+        partySecret: {
+          impSecretWord: string | null;
+          impSecretRoleHint: ImposteurRoleId | 'unknown' | null;
+          impMyVoteTargetId: null;
+        };
+      };
+    }> = [];
+
+    for (const p of imp.players) {
+      p.hasVoted = false;
+      p.roleAcked = !p.alive;
+      if (p.alive) {
+        p.revealedRole = null;
+        p.revealedWord = null;
+        const actualRole = secrets.roles[p.id] ?? 'civil';
+        const newWord =
+          actualRole === 'mr_white'
+            ? null
+            : actualRole === 'imposteur'
+              ? pair.imposteurWord
+              : pair.villageWord;
+        secrets.words[p.id] = newWord;
+        const roleHint: ImposteurRoleId | 'unknown' =
+          actualRole === 'mr_white' || cfg.imposteurKnowsRole ? actualRole : 'unknown';
+        playerUpdates.push({
+          playerId: p.id,
+          patch: {
+            partyAction: null,
+            partySecret: {
+              impSecretWord: newWord,
+              impSecretRoleHint: roleHint,
+              impMyVoteTargetId: null,
+            },
+          },
+        });
+      } else {
+        playerUpdates.push({
+          playerId: p.id,
+          patch: {
+            partyAction: null,
+            partySecret: {
+              impSecretWord: null,
+              impSecretRoleHint: null,
+              impMyVoteTargetId: null,
+            },
+          },
+        });
+      }
+    }
+    return playerUpdates;
   };
 
   // Host listeners: room + players + reactions
@@ -4591,6 +4783,8 @@ export function useFirestoreGame() {
                             cn.turnTeam = otherTeam;
                             cn.clueWord = null;
                             cn.clueCount = null;
+                            cn.guessesUsedThisTurn = 0;
+                            cn.maxGuessesThisTurn = 1;
                             cn.stage = 'CLUE';
                             cn.stageEndsAt =
                               cfg.codenamesTurnTimerSec > 0
@@ -4620,6 +4814,8 @@ export function useFirestoreGame() {
                           cn.turnTeam = cn.turnTeam === 'red' ? 'blue' : 'red';
                           cn.clueWord = null;
                           cn.clueCount = null;
+                          cn.guessesUsedThisTurn = 0;
+                          cn.maxGuessesThisTurn = 1;
                           cn.stage = 'CLUE';
                           cn.stageEndsAt =
                             cfg.codenamesTurnTimerSec > 0
@@ -4630,6 +4826,8 @@ export function useFirestoreGame() {
                         cn.turnTeam = cn.turnTeam === 'red' ? 'blue' : 'red';
                         cn.clueWord = null;
                         cn.clueCount = null;
+                        cn.guessesUsedThisTurn = 0;
+                        cn.maxGuessesThisTurn = 1;
                         cn.stage = 'CLUE';
                         cn.stageEndsAt =
                           cfg.codenamesTurnTimerSec > 0
@@ -5516,7 +5714,7 @@ export function useFirestoreGame() {
                         imp.players.some((p) => p.id === id && p.alive)
                       );
                       secrets.clueTurnIdx = 0;
-                      imp.clueRoundNumber = 1;
+                      imp.clueRoundNumber = Math.max(1, imp.clueRoundNumber || 1);
                       imp.activePlayerId = firstAlive ?? null;
                       imp.stage = 'CLUE_ROUND';
                       impChanged = true;
@@ -5636,23 +5834,15 @@ export function useFirestoreGame() {
                             queueImpPatch(up.id, { score: up.score });
                           }
                         } else {
-                          secrets.votes = {};
-                          imp.clueRoundNumber += 1;
-                          imp.voteRound = 1;
-                          imp.voteRunoffIds = null;
-                          imp.voteBreakdown = null;
-                          imp.voteSummary = null;
-                          imp.voteResult = null;
-                          imp.players.forEach((p) => {
-                            p.hasVoted = false;
-                            queueImpPatch(p.id, { impMyVoteTargetId: null });
-                          });
-                          const firstAlive = imp.turnOrder.find((id) =>
-                            imp.players.some((p) => p.id === id && p.alive)
-                          );
-                          secrets.clueTurnIdx = 0;
-                          imp.activePlayerId = firstAlive ?? null;
-                          imp.stage = 'CLUE_ROUND';
+                          const nextPatches = advanceImposteurNextWordRoundFs(imp, secrets, cfg);
+                          for (const np of nextPatches) {
+                            queueImpPatch(np.playerId, {
+                              impSecretWord: np.patch.partySecret.impSecretWord,
+                              impSecretRoleHint: np.patch.partySecret.impSecretRoleHint,
+                              impMyVoteTargetId: null,
+                              impRoleAcked: false,
+                            });
+                          }
                         }
                       }
                       impChanged = true;
@@ -5978,6 +6168,11 @@ export function useFirestoreGame() {
           teamId: room.settings.teamMode ? me.teamId : null,
           ready: me.ready,
           score: me.score,
+          sessionScore:
+            typeof me.sessionScore === 'number' && Number.isFinite(me.sessionScore)
+              ? me.sessionScore
+              : 0,
+          spectator: Boolean(me.spectator),
           streak: me.streak,
           lastPointsEarned: me.lastPointsEarned,
           lastAnswerCorrect: me.lastAnswerCorrect,
@@ -9719,7 +9914,7 @@ export function useFirestoreGame() {
               imp.players.some((p) => p.id === id && p.alive)
             );
             secrets.clueTurnIdx = 0;
-            imp.clueRoundNumber = 1;
+            imp.clueRoundNumber = Math.max(1, imp.clueRoundNumber || 1);
             imp.activePlayerId = firstAlive ?? null;
             imp.stage = 'CLUE_ROUND';
             impSecretsRef.current = secrets;
@@ -9985,16 +10180,25 @@ export function useFirestoreGame() {
             }
 
             if (outcome === 'eliminated') {
-              const tally = new Map<string, number>();
-              for (const p of imp.players) {
-                if (!p.alive) continue;
-                const tid = secrets.votes[p.id];
-                if (tid && tid !== 'skip') {
-                  tally.set(tid, (tally.get(tid) ?? 0) + 1);
+              let victimId = imp.voteSummary?.eliminatedId ?? undefined;
+              if (!victimId) {
+                const tally = new Map<string, number>();
+                for (const p of imp.players) {
+                  if (!p.alive) continue;
+                  const tid = secrets.votes[p.id];
+                  if (
+                    tid &&
+                    tid !== 'skip' &&
+                    (!imp.voteRunoffIds ||
+                      imp.voteRunoffIds.length === 0 ||
+                      imp.voteRunoffIds.includes(tid))
+                  ) {
+                    tally.set(tid, (tally.get(tid) ?? 0) + 1);
+                  }
                 }
+                const sorted = Array.from(tally.entries()).sort((a, b) => b[1] - a[1]);
+                victimId = sorted[0]?.[0];
               }
-              const sorted = Array.from(tally.entries()).sort((a, b) => b[1] - a[1]);
-              const victimId = sorted[0]?.[0];
               const victim = imp.players.find((p) => p.id === victimId);
               if (victim && victim.alive) {
                 const victimRole = secrets.roles[victim.id] ?? 'civil';
@@ -10060,23 +10264,17 @@ export function useFirestoreGame() {
               }
             }
 
-            secrets.votes = {};
-            imp.clueRoundNumber += 1;
-            imp.voteRound = 1;
-            imp.voteRunoffIds = null;
-            imp.voteBreakdown = null;
-            imp.voteSummary = null;
-            imp.voteResult = null;
-            imp.players.forEach((p) => {
-              p.hasVoted = false;
-            });
-            const firstAlive = imp.turnOrder.find((id) =>
-              imp.players.some((p) => p.id === id && p.alive)
-            );
-            secrets.clueTurnIdx = 0;
-            imp.activePlayerId = firstAlive ?? null;
-            imp.stage = 'CLUE_ROUND';
-            await clearImpVotes();
+            const nextPatches = advanceImposteurNextWordRoundFs(imp, secrets, cfg);
+            {
+              const pBatch = writeBatch(db);
+              for (const np of nextPatches) {
+                pBatch.update(doc(db, 'rooms', code, 'players', np.playerId), {
+                  ...np.patch,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              await pBatch.commit();
+            }
             impSecretsRef.current = secrets;
             await syncImpSecretsDoc(code, user.uid, secrets);
             const nextParty: PartyPublicState = { game: 'imposteur', imposteur: imp };
@@ -10148,22 +10346,16 @@ export function useFirestoreGame() {
                 }
                 await pBatch.commit();
               } else {
-                secrets.votes = {};
-                imp.clueRoundNumber += 1;
-                imp.voteRound = 1;
-                imp.voteRunoffIds = null;
-                imp.voteBreakdown = null;
-                imp.voteSummary = null;
-                imp.voteResult = null;
-                imp.players.forEach((p) => {
-                  p.hasVoted = false;
-                });
-                const firstAlive = imp.turnOrder.find((id) =>
-                  imp.players.some((p) => p.id === id && p.alive)
-                );
-                secrets.clueTurnIdx = 0;
-                imp.activePlayerId = firstAlive ?? null;
-                imp.stage = 'CLUE_ROUND';
+                const cfg = normalizePartyConfig(room.settings.partyConfig);
+                const nextPatches = advanceImposteurNextWordRoundFs(imp, secrets, cfg);
+                const pBatch = writeBatch(db);
+                for (const np of nextPatches) {
+                  pBatch.update(doc(db, 'rooms', code, 'players', np.playerId), {
+                    ...np.patch,
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+                await pBatch.commit();
               }
             }
             impSecretsRef.current = secrets;
@@ -10643,7 +10835,7 @@ export function useFirestoreGame() {
                     imp.players.some((p) => p.id === id && p.alive)
                   );
                   secrets.clueTurnIdx = 0;
-                  imp.clueRoundNumber = 1;
+                  imp.clueRoundNumber = Math.max(1, imp.clueRoundNumber || 1);
                   imp.activePlayerId = firstAlive ?? null;
                   imp.stage = 'CLUE_ROUND';
                 } else if (imp.stage === 'CLUE_ROUND') {
@@ -10668,23 +10860,15 @@ export function useFirestoreGame() {
                   imp.stageEndsAt = null;
                   imp.stage = 'VOTE_REVEAL';
                 } else if (imp.stage === 'VOTE_REVEAL' || imp.stage === 'MR_WHITE_GUESS') {
-                  imp.pendingMrWhiteId = null;
-                  secrets.votes = {};
-                  imp.clueRoundNumber += 1;
-                  imp.voteRound = 1;
-                  imp.voteRunoffIds = null;
-                  imp.voteBreakdown = null;
-                  imp.voteSummary = null;
-                  imp.voteResult = null;
-                  imp.players.forEach((p) => {
-                    p.hasVoted = false;
-                  });
-                  const firstAlive = imp.turnOrder.find((id) =>
-                    imp.players.some((p) => p.id === id && p.alive)
-                  );
-                  secrets.clueTurnIdx = 0;
-                  imp.activePlayerId = firstAlive ?? null;
-                  imp.stage = 'CLUE_ROUND';
+                  const nextPatches = advanceImposteurNextWordRoundFs(imp, secrets, cfg);
+                  const pBatch = writeBatch(db);
+                  for (const np of nextPatches) {
+                    pBatch.update(doc(db, 'rooms', code, 'players', np.playerId), {
+                      ...np.patch,
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                  await pBatch.commit();
                 }
                 impSecretsRef.current = secrets;
                 await syncImpSecretsDoc(code, user.uid, secrets);

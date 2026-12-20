@@ -548,10 +548,19 @@ export function projectTimeBombPrivate(
           neutral: hand.filter((c) => c === 'neutral').length,
         }
       : null;
+  const typeOrder: Record<TimeBombCardType, number> = {
+    defuse: 0,
+    bomb: 1,
+    neutral: 2,
+  };
+  const sortedPreview =
+    hand.length > 0
+      ? [...hand].sort((a, b) => typeOrder[a] - typeOrder[b])
+      : null;
   return {
     tbMyRole: secrets.roles[playerId] ?? 'sherlock',
     tbMyHandCounts: counts,
-    tbMyHandCards: hand.length > 0 ? hand : null,
+    tbMyHandCards: sortedPreview,
   };
 }
 

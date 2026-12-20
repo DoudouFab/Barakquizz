@@ -356,7 +356,7 @@ export interface CodenamesPublicState {
   winnerTeam: 'red' | 'blue' | null;
   winReason: string | null;
   cards: CodenamesCardPublic[];
-  fullColorsOnPodium: CodenamesCardColor[] | null;
+  fullColorsOnPodium?: CodenamesCardColor[] | null;
   logs: CodenamesLogEntry[];
   stageEndsAt?: number | null;
 }

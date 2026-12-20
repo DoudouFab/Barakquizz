@@ -292,10 +292,14 @@ export function PlayerView({
             <span className="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/40 text-[10px] sm:text-xs font-bold text-sky-200 whitespace-nowrap mr-0.5">
               Spectateur
             </span>
+          ) : activeGame === 'quiz' ? (
+            <span className={`font-mono text-xs sm:text-sm font-extrabold ${activeTheme.accentTextClass} tabular-nums whitespace-nowrap mr-0.5`}>
+              {(me?.score ?? 0).toLocaleString('fr-FR')} pts
+            </span>
           ) : (
-            activeGame === 'quiz' && (
-              <span className={`font-mono text-xs sm:text-sm font-extrabold ${activeTheme.accentTextClass} tabular-nums whitespace-nowrap mr-0.5`}>
-                {(me?.score ?? 0).toLocaleString('fr-FR')} pts
+            hasSessionScore && (
+              <span className="font-mono text-[11px] sm:text-xs font-extrabold text-amber-300 tabular-nums whitespace-nowrap mr-0.5">
+                Soirée : {(me?.sessionScore ?? 0).toLocaleString('fr-FR')}
               </span>
             )
           )}

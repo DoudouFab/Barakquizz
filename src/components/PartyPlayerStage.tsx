@@ -2382,13 +2382,22 @@ function ImposteurPlayerStage({
       </div>
 
       {/* WORD_REVEAL */}
-      {imp.stage === 'WORD_REVEAL' && (
+      {imp.stage === 'WORD_REVEAL' && isAlive && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center space-y-4">
+          {imp.clueRoundNumber >= 2 && (
+            <p className="inline-block px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-xs font-mono font-bold text-cyan-200">
+              🔄 Tour n°{imp.clueRoundNumber} · Nouveau mot secret !
+            </p>
+          )}
           <h2 className="font-display text-xl font-extrabold text-white">
-            Mémorise ton mot secret ci-dessus
+            {imp.clueRoundNumber >= 2
+              ? 'Mémorise ton NOUVEAU mot ci-dessus'
+              : 'Mémorise ton mot secret ci-dessus'}
           </h2>
           <p className="text-xs text-slate-300">
-            Referme le volet puis valide pour lancer le tour d’indices.
+            {imp.clueRoundNumber >= 2
+              ? 'Ton rôle reste le même, seul le mot change pour ce nouveau tour. Referme le volet puis valide !'
+              : 'Referme le volet puis valide pour lancer le tour d’indices.'}
           </p>
           <button
             type="button"

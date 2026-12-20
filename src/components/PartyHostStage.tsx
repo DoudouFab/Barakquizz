@@ -2129,19 +2129,24 @@ function ImposteurHostArena({
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-10 text-center space-y-6">
           <div>
             <p className="text-xs font-mono font-bold text-cyan-400">
-              Distribution secrète des mots · {imp.theme}
+              {imp.clueRoundNumber >= 2
+                ? `🔄 Tour n°${imp.clueRoundNumber} · Nouveaux mots secrets · ${imp.theme}`
+                : `Distribution secrète des mots · ${imp.theme}`}
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-white mt-2">
-              Regardez votre mot en cachette sur votre téléphone !
+              {imp.clueRoundNumber >= 2
+                ? 'Nouveau mot ! Regardez-le en cachette sur votre téléphone'
+                : 'Regardez votre mot en cachette sur votre téléphone !'}
             </h1>
             <p className="text-sm text-slate-300 mt-2 max-w-xl mx-auto">
-              Maintenez le bouclier sur votre téléphone pour mémoriser votre mot secret
-              (ou découvrir que vous êtes Mr. White sans aucun mot).
+              {imp.clueRoundNumber >= 2
+                ? 'Les rôles restent identiques et cachés jusqu’à élimination ou victoire finale. Seuls les mots changent pour ce tour !'
+                : 'Maintenez le bouclier sur votre téléphone pour mémoriser votre mot secret (ou découvrir que vous êtes Mr. White sans aucun mot).'}
             </p>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-w-4xl mx-auto">
-            {imp.players.map((p) => (
+            {alivePlayers.map((p) => (
               <div
                 key={p.id}
                 className={`px-3.5 py-3 rounded-2xl border flex items-center gap-2.5 ${
